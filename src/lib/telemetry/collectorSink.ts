@@ -5,6 +5,7 @@ import {
   type EventsOptions,
 } from '@specy/specy-client/events';
 import { EVENT_NAMES, type EventName } from './catalog';
+import { MARK_NAMES, type MarkName } from './catalog/marks';
 import type { TelemetrySink } from './sink';
 
 export interface CollectorSinkOptions {
@@ -19,13 +20,17 @@ export interface CollectorSinkOptions {
   /** The device ID, only once the person agreed (./consent.svelte.ts). */
   readonly device: () => string | null;
   /** Replaces the browser's fetch and its page events, for tests. */
-  readonly testing?: Pick<EventsOptions<EventName>, 'fetch' | 'whenPageHides' | 'whenPageShows'>;
+  readonly testing?: Pick<
+    EventsOptions<EventName, MarkName>,
+    'fetch' | 'whenPageHides' | 'whenPageShows' | 'whenNetworkChanges' | 'shown' | 'online'
+  >;
 }
 
 /**
  * The Collector (ADR-0022), through the client of @specy/specy-client/events, which batches events
  * (one request per 30 s at most while the page is shown, the rest at once as it hides), holds the
- * visit's ID in memory, numbers the events, keeps the trail for reports and backs off when refused.
+ * visit's ID in memory, numbers the events, keeps the trail for reports (the events, the App's marks
+ * and its own of the page and the network, each with how long before) and backs off when refused.
  * It sends for everyone: the visit is not personal data under specy-services' amended ADR 0012; the
  * device ID only goes once the person agreed. Silent on every failure.
  */
@@ -33,10 +38,11 @@ export function collectorSink(options: CollectorSinkOptions): {
   sink: TelemetrySink;
   report: (failure: unknown, context?: { requestId?: string }) => string | null;
 } {
-  const events: Events<EventName> = createEvents({
+  const events: Events<EventName, MarkName> = createEvents({
     collector: options.collector,
     build: options.build,
     names: EVENT_NAMES,
+    marks: MARK_NAMES,
     screen: options.screen,
     context: options.context,
     device: options.device,
@@ -46,6 +52,9 @@ export function collectorSink(options: CollectorSinkOptions): {
     sink: {
       send({ name, ...extra }) {
         events.count(name, extra);
+      },
+      mark(name, detail) {
+        events.mark(name, detail);
       },
       flush() {
         events.send();

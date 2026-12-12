@@ -3,11 +3,13 @@
 Status: AGREED, 2026-12-12: the owner took the four recommendations (see
 [Settled questions](#settled-questions-2026-12-12)). Spans this repository and specy-services.
 
-Built 2026-12-12 and not yet committed, deployed or published: the Collector, the Contract and the
-client in specy-services, and here the source maps, their artifacts and `scripts/readStack.js`.
-Still to do, in this order: deploy the Collector, publish the client, pin it here, then the App's
-two marks (`call.failed`, `sync.start.slow`) with ADR-0022's note, and the `/privacy` paragraph.
-The deploy workflows' new steps have never run; they come after the deploy and cannot fail it.
+Built 2026-12-12. In specy-services: the Collector, the Contract and the client, deployed to Beta
+and published as `@specy/specy-client` 0.2.0-beta.13. Here: the source maps, their artifacts and
+`scripts/readStack.js`; the pin of that client, which brings the state, the timed trail and the
+client's own marks; and the App's two marks (`call.failed`, `sync.start.slow`), with ADR-0022's
+paragraph on marks. Still to do: the `/privacy` paragraph, and production, where the Collector
+keeps nothing yet. The deploy workflows' new steps have not run yet; they come after the deploy
+and cannot fail it.
 
 ## Goal
 

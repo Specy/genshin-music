@@ -5,6 +5,8 @@
  * - `emit(name, extra?)` counts one named action from the catalogue (./catalog). It never throws
  *   and never waits: a failing sink costs the event, never the App.
  * - `span(name)` times something: call the function it gives back when the thing is done.
+ * - `mark(name, detail?)` notes a step for the trail an Error Report carries (./catalog/marks.ts):
+ *   something that helps read a failure. Nothing is counted or sent for it.
  * - `setConsent(state)` keeps the person's answer, which decides the device ID (./consent.svelte.ts);
  *   Google Analytics follows a separate choice (./googleAnalyticsConsent.svelte.ts).
  *
@@ -23,10 +25,12 @@
  * - new events: a name in its domain's file under ./catalog.
  */
 import type { EventName } from './catalog';
+import type { MarkName } from './catalog/marks';
 import { telemetryConsent, type Consent } from './consent.svelte';
 import type { EventExtra, TelemetryEvent, TelemetrySink } from './sink';
 
 export type { EventName } from './catalog';
+export type { MarkName } from './catalog/marks';
 export type { Consent } from './consent.svelte';
 export type { EventExtra, TelemetryEvent, TelemetrySink } from './sink';
 export { telemetryConsent } from './consent.svelte';
@@ -54,6 +58,14 @@ export function emit(name: EventName, extra?: EventExtra): void {
   } catch {
     // Telemetry never breaks the App.
   }
+}
+
+/**
+ * Notes a step for the trail an Error Report carries, with an optional word of detail (of an
+ * event's detail's shape). Counted nowhere, and sent only inside a report. Never throws.
+ */
+export function mark(name: MarkName, detail?: string): void {
+  each((sink) => sink.mark?.(name, detail));
 }
 
 /**

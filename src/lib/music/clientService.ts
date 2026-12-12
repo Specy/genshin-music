@@ -16,6 +16,7 @@ import { createMusicClient, isDefinedError, safe } from '@specy/specy-client/mus
 import { startSignIn } from '@specy/specy-client/sign-in';
 import type { MusicAppService } from './service';
 import { requestIds, withRequestId } from '$lib/telemetry/requestIds';
+import { eventWord, mark } from '$lib/telemetry';
 import { span } from '$lib/telemetry';
 import { musicContract, musicDataArchive } from '@specy/specy-client/music';
 import {
@@ -89,17 +90,27 @@ async function settle<T, E>(
     if ((stream || isPlainObject(result.data)) && (await answersContract(result.data, procedure)))
       return { ok: true, value: result.data };
     console.error('music: the service answered something else', result.data);
-    return { ok: false, error: { code: 'NO_ANSWER' } };
+    return failed({ code: 'NO_ANSWER' });
   }
   const thrown: unknown = result.error;
   if (isRecord(thrown) && typeof thrown['code'] === 'string') {
     const data = thrown['data'];
     const error = { ...(isRecord(data) ? data : {}), code: thrown['code'] };
-    if (isDeclared<E>(thrown, error)) return { ok: false, error };
+    if (isDeclared<E>(thrown, error)) return failed(error);
   }
-  if (isInputRefused(thrown)) return { ok: false, error: { code: 'INPUT_REFUSED' } };
+  if (isInputRefused(thrown)) return failed({ code: 'INPUT_REFUSED' });
   console.error('music: the service gave no answer', withRequestId(thrown, requestId));
-  return { ok: false, error: { code: 'NO_ANSWER' } };
+  return failed({ code: 'NO_ANSWER' });
+}
+
+/**
+ * A call that ended without what it asked for, as `settle` answers it: also a step of the trail an
+ * Error Report made later carries (`call.failed`, with the code as a word), which shows that a
+ * call had failed before whatever went wrong. Counted nowhere.
+ */
+function failed<E extends { readonly code: string }>(error: E): { ok: false; error: E } {
+  mark('call.failed', eventWord(error.code));
+  return { ok: false, error };
 }
 
 /**

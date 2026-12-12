@@ -12,6 +12,7 @@ import { heardSession, music } from '$lib/music/switch.svelte';
 import { hearTabs } from '$lib/music/library/publishedChanges.svelte';
 import { changedElsewhereOf } from '$lib/music/songGuard';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+import { mark } from '$lib/telemetry';
 import { logger } from '$stores/LoggerStore.svelte';
 import { logsStore } from '$stores/LogsStore.svelte';
 import { refusalDetail, songRefusalText } from '$lib/music/refusals';
@@ -99,7 +100,11 @@ class SyncStore {
       read: () => engine.stateRead,
       waiting: () => memory.waiting(),
       lockNames,
-      say: (message, stalled) => logsStore.addLog({ message, source: 'sync', report: stalled }),
+      say: (message, stalled) => {
+        // The mark first: the report made of the line carries it in its trail.
+        if (stalled) mark('sync.start.slow');
+        logsStore.addLog({ message, source: 'sync', report: stalled });
+      },
     });
     const unsubscribe = engine.subscribe((state) => {
       this.state = state;

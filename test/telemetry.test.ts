@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import RememberDeviceSwitch from '../src/routes/privacy/RememberDeviceSwitch.svelte';
-import { emit, setConsent, setSinks, span, type TelemetrySink } from '$lib/telemetry';
+import { emit, mark, setConsent, setSinks, span, type TelemetrySink } from '$lib/telemetry';
 import { answerExpiresAt, CONSENT_KEY, telemetryConsent } from '$lib/telemetry/consent.svelte';
 import { googleAnalytics, toGoogle } from '$lib/telemetry/googleAnalytics';
 import {
@@ -435,7 +435,7 @@ describe('the development sink', () => {
 describe('the Collector sink', () => {
   function collector(device: () => string | null) {
     const posts: { url: string; body: Record<string, unknown> }[] = [];
-    const { sink } = collectorSink({
+    const { sink, report } = collectorSink({
       collector: 'https://collector.test',
       build: '5.0.0+test',
       screen: () => 'player',
@@ -448,9 +448,12 @@ describe('the Collector sink', () => {
         },
         whenPageHides: () => {},
         whenPageShows: () => {},
+        whenNetworkChanges: () => {},
+        shown: () => true,
+        online: () => true,
       },
     });
-    return { sink, posts };
+    return { sink, posts, report };
   }
 
   it('sends the events with the visit, the screen and the context, and no device without consent', () => {
@@ -471,6 +474,30 @@ describe('the Collector sink', () => {
         { name: 'player.song.searched', value: 4, seq: 1, at: expect.any(Number), screen: 'player' },
       ],
     });
+  });
+
+  it('keeps a mark for the trail of a report, with its detail and how long before, and sends nothing for it', () => {
+    const { sink, posts, report } = collector(() => null);
+    setSinks([sink]);
+    emit('player.song.played');
+    mark('call.failed', 'no_answer');
+    mark('sync.start.slow');
+    sink.flush?.();
+    // The batch holds the event alone: a mark is counted nowhere.
+    expect(posts).toHaveLength(1);
+    expect((posts[0].body.events as { name: string }[]).map((event) => event.name)).toEqual([
+      'player.song.played',
+    ]);
+    expect(report(new Error('boom'))).toEqual(expect.any(String));
+    const sent = posts.find(({ url }) => url === 'https://collector.test/reports');
+    expect(sent?.body.steps).toEqual([
+      { name: 'player.song.played', ago: 'now' },
+      { name: 'call.failed', detail: 'no_answer', ago: 'now' },
+      { name: 'sync.start.slow', ago: 'now' },
+    ]);
+    // The page's state, from the context the batches carry and what the page says of itself.
+    expect(sent?.body.state).toEqual({ signedIn: false, shown: true, online: true, age: 'now' });
+    expect(sent?.body.trail).toBeUndefined();
   });
 
   it('adds the device ID only when the person agreed', () => {

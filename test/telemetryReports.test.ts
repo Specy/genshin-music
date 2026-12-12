@@ -140,6 +140,17 @@ describe('the request ID of a failed music call', () => {
         expect(requestIdOf(failure)).toBe(headers[0])
     })
 
+    it('leaves a mark for the trail of a report made later, with the code the call ended with', async () => {
+        const marks: [string, string | undefined][] = []
+        setSinks([{send: () => {}, mark: (name, detail) => marks.push([name, detail])}])
+        const service = openClientService('https://music.example', async () => {
+            throw new TypeError('Failed to fetch')
+        })
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        expect(await service.notices.list()).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        expect(marks).toEqual([['call.failed', 'no_answer']])
+    })
+
     it('is none for a public read, which is sent without one', async () => {
         const service = openClientService('https://music.example', async () => {
             throw new TypeError('Failed to fetch')

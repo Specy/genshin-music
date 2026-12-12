@@ -16,6 +16,8 @@ Moving to another destination (PostHog was named) is a change at the Collector o
 
 **Screens.** Every event carries the screen: the SvelteKit route id made into a word with no part of the address (`/[library=library]/song/[id]/[[slug]]` is `library.song`, every blog post is `blog.post`). `screen.view` fires after a navigation to another path, and `screen.leave` carries the milliseconds the screen was visible; hiding the page ends that stretch, so hidden time is never counted.
 
+**Marks.** Beside the events, the catalogue has a second, short list (`catalog/marks.ts`), which `mark(name, detail?)` takes: a step for the trail an Error Report carries, such as a call that failed, which helps read a failure and is no measure of use. A mark is never counted and never sent by itself; it leaves the page only inside a report, with how long before the report it happened as one of five rough words, never seconds (specy-services decision 0044, note of 12 December 2026). The Collector's client makes four by itself: the page hidden and shown, the browser offline and online. A mark follows the events' rules for its name and its detail, and shares no name with an event.
+
 **Privacy boundaries:**
 
 - **The visit ID is held in memory only**, by the Collector's client, and renewed after 30 minutes hidden. It goes to the Collector with Usage Events and nowhere else: never to the music service or the Platform, never in an Error Report (a report carries a request ID, which the server's Log ties to an Account for 7 days; a visit ID beside it would tie the whole visit to that Account).
