@@ -58,7 +58,13 @@ export type Log = {
 /** An entry's text: name and message, its stack, and its causes, as the /error page shows it. */
 export function entryText(entry: ErrorEntry): string {
   const head = `${entry.name}: ${entry.message}`;
-  const own = entry.stack === undefined ? head : `${head}\n${entry.stack}`;
+  // V8 starts a stack with the name and message; WebKit and Firefox give only the frames.
+  const own =
+    entry.stack === undefined
+      ? head
+      : entry.stack.startsWith(head)
+        ? entry.stack
+        : `${head}\n${entry.stack}`;
   const causes = (entry.causes ?? []).map((cause) => {
     const said = `Caused by: ${cause.name}: ${cause.message}`;
     return cause.stack === undefined ? said : `${said}\n${cause.stack}`;

@@ -122,6 +122,17 @@ describe('the error log', () => {
         expect(entry.message).not.toContain('?x=1')
     })
 
+    it('shows an error on the /error page with its name and message once, whatever the browser', () => {
+        const v8 = Object.assign(new TypeError('x is undefined'), {stack: 'TypeError: x is undefined\n    at f (https://a.test/_app/immutable/chunks/A1.js:1:2)'})
+        const webkit = Object.assign(new RangeError('too far'), {stack: 'g@https://a.test/_app/immutable/chunks/A1.js:3:4'})
+        logsStore.capture(v8)
+        logsStore.capture(webkit)
+        expect(logsStore.logs.map(log => log.message)).toEqual([
+            'TypeError: x is undefined\n    at f (https://a.test/_app/immutable/chunks/A1.js:1:2)',
+            'RangeError: too far\ng@https://a.test/_app/immutable/chunks/A1.js:3:4',
+        ])
+    })
+
     it('makes the Recent Errors a message sends, of this build', () => {
         expect(logsStore.document()).toBeNull()
         logsStore.capture(new Error('broken'))
