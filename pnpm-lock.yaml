@@ -198,8 +198,8 @@ importers:
         specifier: workspace:*
         version: link:packages/song-format
       '@specy/specy-client':
-        specifier: 0.2.0-beta.15
-        version: 0.2.0-beta.15
+        specifier: 0.2.0-beta.16
+        version: 0.2.0-beta.16
       '@spotify/basic-pitch':
         specifier: ^1.0.1
         version: 1.0.1(seedrandom@3.0.5)
@@ -1354,8 +1354,8 @@ packages:
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
     engines: {node: '>=18'}
 
-  '@specy/specy-client@0.2.0-beta.15':
-    resolution: {integrity: sha512-UFDq5A9eiKkC3LczyJ8mo17ZUVCxdrsuACgTAQ8G9tmGYSl5rBHCtRceBjuUB9YFkXSw7MbswhNImUmd6oa4WA==}
+  '@specy/specy-client@0.2.0-beta.16':
+    resolution: {integrity: sha512-g8+XhH26HgA/N/AZ1BwTg9m3JMckZNF31IPSRjCjRDsfambtPbdCkUEliLKgurwenrgODgsAWvz6svwiGXc23g==}
     hasBin: true
 
   '@speed-highlight/core@1.2.24':
@@ -4199,7 +4199,7 @@ snapshots:
 
   '@sindresorhus/is@7.2.0': {}
 
-  '@specy/specy-client@0.2.0-beta.15':
+  '@specy/specy-client@0.2.0-beta.16':
     dependencies:
       '@orpc/client': 2.0.0-beta.53
       '@orpc/contract': 2.0.0-beta.53
