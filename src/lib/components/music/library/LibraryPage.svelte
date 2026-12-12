@@ -25,6 +25,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import IconBookOpen from '~icons/fa6-solid/book-open';
   import IconSearch from '~icons/lucide/search';
+  import IconUserSearch from '~icons/lucide/user-round-search';
   import IconXmark from '~icons/lucide/x';
   import IconFilter from '~icons/lucide/funnel';
   import IconGlobe from '~icons/lucide/globe';
@@ -47,6 +48,7 @@
   import SongCard from './SongCard.svelte';
   import ReaderCheck from './ReaderCheck.svelte';
   import SectionHeading from './SectionHeading.svelte';
+  import HandleMarks, { searchesByHandle } from './HandleMarks.svelte';
   import { listenKeyOf } from './LibrarySongRow.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
@@ -861,28 +863,32 @@
         <span class="library-search-glass" aria-hidden="true">
           {#if fetching || finding !== null}
             <IconSpinner class="library-search-spinner" />
+          {:else if searchesByHandle(typed)}
+            <IconUserSearch />
           {:else}
             <IconSearch />
           {/if}
         </span>
-        <input
-          type="search"
-          enterkeyhint="search"
-          maxlength={LIBRARY_SEARCH_MAX}
-          placeholder={phone.current
-            ? t('library:search_placeholder_short')
-            : t('library:search_placeholder')}
-          aria-label={t('library:search_label')}
-          aria-describedby={tooShort ? 'library-search-hint' : undefined}
-          value={typed}
-          oninput={(event) => type(event.currentTarget.value)}
-          onkeydown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              void enter();
-            }
-          }}
-        />
+        <HandleMarks text={typed}>
+          <input
+            type="search"
+            enterkeyhint="search"
+            maxlength={LIBRARY_SEARCH_MAX}
+            placeholder={phone.current
+              ? t('library:search_placeholder_short')
+              : t('library:search_placeholder')}
+            aria-label={t('library:search_label')}
+            aria-describedby={tooShort ? 'library-search-hint' : undefined}
+            value={typed}
+            oninput={(event) => type(event.currentTarget.value)}
+            onkeydown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void enter();
+              }
+            }}
+          />
+        </HandleMarks>
         {#if typed !== ''}
           <button
             type="button"

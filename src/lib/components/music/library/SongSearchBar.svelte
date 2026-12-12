@@ -13,10 +13,12 @@
    */
   import type { Snippet } from 'svelte';
   import IconSearch from '~icons/lucide/search';
+  import IconUserSearch from '~icons/lucide/user-round-search';
   import IconXmark from '~icons/lucide/x';
   import IconFilter from '~icons/lucide/funnel';
   import IconSpinner from '~icons/fa6-solid/spinner';
   import Tooltip from '../../utility/Tooltip.svelte';
+  import HandleMarks, { searchesByHandle } from './HandleMarks.svelte';
   import { hasTooltip } from '../../utility/tooltip';
   import { LIBRARY_SEARCH_MAX } from '$lib/music/contract';
   import { language, t } from '$i18n/binding.svelte';
@@ -57,23 +59,27 @@
       <span class="song-search-glass" aria-hidden="true">
         {#if busy}
           <IconSpinner class="song-search-spinner" />
+        {:else if searchesByHandle(typed)}
+          <IconUserSearch />
         {:else}
           <IconSearch />
         {/if}
       </span>
-      <input
-        type="search"
-        enterkeyhint="search"
-        maxlength={LIBRARY_SEARCH_MAX}
-        placeholder={t('library:search_placeholder_short')}
-        aria-label={t('library:search_placeholder_short')}
-        bind:value={typed}
-        onkeydown={(event) => {
-          if (event.key !== 'Enter' || onEnter === undefined) return;
-          event.preventDefault();
-          onEnter();
-        }}
-      />
+      <HandleMarks text={typed}>
+        <input
+          type="search"
+          enterkeyhint="search"
+          maxlength={LIBRARY_SEARCH_MAX}
+          placeholder={t('library:search_placeholder_short')}
+          aria-label={t('library:search_placeholder_short')}
+          bind:value={typed}
+          onkeydown={(event) => {
+            if (event.key !== 'Enter' || onEnter === undefined) return;
+            event.preventDefault();
+            onEnter();
+          }}
+        />
+      </HandleMarks>
       {#if typed !== ''}
         <button
           type="button"
