@@ -17,9 +17,32 @@ songs on the device and in the account).
 turns true once the SyncEngine's first `refreshState()` in `start()` has read the sync database. A
 start that throws sets `music.failed` and the song opens from the device; a start that neither ends nor
 fails leaves every open and save waiting, and leaving the Composer saves first, so it waits too.
-What stalls on that device is not known: the start's dynamic imports and its first IndexedDB read are
-the candidates (the sync database's `open` has no `onblocked`, in `src/lib/sync/indexedDbMemory.ts`).
-Next time it happens, the phone's console through `chrome://inspect` would say where.
+What stalls on that device is not known. It is the engine's first `refreshState()`: the account row
+is drawn only once the service is open, so the start's dynamic imports had ended, and a signed-out
+device stuck later in the start shows "Loading…" too but opens songs. That read opens the sync
+database and reads its device, account, songs and folders records, and nothing else.
+
+**What can hold that read** (2026-12-12; measured in desktop Chromium 153 with plain pages, not on a
+phone):
+
+- Another page of the same App stopped inside a write to the sync database: a new page's read
+  waited 59 s, then answered, as the browser drops a write its page left idle for a minute. A page
+  writes the device and account records in the seconds after it loads. The phone had such a page: a
+  link to the App opened in Discord's in-app browser and minimised just before. Trying that again by
+  hand did not stall, which says little: the page has to stop within a write of a few milliseconds.
+- An open behind a version change that another connection will not close for: no answer, and no
+  event, for every later open too, until that connection goes. The sync database has been version 3
+  since 2026-12-02 and nothing deletes it, so not this time; a first change of version beside a
+  frozen older tab would do it.
+- The VSRG Player, open just before, is not part of it: it reads songs and keeps bests in
+  `localStorage`, and nothing un-reads the session within one page load.
+
+**It says so itself now.** A start that has not read the memory after 10 s, and again after 75 s,
+writes a line on the Error logs page and sends it as an Error Report
+(`src/lib/sync/firstReadWatch.ts`): what the memory asked of the database and has no answer to
+(`open`, `read device`, …, with the seconds), which of sync's locks another copy holds, and whether
+the page is shown; and a second line with how long the read took once it comes. Next time, read that
+page on the phone first.
 
 **Why a plain time limit is not enough.** The wait is there so that no save goes round sync. Ending it
 by marking the start failed stops sync listening, so a save afterwards writes the song without sync

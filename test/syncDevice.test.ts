@@ -11,6 +11,7 @@ import {createSongFileCodec, type SongFileWorkerLike} from '../src/lib/sync/song
 import {SONG_FILE_MAX_BYTES} from '../src/lib/sync/service'
 import {MUSIC_SERVICE_ORIGIN, isMusicServiceAddress} from '../src/lib/sync/config'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
+import {FIRST_READ_SLOW_MS, FIRST_READ_STUCK_MS, watchFirstRead} from '../src/lib/sync/firstReadWatch'
 import {newSongRecord} from '../src/lib/sync/rules'
 import {listenToLibrary, syncHooks, type SyncListener} from '../src/lib/sync/hooks'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
@@ -406,6 +407,28 @@ describe('the device\'s memory of sync in IndexedDB', () => {
         const song = {...buildComposedSong().serialize(), id: 's1', folderId: null}
         await memory.changeSong('s1', () => ({...newSongRecord('s1', 'p', 0), other: {version: 4, song, changedAt: null, local: {name: 'Here', folderId: null}}}))
         expect((await memory.song('s1'))?.other?.local).toEqual({name: 'Here', folderId: null})
+    })
+
+    it('says what it asked of the database and has no answer to, and nothing once it is answered', async () => {
+        const memory = indexedDbSyncMemory(`sync-memory-${Math.random()}`)
+        expect(memory.waiting()).toEqual([])
+        const read = memory.device()
+        expect(memory.waiting()).toEqual(['open 0 s'])
+        await read
+        expect(memory.waiting()).toEqual([])
+    })
+
+    it('says an open that never answers, with how long it has waited, and that another connection holds the database once told', async () => {
+        // A database that answers nothing, as a stalled one: the request only takes its handlers.
+        const request: {onblocked?: () => void} = {}
+        const factory = {open: () => request} as unknown as IDBFactory
+        const memory = indexedDbSyncMemory('never-answers', {factory})
+        const started = Date.now()
+        void memory.device()
+        void memory.songs()
+        expect(memory.waiting(started + 12_000)).toEqual(['open 12 s'])
+        request.onblocked?.()
+        expect(memory.waiting(started + 80_000)).toEqual(['open, held by another connection 80 s'])
     })
 
     describe('once a newer build of the App took the database over', () => {
@@ -878,5 +901,84 @@ describe('what a song remembers of the Song Library, as the App writes it with s
         expect((await songService.getSongById(id))?.library).toBeUndefined()
         expect((await memory.writes(id))?.mark).toBe(mark)
         await songService.removeSong(id)
+    })
+})
+
+describe('a start that does not read the device\'s memory of sync', () => {
+    /** A watch whose time is the test's: `pass` moves it on and runs what came due. */
+    function watched(options: {waiting?: string[], locks?: Pick<LockManager, 'query'>} = {}) {
+        let now = 0
+        let read = false
+        const due: {at: number, run: () => void, cancelled: boolean}[] = []
+        const said: {line: string, stalled: boolean}[] = []
+        const watch = watchFirstRead({
+            read: () => read,
+            waiting: () => options.waiting ?? ['open 10 s'],
+            lockNames: ['Game-sync', 'Game-sync-songs'],
+            say: (line, stalled) => said.push({line, stalled}),
+            locks: options.locks,
+            page: () => 'visible',
+            now: () => now,
+            after(ms, run) {
+                const entry = {at: now + ms, run, cancelled: false}
+                due.push(entry)
+                return () => { entry.cancelled = true }
+            },
+        })
+        return {
+            watch,
+            said,
+            async pass(ms: number) {
+                now += ms
+                for (const entry of due.filter(entry => !entry.cancelled && entry.at <= now)) {
+                    entry.cancelled = true
+                    entry.run()
+                }
+                // What is said waits for the browser's answer about the locks.
+                await new Promise(resolve => setTimeout(resolve, 0))
+            },
+            readNow() {
+                read = true
+                watch.heard()
+            },
+        }
+    }
+    const lock = (name: string): LockInfo => ({name, mode: 'exclusive', clientId: 'another'})
+
+    it('says nothing when the read comes in time', async () => {
+        const {said, pass, readNow} = watched()
+        await pass(200)
+        readNow()
+        await pass(FIRST_READ_STUCK_MS)
+        expect(said).toEqual([])
+    })
+
+    it('says what it waits on, the locks of sync another copy holds and whether the page is shown, then how long the read took', async () => {
+        const locks = {query: async () => ({held: [lock('Game-sync'), lock('unrelated')], pending: [lock('Game-sync-songs')]})}
+        const {said, pass, readNow} = watched({locks})
+        await pass(FIRST_READ_SLOW_MS)
+        expect(said).toEqual([{
+            line: 'sync: the start has not read this device\'s memory of sync after 10 s. Waiting on: open 10 s. '
+                + 'Locks of sync: held Game-sync; waited for Game-sync-songs. The page is visible.',
+            stalled: true,
+        }])
+        await pass(32_000)
+        readNow()
+        expect(said[1]).toEqual({line: 'sync: the start read this device\'s memory of sync after 42 s.', stalled: false})
+        await pass(FIRST_READ_STUCK_MS)
+        expect(said).toHaveLength(2)
+    })
+
+    it('says it once more past the minute a browser gives an unfinished write, and no more once stopped', async () => {
+        const {watch, said, pass} = watched({waiting: []})
+        await pass(FIRST_READ_SLOW_MS)
+        await pass(FIRST_READ_STUCK_MS - FIRST_READ_SLOW_MS)
+        expect(said.map(({line}) => line)).toEqual([
+            'sync: the start has not read this device\'s memory of sync after 10 s. Waiting on: nothing asked of the database. Locks of sync: not known here. The page is visible.',
+            'sync: the start has not read this device\'s memory of sync after 75 s. Waiting on: nothing asked of the database. Locks of sync: not known here. The page is visible.',
+        ])
+        watch.stop()
+        watch.heard()
+        expect(said).toHaveLength(2)
     })
 })

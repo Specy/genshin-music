@@ -4,6 +4,7 @@ import { browserPage } from '$lib/sync/browserPage';
 import { SIGNED_OUT_STATE, SyncEngine, type SyncState } from '$lib/sync/engine';
 import { listenToLibrary } from '$lib/sync/hooks';
 import { indexedDbSyncMemory, syncDatabaseName } from '$lib/sync/indexedDbMemory';
+import { watchFirstRead } from '$lib/sync/firstReadWatch';
 import { UPLOAD_FORM } from '$lib/sync/serviceSong';
 import type { MusicService } from '$lib/sync/service';
 import { broadcastTabs, sharedLock } from '$lib/sync/tabs';
@@ -67,14 +68,16 @@ class SyncStore {
   start = async (service: MusicService, storageId: string, signInReturned = false) => {
     this.stop();
     const tabs = broadcastTabs(`${storageId}-sync`);
+    const lockNames = [`${storageId}-sync`, `${storageId}-sync-songs`] as const;
+    const memory = indexedDbSyncMemory(syncDatabaseName(storageId), {
+      replaced: () => void this.replaced(engine),
+    });
     const engine: SyncEngine = new SyncEngine({
       service,
-      memory: indexedDbSyncMemory(syncDatabaseName(storageId), {
-        replaced: () => void this.replaced(engine),
-      }),
+      memory,
       device: browserDevice(),
-      lock: sharedLock(`${storageId}-sync`),
-      songLock: sharedLock(`${storageId}-sync-songs`),
+      lock: sharedLock(lockNames[0]),
+      songLock: sharedLock(lockNames[1]),
       tabs: tabs?.sync,
       // Hidden, the page sends what waits and stops its timed reads; shown again, it reads when
       // the last read is old (ADR-0025).
@@ -88,6 +91,16 @@ class SyncStore {
           report: false,
         }),
     });
+    // A start that does not read the device's memory says what it waits on, on the Error logs
+    // page: the stall leaves "Loading…" and waiting editors, and no other word of it
+    // (src/lib/sync/firstReadWatch.ts). Sent as an Error Report too; the line that says the read
+    // came after all is not.
+    const firstRead = watchFirstRead({
+      read: () => engine.stateRead,
+      waiting: () => memory.waiting(),
+      lockNames,
+      say: (message, stalled) => logsStore.addLog({ message, source: 'sync', report: stalled }),
+    });
     const unsubscribe = engine.subscribe((state) => {
       this.state = state;
       music.signedIn = state.session.kind === 'signed-in';
@@ -95,12 +108,14 @@ class SyncStore {
       music.sessionRead = engine.stateRead;
       music.changedElsewhere = changedElsewhereOf(state, music.changedElsewhere);
       this.sayRefusedFolders(state);
+      firstRead.heard();
     });
     const stopListening = listenToLibrary(engine);
     const stopHearing = hearTabs(tabs?.published ?? null);
     const stopOnline = on(window, 'online', () => void engine.nudge());
     this.engine = engine;
     this.stopAll = () => {
+      firstRead.stop();
       unsubscribe();
       stopListening();
       stopHearing();
