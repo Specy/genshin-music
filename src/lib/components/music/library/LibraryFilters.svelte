@@ -880,10 +880,13 @@
     font-variant-numeric: lining-nums;
   }
 
+  /* As far from the panel's right edge as from its bottom (user, 2026-12-12): the panel's own
+     right padding less the difference. */
   .library-tray-buttons {
     display: flex;
     align-items: center;
     gap: 0.625rem;
+    margin-right: -0.25rem;
     margin-left: auto;
   }
 
@@ -941,8 +944,12 @@
       position: sticky;
       bottom: -0.75rem;
       margin: 0.25rem -0.875rem -0.75rem;
-      padding: 0.625rem 0.875rem 0.75rem;
+      padding: 0.625rem 0.75rem 0.75rem 0.875rem;
       background-color: var(--primary-darken-10);
+    }
+
+    .library-tray-buttons {
+      margin-right: 0;
     }
   }
 
