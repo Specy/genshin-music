@@ -20,12 +20,16 @@
    * no line, and its row stays one line. The words are plain text, read without a hover. A person is named by their name, or by their handle where they have none, as the Song
    * Library's cards name them.
    *
+   * A row may add pills of its own after these (`details`): the lane game's level, keys, length and
+   * best (VsrgPlayerSongRow). The strip is drawn for them alone too, with no song credited (`id`
+   * null), as the Song Library card draws its facts.
+   *
    * It asks nothing: the panel read every song once (OriginFilter, readOwnDownloads). MusicPart
    * places it only while the music switch is on, as the second row of its song's card
    * (SavedSongRow), which gives it the room before it through `--song-credits-indent` and how a press
    * on it opens the song (`onPress`).
    */
-  import type { Component } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import IconBookOpen from '~icons/fa6-solid/book-open';
   import IconCircleArrowUp from '~icons/fa6-solid/circle-arrow-up';
   import IconPen from '~icons/fa6-solid/pen';
@@ -39,10 +43,13 @@
   let {
     id,
     onPress,
+    details,
   }: {
     id: string | null;
     /** What a press on the pills that only say something, or between them, does: the row's open. */
     onPress?: (event: MouseEvent) => void;
+    /** The row's own pills, after the credits, each drawn with `song-credits-pill`. */
+    details?: Snippet;
   } = $props();
 
   /** What each glyph draws, measured (inkFit.ts), so that the line's glyphs read as one size. */
@@ -111,24 +118,26 @@
   });
 </script>
 
-{#if line !== null}
-  {@const Icon = ICONS[line.icon]}
+{#if line !== null || details}
   <!-- No control of its own: a press anywhere but on its button does what one on the song's name
        does, and the name's button is how the keyboard and a screen reader reach the same. -->
   <div
     role="presentation"
     class={['song-credits', onPress && 'song-credits-pressable']}
     data-song-credits={id}
-    data-credits-kind={line.icon}
+    data-credits-kind={line?.icon}
     onclick={onPress}
   >
-    <span class="song-credits-pill song-credits-source">
-      <span class="song-credits-glyph">
-        <Icon style={sizedBy(INK[line.icon])} aria-hidden="true" />
+    {#if line !== null}
+      {@const Icon = ICONS[line.icon]}
+      <span class="song-credits-pill song-credits-source">
+        <span class="song-credits-glyph">
+          <Icon style={sizedBy(INK[line.icon])} aria-hidden="true" />
+        </span>
+        <span class="song-credits-text">{line.text}</span>
       </span>
-      <span class="song-credits-text">{line.text}</span>
-    </span>
-    {#if line.pill !== null}
+    {/if}
+    {#if line !== null && line.pill !== null}
       <span class="song-credits-pill song-credits-edited" data-edited={credits.edited?.kind}>
         <span class="song-credits-glyph">
           <IconPen style={sizedBy(INK.edited)} aria-hidden="true" />
@@ -155,6 +164,7 @@
         <span class="song-credits-text">{t('library_song:download_new_version')}</span>
       </button>
     {/if}
+    {@render details?.()}
   </div>
 {/if}
 
@@ -201,8 +211,9 @@
   /* One shape for every pill, the button included: 1.375rem tall with its 1px edge, slightly
      rounded corners, an icon before the words, small regular text, so that six rows of them stay
      quiet beside the names. One that only says something is a faint fill of the row's text colour
-     with an edge a step stronger; its words a little quieter than the name. */
-  .song-credits-pill {
+     with an edge a step stronger; its words a little quieter than the name. Global, so that the
+     host's own pills (`details`) take the same shape. */
+  .song-credits :global(.song-credits-pill) {
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
@@ -210,11 +221,12 @@
     min-width: 0;
     max-width: 100%;
     height: 1.375rem;
-    padding: 0 0.5rem 0 0.375rem;
+    /* A host's pill (`details`) says its own room and colour through these. */
+    padding: var(--song-credits-pill-pad, 0 0.5rem 0 0.375rem);
     border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
     border-radius: 0.3rem;
     background-color: color-mix(in srgb, currentColor 5%, transparent);
-    color: color-mix(in srgb, currentColor 85%, transparent);
+    color: var(--song-credits-pill-color, color-mix(in srgb, currentColor 85%, transparent));
     font-family: inherit;
     font-size: 0.75rem;
     font-weight: 400;

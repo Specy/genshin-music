@@ -92,7 +92,7 @@
      no miss, or nothing under Perfect. Words in the label for a screen reader. -->
 {#snippet bestMark(best: VsrgBest, prefix?: string)}
   <span
-    class="vsrg-row-best"
+    class="song-credits-pill vsrg-row-best"
     aria-label={[
       prefix,
       `${t('vsrg_player:grade')} ${best.grade}`,
@@ -118,11 +118,13 @@
 
 {#snippet chartDetails()}
   {#if facts?.kind === 'chart'}
-    <span class="vsrg-row-chip"
+    <span class="song-credits-pill vsrg-row-chip"
       >{t('vsrg_player:level', { level: formatChartLevel(facts.rating) })}</span
     >
-    <span class="vsrg-row-chip">{t('vsrg_player:keys_count', { keys: facts.keys })}</span>
-    <span class="vsrg-row-chip">{formatChartLength(facts.lengthMs)}</span>
+    <span class="song-credits-pill vsrg-row-chip"
+      >{t('vsrg_player:keys_count', { keys: facts.keys })}</span
+    >
+    <span class="song-credits-pill vsrg-row-chip">{formatChartLength(facts.lengthMs)}</span>
     {#if chartBest !== null}
       {@render bestMark(chartBest)}
     {/if}
@@ -160,15 +162,21 @@
 {/if}
 
 <style>
+  /* Pills of the card's bottom strip (SongCredits draws their shape, and takes their room and
+     colour from these variables): words alone, so as much room on both sides; the facts muted as
+     the credits' words are, the best in the row's own text colour with its grade bold. */
   .vsrg-row-chip,
   .vsrg-row-best {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.05rem 0.4rem;
-    border-radius: 0.4rem;
-    background-color: color-mix(in srgb, currentColor 12%, transparent);
+    --song-credits-pill-pad: 0 0.5rem;
     white-space: nowrap;
+  }
+
+  .vsrg-row-chip {
+    --song-credits-pill-color: var(--text-quiet);
+  }
+
+  .vsrg-row-best-level {
+    color: var(--text-quiet);
   }
 
   .vsrg-row-best-grade {
