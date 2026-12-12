@@ -198,8 +198,8 @@ importers:
         specifier: workspace:*
         version: link:packages/song-format
       '@specy/specy-client':
-        specifier: 0.2.0-beta.14
-        version: 0.2.0-beta.14
+        specifier: 0.2.0-beta.15
+        version: 0.2.0-beta.15
       '@spotify/basic-pitch':
         specifier: ^1.0.1
         version: 1.0.1(seedrandom@3.0.5)
@@ -1354,8 +1354,9 @@ packages:
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
     engines: {node: '>=18'}
 
-  '@specy/specy-client@0.2.0-beta.14':
-    resolution: {integrity: sha512-y3SdX8+uggKNzyJOPUp5MUJz77XtRtYmo4sHnJp6D/juNxhHvtr2lLIoRlyfnVfP8RNZW33XgM5FuWXdbqlorw==}
+  '@specy/specy-client@0.2.0-beta.15':
+    resolution: {integrity: sha512-UFDq5A9eiKkC3LczyJ8mo17ZUVCxdrsuACgTAQ8G9tmGYSl5rBHCtRceBjuUB9YFkXSw7MbswhNImUmd6oa4WA==}
+    hasBin: true
 
   '@speed-highlight/core@1.2.24':
     resolution: {integrity: sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw==}
@@ -1920,6 +1921,9 @@ packages:
 
   asynckit@0.4.0:
     resolution: {integrity: sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q==}
+
+  aws4fetch@1.0.20:
+    resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
 
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
@@ -4195,10 +4199,11 @@ snapshots:
 
   '@sindresorhus/is@7.2.0': {}
 
-  '@specy/specy-client@0.2.0-beta.14':
+  '@specy/specy-client@0.2.0-beta.15':
     dependencies:
       '@orpc/client': 2.0.0-beta.53
       '@orpc/contract': 2.0.0-beta.53
+      aws4fetch: 1.0.20
       zod: 4.6.7
 
   '@speed-highlight/core@1.2.24': {}
@@ -4741,6 +4746,8 @@ snapshots:
   assertion-error@2.0.1: {}
 
   asynckit@0.4.0: {}
+
+  aws4fetch@1.0.20: {}
 
   axobject-query@4.1.0: {}
 
