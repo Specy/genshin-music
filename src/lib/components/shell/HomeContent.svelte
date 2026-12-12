@@ -25,7 +25,7 @@
   import type { Snippet } from 'svelte';
   import { page } from '$app/state';
   import { homeStore } from '$stores/HomeStore.svelte';
-  import { pwaStore } from '$stores/PwaStore.svelte';
+  import { pwaStore, wantsInstallGuide } from '$stores/PwaStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { hasVisitedPage } from '$stores/PageVisitStore.svelte';
@@ -106,12 +106,8 @@
   const welcomeNoticeKey = APP_NAME + '_WelcomeNotice_2';
   let hasVisited = $state(true);
   let isTwa = $state(false);
-  // Browsers with no install prompt to offer (every iOS browser - they are all WebKit - plus
-  // desktop Safari and Firefox) get the Install button anyway, pointing at the add-to-home-screen
-  // guide instead. Feature-detected, not UA-sniffed: Chromium exposes `onbeforeinstallprompt` on
-  // window even when the event never fires (already installed, criteria unmet), so this never
-  // shows the guide where the native prompt might still arrive. Hidden when already running
-  // installed - display-mode standalone, or iOS's own `navigator.standalone`.
+  // Browsers with no install prompt to offer get the Install button anyway, pointing at the
+  // add-to-home-screen guide instead (PwaStore's wantsInstallGuide says which).
   let showInstallGuide = $state(false);
   let breakpoint = $state(false);
   let appScale = $state(100);
@@ -189,11 +185,7 @@
     hasVisited = localStorage.getItem(welcomeNoticeKey) === 'true';
 
     isTwa = isTWA();
-    showInstallGuide =
-      !isTwa &&
-      !('onbeforeinstallprompt' in window) &&
-      !window.matchMedia('(display-mode: standalone)').matches &&
-      !(navigator as Navigator & { standalone?: boolean }).standalone;
+    showInstallGuide = wantsInstallGuide();
     appScale = readStoredAppScale();
     musicOff = !musicExpected();
 
