@@ -508,6 +508,9 @@ export interface GameDefinition {
     // the current format, for the third-party tools that read only those (ADR-0007 addendum).
     // Ref: core/Songs/legacySheetExport.ts.
     legacySheetExport: boolean;
+    // Offers the feedback form (home page, error pages), whose service takes this App's messages.
+    // Ref: $lib/feedback/config.ts.
+    feedback: boolean;
   };
 
   // ── i18n ──────────────────────────────────────────────────────────────────

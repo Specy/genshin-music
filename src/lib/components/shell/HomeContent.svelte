@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { feedbackEnabled } from '$lib/feedback/config';
+  import { openFeedback } from '$lib/feedback/dialog.svelte';
   // THE HOME SCREEN'S CONTENT, rendered by two wrappers: HomePage.svelte (the live one, mounted by
   // routes/+page.svelte at '/') and Home.svelte (the old floating popup, kept mounted in the root
   // layout but dormant - nothing opens it any more). Everything that differs between the two is a
@@ -587,6 +589,9 @@
       t('home:blog_and_guides_name')
     )}
 
+    {#if feedbackEnabled}
+      <AppButton onclick={(event) => openFeedback(event)}>{t('feedback:open')}</AppButton>
+    {/if}
     <a href="https://specy.app" target="_blank" onclick={handleSpecyClick}>
       {t('home:other_apps_name')}
     </a>

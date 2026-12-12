@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { feedbackEnabled } from '$lib/feedback/config';
+  import { feedbackDialog } from '$lib/feedback/dialog.svelte';
+  import FeedbackHost from '$lib/feedback/FeedbackHost.svelte';
   import '$lib/css/App.css';
   import '$lib/css/Utility.scss';
   import { onMount } from 'svelte';
@@ -148,7 +151,12 @@
 </script>
 
 <ThemeVars>
-  <BodyDropper showDropArea={true} onDrop={handleDrop} />
+  {#if feedbackDialog.opener === null}
+    <BodyDropper showDropArea={true} onDrop={handleDrop} />
+  {/if}
+  {#if feedbackEnabled}
+    <FeedbackHost />
+  {/if}
   <Logger />
   <NavigationProgress />
   <AsyncPrompt />

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { feedbackEnabled } from '$lib/feedback/config';
+  import { openFeedback } from '$lib/feedback/dialog.svelte';
   import { page } from '$app/state';
   import { appPathname } from '$lib/utils/appPathname';
   import { documentTitle } from '$lib/seo';
@@ -76,6 +78,9 @@
     {/snippet}
 
     {#snippet shortcuts()}
+      {#if feedbackEnabled}
+        <AppButton onclick={(event) => openFeedback(event, true)}>{t('feedback:bug')}</AppButton>
+      {/if}
       <AppLink class="status-chip" href="/error">
         {t('error:error_logs')}
       </AppLink>

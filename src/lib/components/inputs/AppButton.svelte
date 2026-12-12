@@ -28,6 +28,8 @@
     ariaLabel?: string;
     /** Whether what the button opens is open, for a button that opens and closes something. */
     expanded?: boolean;
+    /** `button` inside a form that it must not send; else the browser's own. */
+    type?: 'button' | 'submit';
   }
 </script>
 
@@ -52,6 +54,7 @@
     ariaLabel,
     tooltipPosition,
     expanded,
+    type,
   }: AppButtonProps = $props();
 
   const computedStyle = $derived(
@@ -80,6 +83,7 @@
   style={computedStyle}
   aria-label={ariaLabel}
   aria-expanded={expanded}
+  {type}
   {onclick}
   {disabled}
 >

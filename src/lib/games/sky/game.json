@@ -169,7 +169,8 @@
   },
   "features": {
     "hasNoteFrame": false,
-    "legacySheetExport": true
+    "legacySheetExport": true,
+    "feedback": true
   },
   "i18n": {
     "updateMessage": "Rewritten from scratch, with sustained notes and a smooth scrolling composer\nAdded 11 new instruments, automatic VSRG beatmaps and WAV/MP3 export\nCheck the changelog for everything new"

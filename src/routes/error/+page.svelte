@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { feedbackEnabled } from '$lib/feedback/config';
+  import { openFeedback } from '$lib/feedback/dialog.svelte';
   import { onMount } from 'svelte';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
@@ -95,7 +97,14 @@
   />
   <PageHeading text={t('common:error')} />
   <div style="text-align:center">
-    {t('error:error_page_description')}
+    {#if feedbackEnabled}
+      <p>{t('feedback:recovery')}</p>
+      <AppButton cssVar="accent" onclick={(event) => openFeedback(event, true)}>
+        {t('feedback:bug')}
+      </AppButton>
+    {:else}
+      {t('error:error_page_description')}
+    {/if}
     <a href="https://discord.gg/Arsf65YYHq" target="_blank" rel="noreferrer" class="discord-link">
       Discord
     </a>
@@ -120,7 +129,9 @@
       <AppButton onclick={downloadLogs}>{t('error:download_logs')}</AppButton>
     </div>
   </div>
-  <p class="error-logs-instructions">{t('error:report_instructions')}</p>
+  <p class="error-logs-instructions">
+    {feedbackEnabled ? t('feedback:raw_logs') : t('error:report_instructions')}
+  </p>
   <div class="error-logs">
     {#each logsStore.logs as log, i (i)}
       <div class="error-log-row column">
