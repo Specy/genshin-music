@@ -1372,8 +1372,8 @@ html:has(.default-page-scroll) {
    wants the rail on the left (the pages that only work that way are the ones the rotate warning
    covers), while a portrait tablet is a wide window that still wants its thumb reach at the
    bottom. This is the same axis the rotate warning above is keyed on, and the two are
-   complementary: on the four warned routes these rules still run, but the overlay covers the page
-   they reshape, so nobody sees the bar there.
+   complementary: on the four warned routes these rules still run, and the overlay covers the page
+   they reshape, but not the bar: the block's last rules lift it over the overlay.
 
    It lands after the two `max-width: 920px` blocks above on purpose - `.menu`'s padding and
    `.default-page`'s padding are both restated there at this same specificity, so source order is
@@ -1495,6 +1495,33 @@ html:has(.default-page-scroll) {
 
   .default-page.default-page-floating-bar {
     padding-bottom: calc(var(--menu-size) + 5.25rem);
+  }
+
+  /* OVER THE SCREEN THAT ASKS TO TURN THE DEVICE (AppInit's `.rotate-screen`, at 1000, drawn only
+     on the pages that need the device turned and only while it is upright): the bar, its sheet and
+     the page's menu button stay usable, so a phone held upright can still leave the page. The
+     composer, the VSRG composer and the zen keyboard hide their bar behind a menu button; that
+     button moves to the bottom left corner, where the bar comes up, at a size a thumb can hit
+     (the base rule's 6vw cap is for landscape phones), and goes while the bar is up, whose start
+     slot then closes it. */
+  body:has(.rotate-screen) .menu-wrapper {
+    z-index: 1001;
+  }
+
+  body:has(.rotate-screen) .hamburger,
+  body:has(.rotate-screen) .hamburger-top {
+    position: fixed;
+    top: auto;
+    bottom: 0.5rem;
+    left: 0.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    max-width: none;
+    max-height: none;
+  }
+
+  body:has(.rotate-screen) .menu-wrapper:has(> .menu-visible) :is(.hamburger, .hamburger-top) {
+    display: none;
   }
 }
 

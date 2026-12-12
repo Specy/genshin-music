@@ -11,7 +11,10 @@
   import { folderStore } from '$stores/FoldersStore.svelte';
   import { themeStore } from '$stores/ThemeStore.svelte';
   import { keyBinds } from '$stores/KeybindsStore.svelte';
-  import { pwaStore } from '$stores/PwaStore.svelte';
+  import { pwaStore, wantsInstallGuide } from '$stores/PwaStore.svelte';
+  import AppButton from '$lib/components/inputs/AppButton.svelte';
+  import AppLink from '$lib/components/AppLink.svelte';
+  import IconDownload from '~icons/fa6-solid/download';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
   import { AudioProvider } from '$lib/providers/AudioProvider';
   import { MIDIProvider } from '$lib/providers/MIDIProvider';
@@ -47,7 +50,13 @@
   // Effects-only orchestrator: no visual output except the rotate-screen
   // overlay markup below. Each block is commented with what it does.
 
-  let isOnMobile = $state(false);
+  // True until onMount says otherwise: the screen that asks to turn the device is server-rendered,
+  // and it shows only upright, which is almost always a phone or a tablet, so the phone's picture
+  // and words are the ones to draw first. A tall desktop window swaps to its own once mounted.
+  let isOnMobile = $state(true);
+  // The rotate screen's install button points at the add-to-home-screen guide where the browser
+  // has no install prompt to offer (PwaStore's wantsInstallGuide). Browser only, so set on mount.
+  let showInstallGuide = $state(false);
 
   // THE ROTATE WARNING IS NOT GLOBAL, and the list below is the whole of what it covers: the
   // editing/performance surfaces whose layout is landscape-only (a canvas with a keyboard under
@@ -205,6 +214,7 @@
       hasPersistentStorage: Boolean(navigator.storage && navigator.storage.persist),
     });
     isOnMobile = 'ontouchstart' in window || isMobile();
+    showInstallGuide = wantsInstallGuide();
     checkIfneedsUpdate();
     linkServices();
     const shouldShowBackupWarning = settingsService.shouldShowBackupWarning(
@@ -437,6 +447,24 @@
       >
       <p>{t('home:expand_screen')}</p>
     {/if}
+    <!-- The install button's room is kept whether or not there is a button to put in it: the
+         browser's install prompt can arrive well after the page, and the picture and words above
+         must not move when it does. -->
+    <div class="rotate-screen-install">
+      {#if isOnMobile}
+        {#if pwaStore.state.installEvent}
+          <AppButton onclick={() => pwaStore.install().catch(() => {})} cssVar="accent">
+            <IconDownload aria-hidden="true" />
+            {t('home:install_app')}
+          </AppButton>
+        {:else if showInstallGuide}
+          <AppLink href="/blog/posts/add-to-home-screen" class="rotate-screen-guide bevel-accent">
+            <IconDownload aria-hidden="true" />
+            {t('home:install_app')}
+          </AppLink>
+        {/if}
+      {/if}
+    </div>
   </div>
 {/if}
 
@@ -463,8 +491,33 @@
     text-align: center;
   }
 
-  .rotate-screen img,
-  .rotate-screen svg {
+  /* A fixed height, held whether or not a button is in it (the markup says why). */
+  .rotate-screen-install {
+    display: flex;
+    justify-content: center;
+    height: 2.75rem;
+    margin-top: 1.25rem;
+  }
+
+  .rotate-screen-install > :global(*) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 100%;
+    padding: 0 1.25rem;
+    border-radius: var(--control-radius);
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+
+  .rotate-screen-install :global(.rotate-screen-guide) {
+    background-color: var(--accent);
+    color: var(--accent-text);
+    text-decoration: none;
+  }
+
+  .rotate-screen > img,
+  .rotate-screen > svg {
     width: 60vw;
     height: 60vw;
     margin-bottom: 1rem;
@@ -483,6 +536,9 @@
   @media screen and (orientation: portrait) {
     .rotate-screen {
       display: flex;
+      /* Clear of the menu bar and the page's menu button, which App.css' portrait shell keeps over
+         this screen so the page can still be left. */
+      padding-bottom: calc(var(--menu-size) + 2rem);
     }
   }
 </style>
