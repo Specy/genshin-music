@@ -62,7 +62,8 @@ export function packageGame(outDir, basePath) {
 /**
  * The single-domain beta's Worker: each App's Worker for the requests under its base path, and the
  * assets for anything else (build/ holds no page of its own, so that is "not found"). Its assets'
- * root is build/, which holds the Workers too: they are not uploaded.
+ * root is build/, which holds the Workers and the source maps too (scripts/buildMaps.js): they are
+ * not uploaded.
  */
 export function writeSingleDomain(outDirs) {
   const imports = outDirs
@@ -93,6 +94,7 @@ export default {
     path.join(BUILD, '.assetsignore'),
     [
       'workers',
+      'maps',
       ...NOT_ASSETS,
       ...outDirs.flatMap((outDir) => NOT_ASSETS.map((name) => `${outDir}/${name}`)),
     ].join('\n') + '\n'

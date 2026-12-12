@@ -10,7 +10,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      # write: only for the step that attaches the source maps to a release (below).
+      contents: write
       deployments: write
     name: Deploy
     steps:
@@ -49,3 +50,54 @@ jobs:
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
           # With no music service (MUSIC_SERVICE_ORIGIN unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
           command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN != '' && 'sky' || 'sky-off' }}
+      # After the deploy, and never failing it (continue-on-error): a build that could not keep
+      # its maps is still published, and only its stacks stay unread.
+      # The source maps of the browser's code, which the build moved out of what is deployed
+      # (build/maps/<game>, scripts/buildMaps.js), kept 90 days as the artifact maps-<app>-<build> for
+      # scripts/readStack.js to read an Error Report's stack with. Each game has its own: the files
+      # BUILD and APP beside its maps name it.
+      - name: Name the source maps
+        continue-on-error: true
+        id: maps
+        run: |
+          for dir in build/maps/*/; do
+            echo "$(basename "$dir")=maps-$(cat "$dir/APP")-$(cat "$dir/BUILD")" >> "$GITHUB_OUTPUT"
+          done
+      - name: Keep Genshin's source maps
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.maps.outputs.genshinMusic }}
+          path: build/maps/genshinMusic
+          retention-days: 90
+          if-no-files-found: error
+      - name: Keep Sky's source maps
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.maps.outputs.skyMusic }}
+          path: build/maps/skyMusic
+          retention-days: 90
+          if-no-files-found: error
+      # OPTIONAL, and the only reason this job may write to the repository (`contents: write` above):
+      # remove this step and set that back to `read` to stop it. An artifact is kept 90 days at
+      # most and a production build can be live for longer, so each game's maps also go, zipped, on
+      # a release made for the build, maps-<build> (as maps-<app>-<build>.zip), which
+      # scripts/readStack.js falls back to. Never marked as the latest release.
+      - name: Attach the source maps to a release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for dir in build/maps/*/; do
+            app=$(cat "$dir/APP")
+            build=$(cat "$dir/BUILD")
+            zip_file="$RUNNER_TEMP/maps-$app-$build.zip"
+            (cd "$dir" && zip -qr "$zip_file" .)
+            gh release view "maps-$build" > /dev/null 2>&1 ||
+              gh release create "maps-$build" --target "$GITHUB_SHA" --latest=false \
+                --title "Source maps of $build" \
+                --notes "The source maps of build $build, for scripts/readStack.js. Not a release of the App."
+            gh release upload "maps-$build" "$zip_file" --clobber
+          done

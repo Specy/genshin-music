@@ -46,3 +46,32 @@ jobs:
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
           # With no music service (MUSIC_SERVICE_ORIGIN_BETA unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
           command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN_BETA != '' && 'single-domain-beta' || 'single-domain-beta-off' }}
+      # After the deploy, and never failing it (continue-on-error): a build that could not keep
+      # its maps is still published, and only its stacks stay unread.
+      # The source maps of the browser's code, which the build moved out of what is deployed
+      # (build/maps/<game>, scripts/buildMaps.js), kept 90 days as the artifact maps-<app>-<build> for
+      # scripts/readStack.js to read an Error Report's stack with. Each game has its own: the files
+      # BUILD and APP beside its maps name it.
+      - name: Name the source maps
+        continue-on-error: true
+        id: maps
+        run: |
+          for dir in build/maps/*/; do
+            echo "$(basename "$dir")=maps-$(cat "$dir/APP")-$(cat "$dir/BUILD")" >> "$GITHUB_OUTPUT"
+          done
+      - name: Keep Genshin's source maps
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.maps.outputs.genshinMusic }}
+          path: build/maps/genshinMusic
+          retention-days: 90
+          if-no-files-found: error
+      - name: Keep Sky's source maps
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.maps.outputs.skyMusic }}
+          path: build/maps/skyMusic
+          retention-days: 90
+          if-no-files-found: error

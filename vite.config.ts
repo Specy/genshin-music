@@ -265,6 +265,13 @@ const plugins = lazyPlugins(() => {
   return list;
 });
 
+// BUILD_SOURCE_MAPS=hidden, which scripts/buildApp.js sets: a source map beside each file of the
+// browser's code under _app/immutable, and no comment in the code that points at it, so no browser
+// asks for one. buildApp.js then moves the maps out of what is deployed (scripts/buildMaps.js), for
+// scripts/readStack.js to read an Error Report's stack with. `vp dev`, the tests and a bare
+// `vp build` write none.
+const hiddenSourceMaps = process.env.BUILD_SOURCE_MAPS === 'hidden';
+
 export default defineConfig({
   // `vp dev`, `vp build` and `vp preview` at the workspace root target the app itself
   // rather than asking to pick between `.` and `packages/song-format`.
@@ -443,13 +450,19 @@ export default defineConfig({
   // package's `main` unless told to. A dependency of a dependency that has only `main` (q, under
   // @insertish/zangodb) is then left as a bare `require`, and every page answers 500.
   environments: {
-    ssr: { optimizeDeps: { rolldownOptions: { resolve: { mainFields: ['module', 'main'] } } } },
+    ssr: {
+      optimizeDeps: { rolldownOptions: { resolve: { mainFields: ['module', 'main'] } } },
+      // A build by scripts/buildApp.js (BUILD_SOURCE_MAPS, below) writes no maps of the Worker's
+      // code, which Kit writes otherwise: nothing reads them.
+      ...(hiddenSourceMaps && { build: { sourcemap: false } }),
+    },
     // The client only: the server and the service worker load no root layout. Vite appends Kit's
     // own groups to these. A higher priority claims a module first; Kit's `sveltekit-manifest`
     // group, at the default 0, stays ahead of them all. No `maxSize`: splitting the root layout's
     // chunk made the pieces import each other in a cycle.
     client: {
       build: {
+        ...(hiddenSourceMaps && { sourcemap: 'hidden' as const }),
         rolldownOptions: {
           output: {
             codeSplitting: {
