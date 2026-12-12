@@ -525,6 +525,60 @@ describe('refusals, silence and failures half way', () => {
         expect(standIn.song('s1')?.song?.name).toBe('Offline song')
     })
 
+    it('says when the Account was last read, which a send alone does not move', async () => {
+        const {a, later} = await signedIn()
+        const started = a.engine.state.readAt
+        expect(started).not.toBeNull()
+        later(60_000)
+        await a.add('s1', 'Read', 'account')
+        await a.engine.syncNow()
+        const read = a.engine.state.readAt
+        expect(read).toBeGreaterThan(started!)
+        later(60_000)
+        await a.edit('s1', 'Sent alone')
+        await a.engine.sendNow()
+        expect(a.engine.state.readAt).toBe(read)
+        later(60_000)
+        await a.engine.syncByHand()
+        expect(a.engine.state.readAt).toBeGreaterThan(read!)
+    })
+
+    it('a press of "Sync now" tries again at once after no answer, where the timed pass waits', async () => {
+        const {a, standIn, later} = await signedIn()
+        standIn.setOffline(true)
+        await a.add('s1', 'Pressed', 'account')
+        await a.engine.syncNow()
+        expect(a.engine.state.activity.offline).toBe(true)
+        expect(a.engine.state.activity.retryAt).not.toBeNull()
+        standIn.setOffline(false)
+        later(100)
+        const calls = standIn.calls.length
+        await a.engine.syncNow()
+        expect(standIn.calls.length).toBe(calls)
+        await a.engine.syncByHand()
+        expect(standIn.song('s1')?.song?.name).toBe('Pressed')
+        expect(a.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+    })
+
+    it('a press of "Sync now" keeps to a limit on calls, in a tab that did not meet it too', async () => {
+        const {a, standIn, later} = await signedIn()
+        await a.add('s1', 'Limited', 'account')
+        standIn.limitFor(30)
+        await a.engine.syncNow()
+        expect(a.engine.state.activity.limited).toBe(true)
+        later(100)
+        const other = a.tab()
+        await other.start()
+        expect(other.state.activity.limited).toBe(true)
+        const calls = standIn.calls.length
+        await a.engine.syncByHand()
+        await other.syncByHand()
+        expect(standIn.calls.length).toBe(calls)
+        later(31_000)
+        await a.engine.syncByHand()
+        expect(standIn.song('s1')?.state).toBe('synced')
+    })
+
     it('a put whose answer was lost is recognised as its own, with no conflict', async () => {
         const {a, standIn, later} = await signedIn()
         await a.add('s1', 'Lost answer', 'account')

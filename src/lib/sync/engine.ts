@@ -195,6 +195,12 @@ export interface SyncState {
    * then, as its link ends once the service is told (rules.ts, shownLinks).
    */
   readonly links: ReadonlyMap<string, string>;
+  /**
+   * When a read of the Account's changes last ended, in any tab, by the device's clock: null when
+   * never. What the person sees as when the device last synced; an edit sent alone does not move it,
+   * as it brings nothing from the other devices.
+   */
+  readonly readAt: number | null;
 }
 
 export const SIGNED_OUT_STATE: SyncState = {
@@ -211,6 +217,7 @@ export const SIGNED_OUT_STATE: SyncState = {
   keptAsLocal: [],
   refusedFolders: [],
   links: new Map(),
+  readAt: null,
 };
 
 export type SignOutOutcome =
@@ -1359,6 +1366,15 @@ export class SyncEngine {
     return this.pass(id === undefined ? true : { only: id }, 'never');
   }
 
+  /**
+   * Syncs now because the person pressed "Sync now": as syncNow, and a wait after the service gave
+   * no answer does not hold it back, as the person asks to try again. A limit on calls still does:
+   * the service would refuse it.
+   */
+  syncByHand(): Promise<void> {
+    return this.pass(true, 'always', true);
+  }
+
   /** Reads and sends as the engine would on its own: held edits stay held. */
   nudge(): Promise<void> {
     return this.pass(false, 'always');
@@ -1393,16 +1409,19 @@ export class SyncEngine {
    * One pass. `flush` sends held edits too: of every song (true), of none (false), or of one song
    * alone (`only`), whose edit is then sent at once and every other song's after its hold. `ask`
    * says whether it reads the Account's changes before it sends (readsFirst). A pass with nothing
-   * to read or send calls nothing.
+   * to read or send calls nothing. `byHand`: the person asked for it (syncByHand).
    */
-  private async pass(flush: Flush, ask: ReadAsk): Promise<void> {
+  private async pass(flush: Flush, ask: ReadAsk, byHand = false): Promise<void> {
     if (this.stopped) return;
     await this.lock.run(async () => {
       const { session, endOwed } = await this.memory.device();
       if (endOwed) await this.payEndOwed();
       if (session.kind !== 'signed-in') return;
       const profile = session.profile.id;
-      if ((await this.memory.account(profile)).retryAt > this.clock.now()) return;
+      const { retryAt, failures } = await this.memory.account(profile);
+      // A wait after no answer (failures counts them) gives way to the person; a limit on calls,
+      // which sets them back to none, does not.
+      if (retryAt > this.clock.now() && (!byHand || failures === 0)) return;
       this.busy = true;
       // A round that ends well is timed, when it called the service; one stopped by a failure is not.
       const round = span('timing.sync.round');
@@ -1453,9 +1472,12 @@ export class SyncEngine {
     switch (reason.code) {
       case 'RATE_LIMITED':
         this.limited = true;
+        // No failure counted: the wait is the service's, which a press of "Sync now" keeps to
+        // (syncByHand), in every tab.
         await this.memory.changeAccount(profile, (stored) => ({
           ...stored,
           retryAt: now + reason.retryAfterSeconds * 1000,
+          failures: 0,
         }));
         return;
       case 'SIGNED_OUT':
@@ -2450,7 +2472,9 @@ export class SyncEngine {
       activity: {
         busy: this.busy,
         offline: this.offline,
-        limited: this.limited,
+        // A wait that counts no failure is a limit on calls, met in this tab or another.
+        limited:
+          this.limited || (account !== null && account.retryAt > now && account.failures === 0),
         retryAt: account !== null && account.retryAt > now ? account.retryAt : null,
       },
       signOut:
@@ -2458,6 +2482,7 @@ export class SyncEngine {
       keptAsLocal: this.keptAsLocal,
       refusedFolders: await this.refusedFolders(profile),
       links: shownLinks(account?.links ?? [], records, profile),
+      readAt: account !== null && account.readAt > 0 ? account.readAt : null,
     };
     for (const listener of this.listeners) listener(this.current);
   }

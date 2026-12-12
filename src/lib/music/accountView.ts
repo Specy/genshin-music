@@ -52,6 +52,32 @@ export function daysLeft(keptUntil: Date, now: number): number {
   return Math.max(0, Math.ceil((keptUntil.getTime() - now) / DAY_MS));
 }
 
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/**
+ * When the device last synced with the Account, as "Synced 5 minutes ago", "Synced yesterday" or,
+ * after a week, the day; "Not synced yet" when it never has (SyncState.readAt). `readAt` and `now`
+ * are by the device's clock.
+ */
+export function syncedWords(readAt: number | null, now: number, locale: string): string {
+  if (readAt === null) return t('account:not_synced_yet');
+  const ago = Math.max(0, now - readAt);
+  if (ago < MINUTE_MS) return t('account:synced_just_now');
+  if (ago >= 7 * DAY_MS)
+    return t('account:synced_on', {
+      date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(readAt),
+    });
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const when =
+    ago < HOUR_MS
+      ? relative.format(-Math.floor(ago / MINUTE_MS), 'minute')
+      : ago < DAY_MS
+        ? relative.format(-Math.floor(ago / HOUR_MS), 'hour')
+        : relative.format(-Math.floor(ago / DAY_MS), 'day');
+  return t('account:synced', { when });
+}
+
 /** "in 12 days", as the language says a time from now. */
 export function inDays(days: number, locale: string): string {
   return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');

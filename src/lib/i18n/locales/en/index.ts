@@ -1772,6 +1772,18 @@ export const i18n_en = {
     only_on_device: 'Songs only on this device: {{number}}',
     // A button beside the line above: it opens a list for choosing which of them to move.
     move_songs: 'Move to account',
+    // When this device last synced with the account, on the account page and in the Settings
+    // panels' account row. when is a time before now, already written in the language of the page,
+    // such as "5 minutes ago" or "yesterday".
+    synced: 'Synced {{when}}',
+    // The same after a week or more; date is a day, such as "Dec 4, 2026".
+    synced_on: 'Synced on {{date}}',
+    synced_just_now: 'Synced just now',
+    not_synced_yet: 'Not synced yet',
+    // A button that syncs with the account at once instead of waiting.
+    sync_now: 'Sync now',
+    // Under toast:not_synced, when "Sync now" got no answer from the account.
+    sync_no_answer: "Couldn't reach your account. Your changes stay on this device and sync later.",
     recently_deleted: 'Recently deleted',
     // number is a number of songs.
     recently_deleted_count: 'Recently deleted ({{number}})',
@@ -3213,6 +3225,7 @@ export const i18n_en = {
     song_not_restored: 'Song not restored',
     song_gone: 'Song no longer on this device',
     edited_elsewhere: 'Edited on another device',
+    not_synced: 'Not synced',
     deleted_elsewhere: 'Deleted on another device',
     edits_copied: 'Edits saved as a copy',
     newer_version_open: 'Newer version opened',

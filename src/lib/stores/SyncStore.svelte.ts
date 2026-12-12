@@ -14,7 +14,8 @@ import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { logsStore } from '$stores/LogsStore.svelte';
 import { refusalDetail, songRefusalText } from '$lib/music/refusals';
-import { t } from '$i18n/binding.svelte';
+import { waitOf } from '$lib/music/messages';
+import { language, t } from '$i18n/binding.svelte';
 
 /**
  * Sync as the interface reads it: the engine's state, and the engine whose calls the interface
@@ -141,7 +142,41 @@ class SyncStore {
     this.engine?.sendNow(id).catch((error: unknown) => console.error('sync', error));
   };
 
+  /** Whether a press of "Sync now" is under way in this tab, from the press until its pass ends. */
+  syncingByHand = $state(false);
+
+  /**
+   * "Sync now": reads the Account and sends every edit that waits, even within the wait after no
+   * answer (SyncEngine.syncByHand). Synced, the time the line shows moves to now and nothing more
+   * is said; a toast says why it was not.
+   */
+  syncByHand = async (): Promise<void> => {
+    const engine = this.engine;
+    if (engine === null || this.syncingByHand) return;
+    this.syncingByHand = true;
+    try {
+      await engine.syncByHand();
+    } catch (error) {
+      console.error('sync', error);
+    } finally {
+      if (this.engine === engine) this.syncingByHand = false;
+    }
+    if (this.engine !== engine) return;
+    const { activity, session } = engine.state;
+    if (session.kind !== 'signed-in') return;
+    if (activity.limited && activity.retryAt !== null)
+      logger.warn(
+        t('toast:not_synced'),
+        t('places:limited', {
+          wait: waitOf(Math.max(1, (activity.retryAt - Date.now()) / 1000), language()),
+        })
+      );
+    else if (activity.retryAt !== null)
+      logger.warn(t('toast:not_synced'), t('account:sync_no_answer'));
+  };
+
   stop = () => {
+    this.syncingByHand = false;
     this.stopAll?.();
     this.stopAll = null;
     this.engine = null;
