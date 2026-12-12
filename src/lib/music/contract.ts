@@ -78,6 +78,10 @@ export {
   REMIXES_SHOWN,
   PUBLISHED_VERSIONS_MAX,
   RECEIPTS_MAX,
+  HANDLE_MARK,
+  handleWordOf,
+  handleSearchOf,
+  holdsHandleMark,
   // contract.ts: the Listening Limit and the Reader Pass [0042]
   READER_PASS_MAX_LENGTH,
   READER_PASS_SECONDS,
@@ -220,6 +224,8 @@ export type AuthorPageInput = Of<typeof Contract.AuthorPageInput> &
       | 'fitsOneKeyboard'
     >
   >;
+/** What finding an author by handle asks for (`public.authors.find`). */
+export type AuthorFindInput = Of<typeof Contract.AuthorFindInput>;
 export type SongVersionsInput = Of<typeof Contract.LibraryVersionsInput>;
 /** The versions of those of the songs asked about that are shown now. */
 export type SongVersions = OutputOf<PublicSongs['versions']>;

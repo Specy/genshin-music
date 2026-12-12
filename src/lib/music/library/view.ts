@@ -16,6 +16,8 @@ import {
   LIBRARY_ORDERS,
   LIBRARY_PAGE_DEFAULT,
   LIBRARY_SEARCH_MAX,
+  HANDLE_MARK,
+  handleWordOf,
   PUBLISHED_KINDS,
   SONG_CATEGORIES,
   type Complexity,
@@ -137,13 +139,24 @@ export function isSearchedWord(word: string): boolean {
 
 /**
  * The words the service searches in a typed text, as it cuts them (reading/rules.ts, searchWords):
- * the text made searchable, split at spaces, the @ of a handle taken off, the short words left out.
+ * the text made searchable and split at spaces; a word naming a handle ("@specy", the Contract's
+ * handleWordOf) kept as HANDLE_MARK and the handle, at any length, for the songs of that author
+ * alone; any other word without a leading @, and left out when too short.
  */
 export function searchedWords(typed: string): string[] {
   return searchable(typed)
     .split(' ')
-    .map((word) => word.replace(/^@+/u, ''))
-    .filter(isSearchedWord);
+    .flatMap((word) => {
+      const handle = handleWordOf(word);
+      if (handle !== null) return [HANDLE_MARK + handle];
+      const plain = word.replace(/^@+/u, '');
+      return isSearchedWord(plain) ? [plain] : [];
+    });
+}
+
+/** The handle a word of searchedWords names, or null for a word matched as text. */
+export function handleOfSearchedWord(word: string): string | null {
+  return word.startsWith(HANDLE_MARK) ? word.slice(HANDLE_MARK.length) : null;
 }
 
 /**

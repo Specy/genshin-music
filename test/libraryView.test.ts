@@ -107,14 +107,17 @@ describe('a search too short to send', () => {
     })
 
     it('cuts and counts words as the service does, after its normalising', () => {
-        // A full-width @ becomes an @ the handle's mark is taken off, as the service takes it.
-        expect(searchTooShort('＠ab')).toBe(true)
+        // A handle word ("@ab", a full-width @ too) is searched at any length, for that author's
+        // songs alone; an @ before nothing a handle holds is taken off.
+        expect(searchTooShort('＠ab')).toBe(false)
         expect(searchTooShort('@@')).toBe(true)
+        expect(searchTooShort('@!')).toBe(true)
         // NFKC writes these accents as a space and a mark: two short words.
         expect(searchTooShort('ab¨')).toBe(true)
         // Counted after NFC, as the service counts: two letters, not three.
         expect(searchTooShort('آب')).toBe(true)
-        expect(searchedWords('Tetris @K7wn2qx9ra ab')).toEqual(['tetris', 'k7wn2qx9ra'])
+        expect(searchedWords('Tetris @K7wn2qx9ra ab')).toEqual(['tetris', '@k7wn2qx9ra'])
+        expect(searchedWords('@@specy @lyre-song')).toEqual(['@specy', 'lyre-song'])
     })
 
     it('reads the text without the characters no typed text may hold, as readSearch does', () => {

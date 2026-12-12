@@ -297,6 +297,8 @@ export function openClientService(
             () => client.public.authors.get(authorInput(input)),
             musicPublicContract.authors.get
           ),
+        find: (input) =>
+          settle(() => client.public.authors.find(input), musicPublicContract.authors.find),
       },
       shares: {
         get: (input) =>

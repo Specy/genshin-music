@@ -13,6 +13,8 @@ import {
   OneLine,
   OwnName,
   PlainText,
+  PUBLISHED_TITLE_MAX,
+  PublishedTitle,
   readsAsAddress,
   readsAsOutside,
   refusedCharacter,
@@ -56,6 +58,18 @@ export function plainTextFault(text: string, max: number): TextFault | null {
 export function shownLineFault(text: string, max: number): TextFault | null {
   if (ShownLine(max).safeParse(text).success) return null;
   return oneLineFault(text, max) ?? 'address';
+}
+
+/** Why a Published Song's title alone is refused: it holds an @ (holdsHandleMark). */
+export type TitleFault = 'handle-mark';
+
+/**
+ * A Published Song's title (PublishedTitle): a shown line that holds no @ (holdsHandleMark), which a
+ * search reads as an author's handle.
+ */
+export function publishedTitleFault(text: string): TextFault | TitleFault | null {
+  if (PublishedTitle.safeParse(text).success) return null;
+  return shownLineFault(text, PUBLISHED_TITLE_MAX) ?? 'handle-mark';
 }
 
 /** A description, holding nothing from outside the App (Description). */

@@ -1421,6 +1421,7 @@
     "profile_text_refused": "Isto não pode ser mostrado como está escrito. Mude o texto e tente novamente.",
     "text_character": "Isto tem um caractere que não pode ser mostrado, como uma tabulação ou um caractere invisível. Remova-o ou digite o texto de novo.",
     "text_address": "Endereços da web e de e-mail não podem ser usados aqui. Remova o endereço.",
+    "text_handle_mark": "Remova o @. Na Biblioteca de músicas, o @ serve para buscar autores.",
     "text_outside": "Uma descrição não pode ter links, imagens, tags nem endereços da web. Remova-os.",
     "text_claims": "Um nome não pode dar a entender que pertence aos apps ou à equipe deles. Escolha outro.",
     "text_check_unavailable": "Não é possível publicar no momento. Tente novamente mais tarde.",

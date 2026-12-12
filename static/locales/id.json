@@ -1413,6 +1413,7 @@
     "profile_text_refused": "Teks ini tidak bisa ditampilkan seperti yang tertulis. Ubah kata-katanya lalu coba lagi.",
     "text_character": "Teks ini berisi karakter yang tidak bisa ditampilkan, seperti tab atau karakter tak terlihat. Hapus karakter itu, atau ketik ulang teksnya.",
     "text_address": "Alamat web dan email tidak boleh dipakai di sini. Hapus alamatnya.",
+    "text_handle_mark": "Hapus tanda @. Di Perpustakaan Lagu, @ dipakai untuk mencari pembuat lagu.",
     "text_outside": "Deskripsi tidak boleh berisi tautan, gambar, tag, atau alamat web. Hapus semuanya.",
     "text_claims": "Nama tidak boleh terkesan milik aplikasi ini atau timnya. Pilih nama lain.",
     "text_check_unavailable": "Penerbitan sedang tidak tersedia. Coba lagi nanti.",

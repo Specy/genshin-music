@@ -1417,6 +1417,7 @@
     "ask_human_review": "Ask for human review",
     "text_character": "Remove any tabs or invisible characters, or retype the text.",
     "text_address": "Remove any web or email addresses.",
+    "text_handle_mark": "Remove the @. In the Song Library, @ is used to search for authors.",
     "text_outside": "Remove any links, images, HTML tags or web addresses.",
     "text_claims": "Choose a name that doesn't look like an official name for the apps or their staff.",
     "text_check_unavailable": "Couldn't check the song text. Try again later.",

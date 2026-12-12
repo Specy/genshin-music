@@ -53,6 +53,7 @@
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import {
     LIBRARY_SEARCH_MAX,
+    handleSearchOf,
     type Game,
     type LibraryPage as LibraryPageData,
     type LibrarySong,
@@ -69,6 +70,7 @@
   import { keepOnceKnown } from '$lib/music/library/keepOnceKnown.svelte';
   import { EarlierLists, earlierFor } from '$lib/music/library/earlierLists.svelte';
   import { cachedLibraryView, rememberLibraryView } from '$lib/music/library/libraryCache';
+  import { authorRoute } from '$lib/music/library/addresses';
   import {
     filtersChosen,
     libraryAddress,
@@ -638,6 +640,37 @@
     if (next !== view.search) show({ ...view, search: next });
   }
 
+  /** The handle Enter looks up (enter), while its answer is awaited. */
+  let finding = $state<string | null>(null);
+
+  /**
+   * Enter in the search: a search that is one "@handle" alone (the Contract's handleSearchOf) opens
+   * that author's page when the library has one, and otherwise stays the search for their songs,
+   * which runs now as any other search does.
+   */
+  async function enter() {
+    search();
+    const handle = handleSearchOf(readSearch(typed));
+    const service = music.service;
+    if (handle === null || service === null || finding !== null) return;
+    finding = handle;
+    try {
+      const got = await service.public.authors.find({ handle });
+      // Left alone when the page closed or the search changed meanwhile.
+      if (!alive || !got.ok || handleSearchOf(readSearch(typed)) !== handle) return;
+      await goto(
+        resolve(
+          '/[library=library]/author/[id]/[[slug]]',
+          authorRoute(got.value.id, got.value.handle)
+        )
+      );
+    } catch (error) {
+      console.error('library: the author was not looked up', error);
+    } finally {
+      finding = null;
+    }
+  }
+
   function clearSearch() {
     dropTyping();
     if (view.search !== '') show({ ...view, search: '' });
@@ -826,7 +859,7 @@
     <div class="library-toolbar">
       <div class={['library-search', 'glass', { 'library-search-on': typed !== '' }]} role="search">
         <span class="library-search-glass" aria-hidden="true">
-          {#if fetching}
+          {#if fetching || finding !== null}
             <IconSpinner class="library-search-spinner" />
           {:else}
             <IconSearch />
@@ -846,7 +879,7 @@
           onkeydown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault();
-              search();
+              void enter();
             }
           }}
         />

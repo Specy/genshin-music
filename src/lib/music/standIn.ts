@@ -38,7 +38,7 @@ import {
 } from '../sync/standIn';
 import { STAND_IN_CHECK_TOKENS } from './library/readerCheck';
 import { trustReceiptKey } from './receipts';
-import { searchable, searchedWords } from './library/view';
+import { handleOfSearchedWord, searchable, searchedWords } from './library/view';
 import {
   SONG_FILE_MAX_BYTES,
   isServiceId,
@@ -73,7 +73,6 @@ import {
   PUBLISHED_ARTIST_MAX,
   PUBLISHED_DESCRIPTION_MAX,
   PUBLISHED_KINDS,
-  PUBLISHED_TITLE_MAX,
   REMIXES_SHOWN,
   REPORT_NOTE_MAX,
   REVIEW_AVERAGE_MIN,
@@ -118,6 +117,7 @@ import {
   oneLineFault,
   ownNameFault,
   plainTextFault,
+  publishedTitleFault,
   shownLineFault,
 } from './text';
 
@@ -410,7 +410,7 @@ function searchWords(search: string): readonly string[] {
 /** What a publishing's typed text is once the Contract's schema read it; null when it refuses it. */
 function heldTextOf(input: PublishedText): HeldText | null {
   const { categories } = input;
-  if (shownLineFault(input.title, PUBLISHED_TITLE_MAX) !== null) return null;
+  if (publishedTitleFault(input.title) !== null) return null;
   if (input.artist !== undefined && shownLineFault(input.artist, PUBLISHED_ARTIST_MAX) !== null)
     return null;
   if (
@@ -768,7 +768,11 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       .map(searchable)
       .join('\n');
     return (
-      words.every((word) => text.includes(word)) &&
+      words.every((word) => {
+        // A handle word matches the handle the song shows, whole (reading/queries.ts, filtered).
+        const handle = handleOfSearchedWord(word);
+        return handle === null ? text.includes(word) : author.handle === handle;
+      }) &&
       any(query.kinds, (kind) => song.facts.kind === kind) &&
       any(query.complexity, (level) => song.facts.complexity === level) &&
       any(
@@ -1972,6 +1976,17 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
               next: page.next,
             },
           };
+        },
+        async find(input) {
+          const stop = gate('public.authors.find');
+          if (stop !== null) return { ok: false, error: stop };
+          // The handle it has now, while its page is shown (reading/queries.ts, authorOfHandle).
+          const handle = input.handle.toLowerCase();
+          const found = [...profiles.values()].find(
+            (held) => held.handle === handle && authorShown(held.id)
+          );
+          if (found === undefined) return { ok: false, error: { code: 'AUTHOR_NOT_FOUND' } };
+          return { ok: true, value: { id: found.id, handle } };
         },
       },
     },

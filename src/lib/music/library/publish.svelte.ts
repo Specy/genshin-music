@@ -45,7 +45,13 @@ import { signIn } from '../account';
 import { messageOf, musicText, textFaultText, type MusicMessage } from '../messages';
 import type { MusicAppService } from '../service';
 import { newSignInMark } from '../signInReturn';
-import { descriptionFault, shownLineFault, type TextFault } from '../text';
+import {
+  descriptionFault,
+  publishedTitleFault,
+  shownLineFault,
+  type TextFault,
+  type TitleFault,
+} from '../text';
 import { cutToLength, withoutRefusedCharacters } from '../textFit';
 import { pickFirst } from '../songGuard';
 import { songMemoriesOf, type SongMemory } from './songFor';
@@ -121,14 +127,17 @@ export interface PublishForm {
   readonly remixOf: string | null;
 }
 
+/** An @ in any form NFKC makes one (holdsHandleMark), with the spaces after it. */
+const HANDLE_MARKS = /[@\u{FE6B}\u{FF20}]\s*/gu;
+
 /**
  * The form for a first publishing of `song`: its name as the title, without the characters no title
- * may hold and cut by whole characters, and its credit as it remembers it.
+ * may hold, an @ included, and cut by whole characters, and its credit as it remembers it.
  */
 export function firstForm(song: Pick<SerializedSong, 'name'>, remixOf: string | null): PublishForm {
   return {
     title: cutToLength(
-      withoutRefusedCharacters(song.name, false).trim(),
+      withoutRefusedCharacters(song.name, false).replace(HANDLE_MARKS, '').trim(),
       PUBLISHED_TITLE_MAX
     ).trim(),
     artist: '',
@@ -183,7 +192,7 @@ export type PublishField = (typeof PUBLISH_FIELDS)[number];
  */
 export interface PublishProblem {
   readonly field: PublishField;
-  readonly kind: TextFault | 'refused';
+  readonly kind: TextFault | TitleFault | 'refused';
 }
 
 const LIMITS = {
@@ -205,13 +214,13 @@ export function limitOf(field: PublishField): number {
  */
 export function formProblems(form: PublishForm): PublishProblem[] {
   const faults = {
-    title: shownLineFault(form.title, LIMITS.title),
+    title: publishedTitleFault(form.title),
     artist: form.artist.trim() === '' ? null : shownLineFault(form.artist, LIMITS.artist),
     description:
       form.description.trim() === ''
         ? null
         : descriptionFault(form.description, LIMITS.description),
-  } as const satisfies Readonly<Record<PublishField, TextFault | null>>;
+  } as const satisfies Readonly<Record<PublishField, TextFault | TitleFault | null>>;
   return PUBLISH_FIELDS.flatMap((field) => {
     const kind = faults[field];
     return kind === null ? [] : [{ field, kind }];

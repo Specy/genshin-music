@@ -1734,6 +1734,8 @@ export const i18n_en = {
     text_character: 'Remove any tabs or invisible characters, or retype the text.',
     // A title, an original artist or a name holding a web address or an email address.
     text_address: 'Remove any web or email addresses.',
+    // A Published Song's title holding an @, which the Song Library's search reads as an author's handle.
+    text_handle_mark: 'Remove the @. In the Song Library, @ is used to search for authors.',
     // A song's description holding a link, a picture, an HTML tag or a web address.
     text_outside: 'Remove any links, images, HTML tags or web addresses.',
     // A profile's name that reads as Specy's, an app's or their staff's, such as "Specy Team" or "Admin".

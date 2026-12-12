@@ -1417,6 +1417,7 @@
     "profile_text_refused": "Bu, yazıldığı haliyle gösterilemez. İfadeyi değiştirip tekrar deneyin.",
     "text_character": "Burada sekme ya da görünmeyen bir karakter gibi gösterilemeyen bir karakter var. Onu silin ya da metni yeniden yazın.",
     "text_address": "Burada web ya da e-posta adresi kullanılamaz. Adresi silin.",
+    "text_handle_mark": "@ işaretini silin. Şarkı Kütüphanesi'nde @, yazar aramak için kullanılır.",
     "text_outside": "Açıklamada bağlantı, resim, etiket ya da web adresi olamaz. Bunları silin.",
     "text_claims": "Bir ad uygulamalara ya da ekiplerine aitmiş gibi görünemez. Başka bir ad seçin.",
     "text_check_unavailable": "Şu anda yayınlama yapılamıyor. Daha sonra tekrar deneyin.",

@@ -324,6 +324,38 @@ describe('the view in the address', () => {
         await vi.waitFor(() => expect(cards()).toHaveLength(2))
     })
 
+    it('opens an author\'s page on Enter when the search is one @handle alone, and else searches their songs', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Moonlit Path'}, {title: 'River Song'}])
+        const list = listCalls(harness)
+        show(LibraryPage)
+        await vi.waitFor(() => expect(cards()).toHaveLength(2))
+        const input = target.querySelector('input[type="search"]')
+        if (!(input instanceof HTMLInputElement)) throw new Error('no search box')
+        const enter = (typed: string) => {
+            input.value = typed
+            input.dispatchEvent(new Event('input', {bubbles: true}))
+            input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))
+            flushSync()
+        }
+        const authorPages = () => vi.mocked(goto).mock.calls.map(([to]) => String(to)).filter(to => to.includes('/author/'))
+
+        // With other words, the author's songs that have them: no page opened.
+        enter('@ben_plays river')
+        await vi.waitFor(() => expect(lastQuery(list)?.search).toBe('@ben_plays river'))
+        await vi.waitFor(() => expect(cards().map(card => text(card.querySelector('.song-card-title')))).toEqual(['River Song']))
+        expect(authorPages()).toEqual([])
+
+        // A handle nobody has: the search stays, finding nothing.
+        enter('@nobody_here')
+        await vi.waitFor(() => expect(testPage.url.searchParams.get('q')).toBe('@nobody_here'))
+        await vi.waitFor(() => expect(cards()).toHaveLength(0))
+        expect(authorPages()).toEqual([])
+
+        enter('@Ben_Plays')
+        await vi.waitFor(() => expect(authorPages()).toEqual([`/library/author/${BEN.id}/ben-plays`]))
+    })
+
     it('follows the address when it changes under it, as Back changes it', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, [{title: 'Moonlit Path'}, {title: 'River Song'}])

@@ -1421,6 +1421,7 @@
     "profile_text_refused": "Questo testo non può essere mostrato così. Cambia le parole e riprova.",
     "text_character": "Qui c'è un carattere che non si può mostrare, come una tabulazione o un carattere invisibile. Toglilo o riscrivi il testo.",
     "text_address": "Qui non si possono usare indirizzi web o email. Togli l'indirizzo.",
+    "text_handle_mark": "Togli la @. Nella Libreria dei brani, la @ serve a cercare gli autori.",
     "text_outside": "Una descrizione non può contenere link, immagini, tag o indirizzi web. Toglili.",
     "text_claims": "Un nome non può far pensare che appartenga alle app o al loro staff. Scegline un altro.",
     "text_check_unavailable": "Al momento non è possibile pubblicare. Riprova più tardi.",
