@@ -50,7 +50,7 @@ export function startTelemetry(): () => void {
   window.addEventListener('pagehide', onPageHide);
 
   const sinks: TelemetrySink[] = [];
-  let report: Parameters<typeof setSinks>[1] = null;
+  let reporter: Parameters<typeof setSinks>[1] = null;
   if (COLLECTOR_ORIGIN !== '') {
     const collector = collectorSink({
       collector: COLLECTOR_ORIGIN,
@@ -60,11 +60,11 @@ export function startTelemetry(): () => void {
       device: () => telemetryConsent.device(),
     });
     sinks.push(collector.sink);
-    report = collector.report;
+    reporter = collector.reporter;
   }
   sinks.push(googleAnalytics({ ...game.meta.analytics, version: APP_VERSION }));
   if (import.meta.env.DEV) sinks.push(devSink());
-  setSinks(sinks, report);
+  setSinks(sinks, reporter);
   emit('app.started', { detail: appStartKind() });
   // A page the browser brings back from its back-forward cache starts again without the shell mounting.
   const stopRestores = followRestores();

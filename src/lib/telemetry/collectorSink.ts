@@ -6,6 +6,7 @@ import {
 } from '@specy/specy-client/events';
 import { EVENT_NAMES, type EventName } from './catalog';
 import { MARK_NAMES, type MarkName } from './catalog/marks';
+import type { Reporter } from './index';
 import type { TelemetrySink } from './sink';
 
 export interface CollectorSinkOptions {
@@ -36,7 +37,7 @@ export interface CollectorSinkOptions {
  */
 export function collectorSink(options: CollectorSinkOptions): {
   sink: TelemetrySink;
-  report: (failure: unknown, context?: { requestId?: string }) => string | null;
+  reporter: Reporter;
 } {
   const events: Events<EventName, MarkName> = createEvents({
     collector: options.collector,
@@ -64,6 +65,9 @@ export function collectorSink(options: CollectorSinkOptions): {
         events.setCollection('off');
       },
     },
-    report: (failure, context) => events.report(failure, context),
+    reporter: {
+      report: (failure, context) => events.report(failure, context),
+      snapshot: () => events.snapshot(),
+    },
   };
 }

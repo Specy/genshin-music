@@ -15,7 +15,8 @@ import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { mark } from '$lib/telemetry';
 import { logger } from '$stores/LoggerStore.svelte';
 import { logsStore } from '$stores/LogsStore.svelte';
-import { refusalDetail, songRefusalText } from '$lib/music/refusals';
+import { refusalCause, songRefusalText } from '$lib/music/refusals';
+import { keyOf, NO_KEY } from '$i18n/keyOf';
 import { waitOf } from '$lib/music/messages';
 import { language, t } from '$i18n/binding.svelte';
 
@@ -84,13 +85,16 @@ class SyncStore {
       // the last read is old (ADR-0025).
       page: browserPage(),
       // Each song sync could not save goes on the Error logs page, with its cause, whether or
-      // not a toast said it: most are met by a pass that no one is watching.
+      // not a toast said it: most are met by a pass that no one is watching. By the key of the
+      // words the person would read and the refusal's code: never the song's name or ID.
       refused: (song, refusal) =>
-        logsStore.addLog({
-          message: `${songRefusalText(refusal, song.name, this.state.allowance)}\n${refusalDetail(song.id, refusal)}`,
-          source: 'sync',
-          report: false,
-        }),
+        logsStore.capture(
+          syncLine(
+            'SyncRefusal',
+            `${keyOf(songRefusalText(refusal, song.name, this.state.allowance)) ?? NO_KEY} ${refusalCause(refusal)}`
+          ),
+          { source: 'sync', report: false }
+        ),
     });
     // A start that does not read the device's memory says what it waits on, on the Error logs
     // page: the stall leaves "Loading…" and waiting editors, and no other word of it
@@ -103,7 +107,7 @@ class SyncStore {
       say: (message, stalled) => {
         // The mark first: the report made of the line carries it in its trail.
         if (stalled) mark('sync.start.slow');
-        logsStore.addLog({ message, source: 'sync', report: stalled });
+        logsStore.capture(syncLine('SyncStart', message), { source: 'sync', report: stalled });
       },
     });
     const unsubscribe = engine.subscribe((state) => {
@@ -209,3 +213,10 @@ class SyncStore {
 }
 
 export const syncStore = new SyncStore();
+
+/** A line of sync for the error log: named for what it is, its stack saying where it was raised. */
+function syncLine(name: 'SyncRefusal' | 'SyncStart', message: string): Error {
+  const line = new Error(message);
+  line.name = name;
+  return line;
+}

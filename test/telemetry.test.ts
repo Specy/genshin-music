@@ -435,7 +435,7 @@ describe('the development sink', () => {
 describe('the Collector sink', () => {
   function collector(device: () => string | null) {
     const posts: { url: string; body: Record<string, unknown> }[] = [];
-    const { sink, report } = collectorSink({
+    const { sink, reporter } = collectorSink({
       collector: 'https://collector.test',
       build: '5.0.0+test',
       screen: () => 'player',
@@ -453,7 +453,7 @@ describe('the Collector sink', () => {
         online: () => true,
       },
     });
-    return { sink, posts, report };
+    return { sink, posts, reporter };
   }
 
   it('sends the events with the visit, the screen and the context, and no device without consent', () => {
@@ -477,18 +477,24 @@ describe('the Collector sink', () => {
   });
 
   it('keeps a mark for the trail of a report, with its detail and how long before, and sends nothing for it', () => {
-    const { sink, posts, report } = collector(() => null);
+    const { sink, posts, reporter } = collector(() => null);
     setSinks([sink]);
     emit('player.song.played');
     mark('call.failed', 'no_answer');
     mark('sync.start.slow');
+    // What a report would carry now, without sending it: what the App's error log keeps.
+    expect(reporter.snapshot().steps.map((step) => step.name)).toEqual([
+      'player.song.played',
+      'call.failed',
+      'sync.start.slow',
+    ]);
     sink.flush?.();
     // The batch holds the event alone: a mark is counted nowhere.
     expect(posts).toHaveLength(1);
     expect((posts[0].body.events as { name: string }[]).map((event) => event.name)).toEqual([
       'player.song.played',
     ]);
-    expect(report(new Error('boom'))).toEqual(expect.any(String));
+    expect(reporter.report(new Error('boom'))).toEqual(expect.any(String));
     const sent = posts.find(({ url }) => url === 'https://collector.test/reports');
     expect(sent?.body.steps).toEqual([
       { name: 'player.song.played', ago: 'now' },

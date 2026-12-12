@@ -201,26 +201,27 @@ describe('HomeStore', () => {
 })
 
 describe('LogsStore', () => {
-    it('keeps each error toast as a log, and sends no Error Report for it', async () => {
+    it('keeps each error toast as an entry, and sends no Error Report for it', async () => {
         const {setSinks} = await import('../src/lib/telemetry')
-        const report = vi.fn(() => 'TOAST234')
-        setSinks([], report)
+        const report = vi.fn(() => null)
+        setSinks([], {report, snapshot: () => ({steps: [], state: null, screen: null})})
         logsStore.clearLogs()
         logger.error('Couldn\'t save "Song" to your account. It stays on this device.')
         logger.warn('Only a warning')
-        expect(logsStore.logs.map(log => [log.source, log.message])).toEqual([
-            ['toast', 'Couldn\'t save "Song" to your account. It stays on this device.'],
+        expect(logsStore.logs.map(log => [log.source, log.message.split('\n')[0]])).toEqual([
+            ['toast', 'Toast: places:not_taken_song'],
         ])
         expect(logsStore.logs[0].code).toBeUndefined()
         expect(report).not.toHaveBeenCalled()
+        setSinks([])
     })
 
-    it('dedupes by error identity', () => {
+    it('folds the same error object into one entry', () => {
         logsStore.clearLogs()
         const err = new Error('x')
-        logsStore.addLog({error: err, message: 'a'})
-        logsStore.addLog({error: err, message: 'b'})
-        expect(logsStore.logs.length).toBe(1)
+        logsStore.capture(err)
+        logsStore.capture(err, {source: 'console'})
+        expect(logsStore.logs.map(log => log.count)).toEqual([2])
     })
 })
 

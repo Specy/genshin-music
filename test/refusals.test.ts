@@ -2,7 +2,7 @@
 // refusal the sync engine keeps comes to what the person can do about it, and the Error logs page
 // gets the cause beside the words.
 import {describe, expect, it} from 'vite-plus/test'
-import {refusalDetail, refusalKindOf, songRefusalText} from '../src/lib/music/refusals'
+import {refusalCause, refusalKindOf, songRefusalText} from '../src/lib/music/refusals'
 import type {SongRefusal} from '../src/lib/sync/memory'
 
 const ALLOWANCE = {allowed: 50, used: 50}
@@ -41,10 +41,9 @@ describe('songRefusalText', () => {
     })
 })
 
-describe('refusalDetail', () => {
-    it('names the song and the cause, with the reason the service gave', () => {
-        expect(refusalDetail('9a93b5b3-7bd9-96b4-9390', {code: 'NOT_A_SONG', reason: 'old-version', edit: 3}))
-            .toBe('Song 9a93b5b3-7bd9-96b4-9390: NOT_A_SONG (old-version)')
-        expect(refusalDetail('s1', {code: 'FILE_TOO_LARGE', edit: 1})).toBe('Song s1: FILE_TOO_LARGE')
+describe('refusalCause', () => {
+    it('says the cause, with the reason the service gave, and never the song', () => {
+        expect(refusalCause({code: 'NOT_A_SONG', reason: 'old-version', edit: 3})).toBe('NOT_A_SONG (old-version)')
+        expect(refusalCause({code: 'FILE_TOO_LARGE', edit: 1})).toBe('FILE_TOO_LARGE')
     })
 })

@@ -17,13 +17,15 @@
  * What is counted by itself (each documented where it lives):
  * - surfaces and tabs: ./surfaces.ts, through closesOnBack.svelte.ts (every surface named by its
  *   caller) and MenuPanelWrapper's panels;
- * - error reports: the App's logs (LogsStore) through ./errorReports.ts and `report()` below, with
- *   the request ID a failed music call tagged its failure with (./requestIds.ts, withRequestId);
+ * - error reports: the App's error log ($stores/LogsStore.svelte.ts, createErrorLog of
+ *   @specy/specy-client/errors) through ./errorReports.ts and `report()` and `snapshot()` below,
+ *   with the request ID a failed music call tagged its failure with (./requestIds.ts, withRequestId);
  * - web vitals: ./webVitals.ts, as the page first hides; timings: `span('timing.*')` where each
  *   thing starts and ends (./catalog/ui.ts lists them);
  * - the "Remember this device" switch: `telemetryConsent.state` (reactive) and `setConsent()`;
  * - new events: a name in its domain's file under ./catalog.
  */
+import type { ReportCode, ReportSnapshot } from '@specy/specy-client/events';
 import type { EventName } from './catalog';
 import type { MarkName } from './catalog/marks';
 import { telemetryConsent, type Consent } from './consent.svelte';
@@ -37,8 +39,17 @@ export { telemetryConsent } from './consent.svelte';
 export { currentScreen, screenOf } from './screen';
 export { lastRequestId, requestIds } from './requestIds';
 
+/** What sends Error Reports and tells what one made now would carry: the Collector's client. */
+export interface Reporter {
+  report(failure: unknown, context?: { requestId?: string }): ReportCode | null;
+  snapshot(): ReportSnapshot;
+}
+
+/** What a report would carry when there is no Collector: nothing. */
+const NO_SNAPSHOT: ReportSnapshot = { steps: [], state: null, screen: null };
+
 let sinks: readonly TelemetrySink[] = [];
-let reporter: ((failure: unknown, context?: { requestId?: string }) => string | null) | null = null;
+let reporter: Reporter | null = null;
 
 function each(call: (sink: TelemetrySink) => void): void {
   for (const sink of sinks) {
@@ -116,23 +127,35 @@ export function flush(): void {
  * Sends an Error Report of `failure` to the Collector at once and gives the code to show the
  * person, or null when none is sent (no Collector, or the visit's allowance is spent). The report
  * never carries the visit ID; give it the request ID of the failed call where it is known. The
- * App's logs go through ./errorReports.ts, which sends each error once and at most five a visit.
+ * App's error log goes through ./errorReports.ts, and sends each error once and at most five a page.
  */
-export function report(failure: unknown, context?: { requestId?: string }): string | null {
+export function report(failure: unknown, context?: { requestId?: string }): ReportCode | null {
   try {
-    return reporter?.(failure, context) ?? null;
+    return reporter?.report(failure, context) ?? null;
   } catch {
     return null;
   }
 }
 
 /**
+ * The steps, state and screen a report made now would carry, without sending anything: what the
+ * App's error log keeps with each error. Empty without a Collector.
+ */
+export function snapshot(): ReportSnapshot {
+  try {
+    return reporter?.snapshot() ?? NO_SNAPSHOT;
+  } catch {
+    return NO_SNAPSHOT;
+  }
+}
+
+/**
  * Puts these sinks in the place of the ones there (each old one is stopped, each new one told the
- * answer now), and the function that sends a report. For ./start.ts and the tests.
+ * answer now), and what sends a report. For ./start.ts and the tests.
  */
 export function setSinks(
   next: readonly TelemetrySink[],
-  nextReporter: typeof reporter = null
+  nextReporter: Reporter | null = null
 ): void {
   const old = sinks;
   sinks = [];
