@@ -118,13 +118,32 @@
       When something goes wrong, the app sends an error report to the same server. It includes the
       error message, where in the app’s code it happened and the address of the page you were on.
       The app removes extra details in the address, starting at the first <code>?</code> or
-      <code>#</code>. The report also includes the screen and the names of the last events before
-      the error. The app shows you a short code you can quote when you ask for help. The report
+      <code>#</code>. The app shows you a short code you can quote when you ask for help. The report
       includes that code.
     </p>
     <p>
+      The report also says what led to the error: the screen you were on and up to 30 of the last
+      things that happened before it. These are the names of events, and a few other moments: the
+      page being hidden or shown again, the browser going offline or back online, a request to the
+      server failing, with its reason code, and your account being slow to load. Each comes with
+      roughly how long before the error it happened, as a word such as “seconds” or “minutes”, never
+      an exact time.
+    </p>
+    <p>
+      The report describes the page at that moment: whether the app is installed, the layout
+      (portrait or landscape), whether you use touch or a mouse, whether you are signed in, whether
+      the page was visible, whether the browser was online, and roughly how long the page had been
+      open.
+    </p>
+    <p>
+      The server adds the kind of browser and its main version number, the system it runs on, such
+      as Android or Windows, and whether it is a mobile device. It works these out from what your
+      browser sends with every request, and keeps only those words, not the text your browser sent.
+    </p>
+    <p>
       A report never carries the visit ID. If a request failed, the report includes its reference
-      number. The music server’s logs can match that number to your account for 7 days.
+      number. The music server’s logs can match that number to your account for 7 days, which links
+      the report to your account for that time.
     </p>
 
     <h2>How long it is kept</h2>

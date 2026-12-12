@@ -7,9 +7,10 @@ Built 2026-12-12. In specy-services: the Collector, the Contract and the client,
 and published as `@specy/specy-client` 0.2.0-beta.13. Here: the source maps, their artifacts and
 `scripts/readStack.js`; the pin of that client, which brings the state, the timed trail and the
 client's own marks; and the App's two marks (`call.failed`, `sync.start.slow`), with ADR-0022's
-paragraph on marks. Still to do: the `/privacy` paragraph, and production, where the Collector
-keeps nothing yet. The deploy workflows' new steps have not run yet; they come after the deploy
-and cannot fail it.
+paragraph on marks; and the `/privacy` page's "Error reports" section, which says what a report
+now carries. All of it is live on Beta. Still to do: production, where the Collector keeps
+nothing yet. The deploy workflows' new steps come after the deploy and cannot fail it; they ran
+on Beta, and production's step that attaches the maps to a release has not run yet.
 
 ## Goal
 
