@@ -27,7 +27,7 @@
   import { logsStore } from '$stores/LogsStore.svelte';
   import { accountProof } from './account';
   import { FEEDBACK_ORIGIN } from './config';
-  import { reportCodes, deviceDetails } from './details';
+  import { deviceDetails } from './details';
 
   let { opener, bug, close }: { opener: Element; bug: boolean; close: () => void } = $props();
   const id = $props.id();
@@ -38,7 +38,6 @@
   const limits = { max: FEEDBACK_LIMITS.attachments, mb: FEEDBACK_LIMITS.bytes / 1_000_000 };
 
   // Taken once, as the dialog opens: what the device was when the person chose to write.
-  const codes = reportCodes(logsStore.entries);
   const device = deviceDetails();
   const signedIn = $derived(accountStore.state);
   const profile = $derived(
@@ -49,7 +48,6 @@
   let title = $state('');
   let description = $state('');
   let email = $state('');
-  let code = $state('');
   let files = $state.raw<readonly File[]>([]);
   // A different profile gets a fresh unchecked choice, even after signing out and back in.
   class AccountChoice {
@@ -66,10 +64,6 @@
   const categories = $derived(
     FEEDBACK_CATEGORIES.map((value) => ({ value, label: t(`feedback:${value}`) }))
   );
-  const codeOptions = $derived([
-    { value: '', label: t('common:none') },
-    ...codes.map((value) => ({ value, label: value })),
-  ]);
   let error = $state<FeedbackErrorCode>();
   let sending = $state.raw<AbortController>();
   let percent = $state(0);
@@ -77,7 +71,6 @@
 
   const properties = $derived({
     ...device,
-    ...(category === 'bug' && code ? { errorCode: code } : {}),
   });
   const selection = $derived({
     draft: {
@@ -287,19 +280,6 @@
               >
             </div>
           {/each}
-          {#if category === 'bug' && codes.length}
-            <div class="field">
-              <span id="{id}-code">{t('feedback:code')}</span>
-              <AppSelect
-                surface="feedback.error-code"
-                labelledby="{id}-code"
-                value={code}
-                options={codeOptions}
-                disabled={!!sending}
-                onChange={(value) => (code = value)}
-              />
-            </div>
-          {/if}
         </fieldset>
       </form>
     {/if}

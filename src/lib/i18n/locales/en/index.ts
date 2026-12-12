@@ -24,7 +24,6 @@ export const i18n_en = {
     link: 'Link my account ({{name}}) to this message',
     attach: 'Attach files',
     limits: 'Up to {{max}} files, {{mb}} MB in total.',
-    code: 'Error code (optional)',
     send: 'Send',
     sent: 'Message sent',
     reference: 'Keep this reference number if you contact us again.',

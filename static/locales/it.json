@@ -17,7 +17,6 @@
     "link": "Collega il mio account ({{name}}) a questo messaggio",
     "attach": "Allega file",
     "limits": "Fino a {{max}} file, per un totale di {{mb}} MB.",
-    "code": "Codice di errore (facoltativo)",
     "send": "Invia",
     "sent": "Messaggio inviato",
     "reference": "Conserva questo numero di riferimento per quando ci scriverai di nuovo.",

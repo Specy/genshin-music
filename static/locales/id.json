@@ -17,7 +17,6 @@
     "link": "Tautkan akun saya ({{name}}) ke pesan ini",
     "attach": "Lampirkan file",
     "limits": "Maksimal {{max}} file dengan ukuran total {{mb}} MB.",
-    "code": "Kode kesalahan (opsional)",
     "send": "Kirim",
     "sent": "Pesan terkirim",
     "reference": "Simpan nomor referensi ini untuk menghubungi kami lagi.",

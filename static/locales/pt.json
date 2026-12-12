@@ -17,7 +17,6 @@
     "link": "Vincular minha conta ({{name}}) a esta mensagem",
     "attach": "Anexar arquivos",
     "limits": "Até {{max}} arquivos e {{mb}} MB no total.",
-    "code": "Código do erro (opcional)",
     "send": "Enviar",
     "sent": "Mensagem enviada",
     "reference": "Guarde este número de referência para quando entrar em contato novamente.",

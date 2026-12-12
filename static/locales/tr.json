@@ -17,7 +17,6 @@
     "link": "Hesabımı ({{name}}) bu mesaja bağla",
     "attach": "Dosya ekle",
     "limits": "Toplam {{mb}} MB’ı aşmayan en fazla {{max}} dosya.",
-    "code": "Hata kodu (isteğe bağlı)",
     "send": "Gönder",
     "sent": "Mesaj gönderildi",
     "reference": "Bize tekrar yazarsan kullanmak üzere bu referans numarasını sakla.",

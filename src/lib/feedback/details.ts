@@ -1,12 +1,3 @@
-import type { ErrorEntry } from '@specy/specy-client/errors';
-
-/** The codes of the Error Reports among the App's errors, newest first: what the form offers to quote. */
-export function reportCodes(entries: readonly ErrorEntry[]): string[] {
-  return [
-    ...new Set(entries.flatMap((entry) => (entry.code === undefined ? [] : [entry.code]))),
-  ].reverse();
-}
-
 /**
  * What the device was as the person opened the form, sent with every message without being shown:
  * what a bug needs to be reproduced. Nothing typed, stored or named by the person; the browser's own
