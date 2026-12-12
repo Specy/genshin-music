@@ -14,6 +14,10 @@ jobs:
       contents: write
       deployments: write
     name: Deploy
+    # The artifacts' names, for the job that uploads the maps to the bucket (maps, below).
+    outputs:
+      genshinMusic: ${{ steps.maps.outputs.genshinMusic }}
+      skyMusic: ${{ steps.maps.outputs.skyMusic }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -101,3 +105,84 @@ jobs:
                 --notes "The source maps of build $build, for scripts/readStack.js. Not a release of the App."
             gh release upload "maps-$build" "$zip_file" --clobber
           done
+
+  # Each game's maps also go to the private bucket specy-maps, where the owner's Dashboard reads a
+  # Ticket's Recent Errors with them (specy-services decision 0068): specy-maps, the command of
+  # @specy/specy-client, splits each map from its sources and writes the build under <APP>/<BUILD>/,
+  # its manifest last. A job of its own, after the deploy, so that it can read the R2 token for that
+  # bucket alone from the `production` environment's secrets (SPECY_MAPS_ACCOUNT_ID,
+  # SPECY_MAPS_ACCESS_KEY_ID, SPECY_MAPS_SECRET_ACCESS_KEY), which the owner approves, while the deploy
+  # stays as it was. It takes each game's maps from the artifact the deploy kept. Without the secrets
+  # it says so and does nothing; it never prints them. Never failing the deploy (continue-on-error): a
+  # failed upload leaves that build's stacks unmapped in the Dashboard, and the artifact and the
+  # release are still there for scripts/readStack.js.
+  maps:
+    needs: deploy
+    runs-on: ubuntu-latest
+    environment: production
+    continue-on-error: true
+    permissions:
+      contents: read
+    name: Upload the source maps
+    steps:
+      - name: Look for the maps bucket's token
+        id: token
+        env:
+          SPECY_MAPS_ACCOUNT_ID: ${{ secrets.SPECY_MAPS_ACCOUNT_ID }}
+          SPECY_MAPS_ACCESS_KEY_ID: ${{ secrets.SPECY_MAPS_ACCESS_KEY_ID }}
+          SPECY_MAPS_SECRET_ACCESS_KEY: ${{ secrets.SPECY_MAPS_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$SPECY_MAPS_ACCOUNT_ID" ] || [ -z "$SPECY_MAPS_ACCESS_KEY_ID" ] || [ -z "$SPECY_MAPS_SECRET_ACCESS_KEY" ]; then
+            echo "No SPECY_MAPS_* secrets in the production environment: the source maps are kept as the artifacts and the release only."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout
+        if: steps.token.outputs.ready == 'true'
+        uses: actions/checkout@v4
+      # pnpm, at the version package.json's packageManager names; specy-maps at the client's pinned version.
+      - uses: pnpm/action-setup@v4
+        if: steps.token.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.ready == 'true'
+        with:
+          node-version: 24.18.0
+          cache: 'pnpm'
+      - name: Install
+        if: steps.token.outputs.ready == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Fetch Genshin's source maps
+        if: steps.token.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.deploy.outputs.genshinMusic }}
+          path: build/maps/genshinMusic
+      - name: Upload Genshin's source maps
+        if: steps.token.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          SPECY_MAPS_ACCOUNT_ID: ${{ secrets.SPECY_MAPS_ACCOUNT_ID }}
+          SPECY_MAPS_ACCESS_KEY_ID: ${{ secrets.SPECY_MAPS_ACCESS_KEY_ID }}
+          SPECY_MAPS_SECRET_ACCESS_KEY: ${{ secrets.SPECY_MAPS_SECRET_ACCESS_KEY }}
+        run: |
+          dir=build/maps/genshinMusic
+          pnpm exec specy-maps upload --app "$(cat "$dir/APP")" --build "$(cat "$dir/BUILD")" --dir "$dir" --bucket specy-maps
+      - name: Fetch Sky's source maps
+        if: steps.token.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.deploy.outputs.skyMusic }}
+          path: build/maps/skyMusic
+      - name: Upload Sky's source maps
+        if: steps.token.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          SPECY_MAPS_ACCOUNT_ID: ${{ secrets.SPECY_MAPS_ACCOUNT_ID }}
+          SPECY_MAPS_ACCESS_KEY_ID: ${{ secrets.SPECY_MAPS_ACCESS_KEY_ID }}
+          SPECY_MAPS_SECRET_ACCESS_KEY: ${{ secrets.SPECY_MAPS_SECRET_ACCESS_KEY }}
+        run: |
+          dir=build/maps/skyMusic
+          pnpm exec specy-maps upload --app "$(cat "$dir/APP")" --build "$(cat "$dir/BUILD")" --dir "$dir" --bucket specy-maps

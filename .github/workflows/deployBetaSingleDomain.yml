@@ -67,6 +67,26 @@ jobs:
           path: build/maps/genshinMusic
           retention-days: 90
           if-no-files-found: error
+      # Each game's maps also go to the private bucket specy-maps-beta, where the owner's Dashboard
+      # reads a Ticket's Recent Errors with them (specy-services decision 0068): specy-maps, the
+      # command of @specy/specy-client, splits each map from its sources and writes the build under
+      # <APP>/<BUILD>/, its manifest last. It reads an R2 token for that bucket alone from the
+      # repository's secrets SPECY_MAPS_*_BETA, and never prints it; without them the step says so and
+      # does nothing. Never failing the deploy (continue-on-error): a failed upload leaves that build's
+      # stacks unmapped in the Dashboard, and the artifact is still there for scripts/readStack.js.
+      - name: Upload Genshin's source maps
+        continue-on-error: true
+        env:
+          SPECY_MAPS_ACCOUNT_ID: ${{ secrets.SPECY_MAPS_ACCOUNT_ID_BETA }}
+          SPECY_MAPS_ACCESS_KEY_ID: ${{ secrets.SPECY_MAPS_ACCESS_KEY_ID_BETA }}
+          SPECY_MAPS_SECRET_ACCESS_KEY: ${{ secrets.SPECY_MAPS_SECRET_ACCESS_KEY_BETA }}
+        run: |
+          dir=build/maps/genshinMusic
+          if [ -z "$SPECY_MAPS_ACCOUNT_ID" ] || [ -z "$SPECY_MAPS_ACCESS_KEY_ID" ] || [ -z "$SPECY_MAPS_SECRET_ACCESS_KEY" ]; then
+            echo "No SPECY_MAPS_*_BETA secrets: Genshin's source maps are kept as the artifact only."
+            exit 0
+          fi
+          pnpm exec specy-maps upload --app "$(cat "$dir/APP")" --build "$(cat "$dir/BUILD")" --dir "$dir" --bucket specy-maps-beta
       - name: Keep Sky's source maps
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -75,3 +95,16 @@ jobs:
           path: build/maps/skyMusic
           retention-days: 90
           if-no-files-found: error
+      - name: Upload Sky's source maps
+        continue-on-error: true
+        env:
+          SPECY_MAPS_ACCOUNT_ID: ${{ secrets.SPECY_MAPS_ACCOUNT_ID_BETA }}
+          SPECY_MAPS_ACCESS_KEY_ID: ${{ secrets.SPECY_MAPS_ACCESS_KEY_ID_BETA }}
+          SPECY_MAPS_SECRET_ACCESS_KEY: ${{ secrets.SPECY_MAPS_SECRET_ACCESS_KEY_BETA }}
+        run: |
+          dir=build/maps/skyMusic
+          if [ -z "$SPECY_MAPS_ACCOUNT_ID" ] || [ -z "$SPECY_MAPS_ACCESS_KEY_ID" ] || [ -z "$SPECY_MAPS_SECRET_ACCESS_KEY" ]; then
+            echo "No SPECY_MAPS_*_BETA secrets: Sky's source maps are kept as the artifact only."
+            exit 0
+          fi
+          pnpm exec specy-maps upload --app "$(cat "$dir/APP")" --build "$(cat "$dir/BUILD")" --dir "$dir" --bucket specy-maps-beta
