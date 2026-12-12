@@ -1,41 +1,10 @@
-import { REPORT_CODE_PATTERN } from '@specy/specy-client/events';
-import type { Log } from '$stores/LogsStore.svelte';
+import type { ErrorEntry } from '@specy/specy-client/errors';
 
-export function reportCodes(logs: readonly Log[]): string[] {
+/** The codes of the Error Reports among the App's errors, newest first: what the form offers to quote. */
+export function reportCodes(entries: readonly ErrorEntry[]): string[] {
   return [
-    ...new Set(
-      logs.flatMap((entry) =>
-        typeof entry?.code === 'string' && REPORT_CODE_PATTERN.test(entry.code) ? [entry.code] : []
-      )
-    ),
+    ...new Set(entries.flatMap((entry) => (entry.code === undefined ? [] : [entry.code]))),
   ].reverse();
-}
-
-/**
- * The App's recent errors, sent as `errors.log` with every message without being shown. Even an
- * error message or a stack frame can hold a private link, a file name or song data, so each line is
- * built from known fields only: when, where it was caught, the error's kind, how many times, and
- * the page's first path segment, which names the page and never a song or a link.
- */
-export function logSummary(logs: readonly Log[]): string {
-  const lines: string[] = [];
-  for (const log of logs) {
-    if (!log || !['console', 'uncaught', 'rejection', 'toast', 'sync'].includes(log.source))
-      continue;
-    if (!Number.isSafeInteger(log.count) || log.count < 1 || !Number.isSafeInteger(log.time))
-      continue;
-    const date = new Date(log.time);
-    if (!Number.isFinite(date.getTime())) continue;
-    const kind =
-      /^(TypeError|RangeError|SyntaxError|ReferenceError|AbortError|NetworkError|QuotaExceededError|NotAllowedError|InvalidStateError|Error):/.exec(
-        log.message
-      )?.[1];
-    const page = typeof log.page === 'string' ? /^\/[a-z0-9-]*/i.exec(log.page)?.[0] : undefined;
-    lines.push(
-      [date.toISOString(), log.source, page, kind, `x${log.count}`].filter(Boolean).join(' ')
-    );
-  }
-  return lines.join('\n');
 }
 
 /**

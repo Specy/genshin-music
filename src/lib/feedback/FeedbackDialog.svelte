@@ -27,7 +27,7 @@
   import { logsStore } from '$stores/LogsStore.svelte';
   import { accountProof } from './account';
   import { FEEDBACK_ORIGIN } from './config';
-  import { reportCodes, deviceDetails, logSummary } from './details';
+  import { reportCodes, deviceDetails } from './details';
 
   let { opener, bug, close }: { opener: Element; bug: boolean; close: () => void } = $props();
   const id = $props.id();
@@ -38,13 +38,8 @@
   const limits = { max: FEEDBACK_LIMITS.attachments, mb: FEEDBACK_LIMITS.bytes / 1_000_000 };
 
   // Taken once, as the dialog opens: what the device was when the person chose to write.
-  const codes = reportCodes(logsStore.logs);
+  const codes = reportCodes(logsStore.entries);
   const device = deviceDetails();
-  const summary = logSummary(logsStore.logs);
-  const log = summary ? new File([summary], 'errors.log', { type: 'text/plain' }) : undefined;
-  // Sent along where it fits: the person's own files always keep their room.
-  const withLog = (chosen: readonly File[]) =>
-    log && validateAttachments(game.id, [...chosen, log]) === undefined ? [...chosen, log] : chosen;
   const signedIn = $derived(accountStore.state);
   const profile = $derived(
     signedIn.kind === 'signed-in' && MUSIC_SERVICE_ORIGIN ? signedIn.profile : null
@@ -143,10 +138,19 @@
     percent = 0;
     try {
       if (previous?.selection !== selection) {
-        previous = {
-          selection,
-          request: client.prepare(selection.draft, withLog(selection.files)),
-        };
+        // The App's Recent Errors go with every message that has any, unseen, as the device
+        // details do (specy-services decision 0067): cleaned as they were taken, and their own
+        // part of the message, so the person's files keep all their room.
+        const errors = logsStore.document();
+        let request: PreparedFeedback;
+        try {
+          request = client.prepare(selection.draft, selection.files, { errors });
+        } catch (reason) {
+          // Errors the client would not take are the App's mistake: the message goes without them.
+          if (errors === null) throw reason;
+          request = client.prepare(selection.draft, selection.files);
+        }
+        previous = { selection, request };
       }
       const { request } = previous;
       const proof = await accountProof(
