@@ -198,8 +198,8 @@ importers:
         specifier: workspace:*
         version: link:packages/song-format
       '@specy/specy-client':
-        specifier: 0.2.0-beta.11
-        version: 0.2.0-beta.11
+        specifier: 0.2.0-beta.13
+        version: 0.2.0-beta.13
       '@spotify/basic-pitch':
         specifier: ^1.0.1
         version: 1.0.1(seedrandom@3.0.5)
@@ -285,6 +285,9 @@ importers:
       '@iconify-json/tabler':
         specifier: ^1.2.49
         version: 1.2.49
+      '@jridgewell/trace-mapping':
+        specifier: ^0.3.31
+        version: 0.3.31
       '@sveltejs/adapter-cloudflare':
         specifier: 8.0.4
         version: 8.0.4(@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.1.1)(esbuild@0.28.2)(sass@1.108.2)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3))(svelte@5.60.0(@typescript-eslint/types@8.74.0)))(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.1.1)(esbuild@0.28.2)(sass@1.108.2)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3))(svelte@5.60.0(@typescript-eslint/types@8.74.0))(typescript@6.0.3))(@types/node@26.1.1)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.1.1)(esbuild@0.28.2)(sass@1.108.2)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3))(workerd@1.20261129.1)(wrangler@4.170.0(@types/node@26.1.1)(vitest@5.1.2))
@@ -1351,8 +1354,8 @@ packages:
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
     engines: {node: '>=18'}
 
-  '@specy/specy-client@0.2.0-beta.11':
-    resolution: {integrity: sha512-6YarCnb6KyuI3T448aJtX4QEQOgDYEAK68PCyhQ+gWEWj/VILAOzBR8oMsbOyjpUzqwrdc4QJoPJ43gus+gBHw==}
+  '@specy/specy-client@0.2.0-beta.13':
+    resolution: {integrity: sha512-q9v9ABb1PrN7L4nDUFCxEGiFd/2YrefAfqLf+wt1wJB3meScM6jSrj9urYG74M1cz5+wTrgaIosDOMSsJMTa8A==}
 
   '@speed-highlight/core@1.2.24':
     resolution: {integrity: sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw==}
@@ -4192,7 +4195,7 @@ snapshots:
 
   '@sindresorhus/is@7.2.0': {}
 
-  '@specy/specy-client@0.2.0-beta.11':
+  '@specy/specy-client@0.2.0-beta.13':
     dependencies:
       '@orpc/client': 2.0.0-beta.53
       '@orpc/contract': 2.0.0-beta.53
