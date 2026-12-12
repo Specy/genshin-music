@@ -19,6 +19,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
+  import { replaceUnderSurfaces } from '$cmp/shell/closesOnBack.svelte';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { game } from '$game';
@@ -600,7 +601,9 @@
 
   /**
    * Shows `next` in the place of the view: in the address, which Back restores. The address is
-   * replaced rather than added to, so that Back leaves the page rather than undo each filter.
+   * replaced rather than added to, so that Back leaves the page rather than undo each filter; it is
+   * the page's own entry that is replaced, under the Filters panel's while it is open, so that a
+   * filter chosen there leaves it open and is still the view once it closes (replaceUnderSurfaces).
    */
   function show(next: LibraryView) {
     focusResults = false;
@@ -610,17 +613,18 @@
     if (query !== key) allOf = null;
     wanted = next;
     pending = [...pending, query];
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the view's query after it
-    void goto(query === '' ? path : `${path}?${query}`, {
-      replace: true,
-      reset: false,
-    }).finally(() => {
-      // A navigation that never arrived is waited for no more.
-      if (!pending.includes(query) || viewKey(readLibraryAddress(page.url.searchParams)) === query)
-        return;
-      pending = pending.filter((one) => one !== query);
-      if (pending.length === 0) wanted = null;
-    });
+    void replaceUnderSurfaces(query === '' ? path : `${path}?${query}`, { reset: false })
+      .catch((error: unknown) => console.error('library: the view was not shown', error))
+      .finally(() => {
+        // A navigation that never arrived is waited for no more.
+        if (
+          !pending.includes(query) ||
+          viewKey(readLibraryAddress(page.url.searchParams)) === query
+        )
+          return;
+        pending = pending.filter((one) => one !== query);
+        if (pending.length === 0) wanted = null;
+      });
   }
 
   function dropTyping() {

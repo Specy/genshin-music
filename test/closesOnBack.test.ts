@@ -4,11 +4,19 @@ import {flushSync} from 'svelte'
 vi.mock('$app/state', async () => ({page: (await import('./closesOnBackPage.svelte')).testPage}))
 
 /** The history of the page drawn, as SvelteKit's shallow goto and the browser's Back move it. */
-const history = vi.hoisted(() => ({entries: [] as App.PageState[], at: 0}))
+const history = vi.hoisted(() => ({entries: [] as App.PageState[], at: 0, pageAddress: ''}))
 vi.mock('$app/navigation', () => ({
-    goto: vi.fn(async (_to: string, options: {shallow?: boolean; state?: App.PageState} = {}) => {
-        if (options.shallow !== true) throw new Error('only shallow entries here')
+    goto: vi.fn(async (to: string, options: {shallow?: boolean; replace?: boolean; state?: App.PageState} = {}) => {
         const {testPage} = await import('./closesOnBackPage.svelte')
+        // A navigation in place of the page's own entry: only from the page's own entry, where it
+        // leaves the address it goes to.
+        if (options.shallow !== true) {
+            if (options.replace !== true || history.at !== 0) throw new Error('only the page\'s own entry is replaced here')
+            history.entries[0] = options.state ?? {}
+            history.pageAddress = to
+            testPage.state = options.state ?? {}
+            return
+        }
         history.entries.splice(history.at + 1)
         history.entries.push(options.state ?? {})
         history.at += 1
@@ -18,7 +26,7 @@ vi.mock('$app/navigation', () => ({
 
 import {goto} from '$app/navigation'
 import {openable} from './closesOnBackHarness.svelte'
-import {backToPagesOwnEntry, gotoAfterSurfaceHistory, withoutEntries} from '../src/lib/components/shell/closesOnBack.svelte'
+import {backToPagesOwnEntry, gotoAfterSurfaceHistory, replaceUnderSurfaces, withoutEntries} from '../src/lib/components/shell/closesOnBack.svelte'
 import {testPage} from './closesOnBackPage.svelte'
 
 /** Moves through the history as the browser does: later, then saying so with popstate. */
@@ -47,6 +55,7 @@ const depth = () => history.at
 beforeEach(() => {
     history.entries = [{}]
     history.at = 0
+    history.pageAddress = ''
     testPage.state = {}
     activation(true)
     vi.spyOn(window.history, 'go').mockImplementation(travel)
@@ -116,6 +125,34 @@ describe('Back closes what is open over the page', () => {
         expect(depth()).toBe(0)
         expect(goto).toHaveBeenCalledWith('/library/publish', {state: {publishOpenedInApp: true}})
         dialog.destroy()
+    })
+
+    it('gives the page a new address under what is open, which stays open and closes onto it', async () => {
+        const panel = openable()
+        panel.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(1))
+        await replaceUnderSurfaces('/library?kind=recorded')
+        expect(panel.open).toBe(true)
+        expect(panel.closedByBack).toBe(0)
+        expect(depth()).toBe(1)
+        expect(testPage.state.layers).toHaveLength(1)
+        expect(history.pageAddress).toBe('/library?kind=recorded')
+        await replaceUnderSurfaces('/library?kind=composed')
+        expect(panel.open).toBe(true)
+        expect(depth()).toBe(1)
+        expect(history.pageAddress).toBe('/library?kind=composed')
+        await pressBack()
+        expect(panel.open).toBe(false)
+        expect(depth()).toBe(0)
+        expect(history.pageAddress).toBe('/library?kind=composed')
+        panel.destroy()
+    })
+
+    it('gives the page a new address in place of its own entry when nothing is open', async () => {
+        await replaceUnderSurfaces('/library?kind=recorded')
+        expect(window.history.go).not.toHaveBeenCalled()
+        expect(depth()).toBe(0)
+        expect(history.pageAddress).toBe('/library?kind=recorded')
     })
 
     it('takes its entry off as it closes with its component, as a dialog drawn only while open does', async () => {

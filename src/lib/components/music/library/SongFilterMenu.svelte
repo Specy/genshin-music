@@ -726,8 +726,9 @@
     gap: 0.35rem;
   }
 
-  /* The foot: the songs still being worked out, then "Clear all" and "Done" on the right. It stays
-     in sight at the bottom while the panel scrolls. */
+  /* The foot: the songs still being worked out, then "Clear all" and "Done" on the right, as far
+     from the panel's right edge as from its bottom (user, 2026-12-12). It stays in sight at the
+     bottom while the panel scrolls. */
   .song-filter-foot {
     position: sticky;
     bottom: -0.5rem;
@@ -736,7 +737,7 @@
     align-items: center;
     gap: 0.5rem;
     margin: -0.25rem -0.75rem -0.5rem;
-    padding: 0.375rem 0.75rem 0.5rem;
+    padding: 0.375rem 0.5rem 0.5rem 0.75rem;
     border-top: 1px solid color-mix(in srgb, var(--secondary) 80%, transparent);
     background-color: var(--song-filter-menu-bg);
     -webkit-backdrop-filter: blur(var(--song-filter-menu-blur));
