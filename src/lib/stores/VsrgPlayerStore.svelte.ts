@@ -31,6 +31,11 @@ export type VsrgLatestScore = {
 /** How far off a run's presses were, in ms: positive is late. */
 export type VsrgTimingSummary = { count: number; meanMs: number; medianMs: number };
 
+/**
+ * A run's score as the store keeps it. Readers get it as `VsrgPlayerScoreView`, which is the same
+ * object typed read-only: see `VsrgPlayerStore.score` for why a write from outside the store would
+ * reach no reader.
+ */
 export type VsrgPlayerScore = {
   scoreVisible: boolean;
   combo: number;
@@ -47,6 +52,9 @@ export type VsrgPlayerScore = {
   miss: number;
   lastScore: VsrgLatestScore;
 };
+export type VsrgPlayerScoreView = Readonly<Omit<VsrgPlayerScore, 'lastScore'>> & {
+  readonly lastScore: Readonly<VsrgLatestScore>;
+};
 const baseScoreMap = {
   amazing: 300,
   perfect: 200,
@@ -55,6 +63,43 @@ const baseScoreMap = {
   bad: 25,
   miss: 0,
 };
+
+function blankScore(): VsrgPlayerScore {
+  return {
+    scoreVisible: false,
+    combo: 0,
+    maxCombo: 0,
+    score: 0,
+    amazing: 0,
+    perfect: 0,
+    great: 0,
+    good: 0,
+    bad: 0,
+    miss: 0,
+    lastScore: { timestamp: 0, type: '', combo: 0, timing: '' },
+  };
+}
+
+// In place, field by field, so that the score stays the one object it is for the store's life (see
+// VsrgPlayerStore.score). A field left out here is carried into the next run in silence: the
+// full-shape reset test in test/vsrgPlayerStore.test.ts is what catches that.
+function clearScore(score: VsrgPlayerScore): void {
+  score.scoreVisible = false;
+  score.combo = 0;
+  score.maxCombo = 0;
+  score.score = 0;
+  score.amazing = 0;
+  score.perfect = 0;
+  score.great = 0;
+  score.good = 0;
+  score.bad = 0;
+  score.miss = 0;
+  const lastScore = score.lastScore;
+  lastScore.timestamp = 0;
+  lastScore.type = '';
+  lastScore.combo = 0;
+  lastScore.timing = '';
+}
 
 class VsrgPlayerStore {
   /**
@@ -77,29 +122,43 @@ class VsrgPlayerStore {
     song: null,
     type: 'stop',
   });
-  score: VsrgPlayerScore = $state({
-    scoreVisible: false,
-    combo: 0,
-    maxCombo: 0,
-    score: 0,
-
-    amazing: 0,
-    perfect: 0,
-    great: 0,
-    good: 0,
-    bad: 0,
-    miss: 0,
-    lastScore: {
-      timestamp: 0,
-      type: '',
-      combo: 0,
-      timing: '',
-    },
-  });
+  /**
+   * THE SCORE IS A PLAIN OBJECT, PUBLISHED BY ONE COUNTER. A judgment lands 10 to 20 times a second
+   * in a dense stream, at the very moments the run must not hitch, and on a 240 Hz display a frame
+   * has about 4 ms. A deep `$state` object would send every field a judgment writes through a Proxy
+   * trap, and wrap any object installed on it (a new `lastScore`) in a Proxy of its own. So the
+   * fields here are plain and written in place (the object and its `lastScore` are the same two
+   * objects for the store's whole life), and every change to them ends with one write to
+   * `#changes`.
+   *
+   * Reading `vsrgPlayerStore.score` is what subscribes: the getter below reads the counter, so a
+   * template, `$derived` or `$effect` that reads any field through it re-runs on every change, and
+   * every change in one synchronous stretch (several judgments in one frame) reaches it as one
+   * settled update, as effects coalesce. A reader that needs to tell two identical judgments apart
+   * (two misses in a row: no field it shows differs) is told of both, which a field-by-field signal
+   * could not do. The cost of so coarse a signal is small because every reader re-runs on a
+   * judgment anyway: the judgment pop, the combo and the live score all change with it, and what
+   * only the results panel shows is read only while that panel is open.
+   *
+   * THE RULE THAT COMES WITH IT: only the store's own methods write the score, and every one of them
+   * bumps `#changes` when it changes something. A field written from outside would reach no reader,
+   * which is why the getter hands out `VsrgPlayerScoreView`, the same object typed read-only. A
+   * reader must also read through the getter each time, not keep the object it returned: a field
+   * read through a kept reference inside a template or `$derived` subscribes to nothing.
+   *
+   * Outside a reactive context (VsrgPlayerRenderer.miss() reading the combo just before it scores a
+   * miss, the page reading the tallies as a run ends) the getter is a plain read of the live values.
+   */
+  get score(): VsrgPlayerScoreView {
+    void this.#changes;
+    return this.#score;
+  }
+  #score: VsrgPlayerScore = blankScore();
+  #changes = $state(0);
   /**
    * How far off each judged press of the run was, in ms (positive: late), for the results panel's
-   * "you press late on average". NOT on `score`: subscribeVsrgLatestScore serializes that whole
-   * object on every judgment, and a run's worth of numbers would make that grow with the run.
+   * "you press late on average". NOT on `score`: every reader of the score is told of every
+   * judgment, and none of them needs a run's worth of numbers.
    */
   private timingErrors: number[] = [];
   // Deliberately a plain array, not $state: it is never read from a template/$derived/$effect -
@@ -116,51 +175,42 @@ class VsrgPlayerStore {
   setLayout = (layout: string[]) => {
     this.keyboard = layout.map((key, index) => ({ key, index, isPressed: false }));
   };
+  /**
+   * Every field back to its zero, the press errors with them: what a new run starts from. Its
+   * callers are VsrgPlayerRenderer.onSongPick (which a Retry of the same song ends at too) and the
+   * page's teardown. Published even when the score was already blank: a reader then finds nothing
+   * that it shows has changed, which costs less than comparing first, and it happens once a run.
+   */
   resetScore = () => {
-    const resetScore: VsrgPlayerScore = {
-      scoreVisible: false,
-      score: 0,
-      amazing: 0,
-      perfect: 0,
-      great: 0,
-      good: 0,
-      bad: 0,
-      miss: 0,
-      combo: 0,
-      maxCombo: 0,
-      lastScore: {
-        timestamp: 0,
-        type: '',
-        combo: 0,
-        timing: '',
-      },
-    };
-    Object.assign(this.score, resetScore);
+    clearScore(this.#score);
     this.timingErrors = [];
+    this.#changes++;
   };
   /**
    * `errorMs` is how far off the press was (positive: late), for a judgment a press earned; none
    * for a miss or a hold's periodic tick. Early and Late are shown for every judged press but an
    * Amazing, as the lane games show FAST/SLOW: the one rating that needs no correction.
+   *
+   * Writes the fields in place and publishes once (see `score`): a judgment makes no object, and
+   * keeps nothing but the press error.
    */
   incrementScore = (type: VsrgPlayerHitType, errorMs?: number) => {
-    const combo = type === 'miss' ? 0 : this.score.combo + 1;
+    const score = this.#score;
+    const combo = type === 'miss' ? 0 : score.combo + 1;
     const judged = errorMs !== undefined && Number.isFinite(errorMs) && type !== 'miss';
     if (judged) this.timingErrors.push(errorMs);
     const timing: VsrgHitTiming =
       !judged || type === 'amazing' ? '' : errorMs < 0 ? 'early' : 'late';
-    Object.assign(this.score, {
-      [type]: this.score[type] + 1,
-      combo,
-      maxCombo: Math.max(this.score.maxCombo, combo),
-      score: this.score.score + this.getScore(type) * combo,
-      lastScore: {
-        timestamp: Date.now(),
-        type,
-        combo,
-        timing,
-      },
-    });
+    score[type] += 1;
+    score.combo = combo;
+    if (combo > score.maxCombo) score.maxCombo = combo;
+    score.score += this.getScore(type) * combo;
+    const lastScore = score.lastScore;
+    lastScore.timestamp = Date.now();
+    lastScore.type = type;
+    lastScore.combo = combo;
+    lastScore.timing = timing;
+    this.#changes++;
   };
   /** The run's judged presses so far: how many, and how far off they were (positive: late). */
   timingSummary = (): VsrgTimingSummary | null => {
@@ -187,8 +237,13 @@ class VsrgPlayerStore {
     this.currentSong.type = 'play';
     this.currentSong.song = song.clone();
   };
+  // Published only when it opens the panel: a second call changes nothing, so it must not reach the
+  // readers again (the judgment pop would show the run's last judgment once more, see
+  // VsrgLatestScore).
   showScore = () => {
-    this.score.scoreVisible = true;
+    if (this.#score.scoreVisible) return;
+    this.#score.scoreVisible = true;
+    this.#changes++;
   };
   stopSong = () => {
     this.currentSong.type = 'stop';
@@ -232,27 +287,21 @@ class VsrgPlayerStore {
 
 export const vsrgPlayerStore = new VsrgPlayerStore();
 
-// The three subscribers below use $effect.root (spec §6.1's non-component subscribe-helper
-// pattern - see ThemeProvider.svelte.ts's subscribeTheme for the full $effect.root mechanics,
-// including why a plain "skip the first run" boolean flag is unsafe). Two things apply to all
-// three alike, disclosed once here:
+// The subscriber below uses $effect.root (spec §6.1's non-component subscribe-helper pattern - see
+// ThemeProvider.svelte.ts's subscribeTheme for the full $effect.root mechanics, including why a plain
+// "skip the first run" boolean flag is unsafe). It never calls `callback` at subscribe time: the
+// caller reads the store's current value directly for its first render and uses this for updates
+// only. The effect captures what it tracks at subscribe time and calls `callback` only when a LATER
+// run observes something different. This is needed because $effect's mandatory first run is
+// deferred, not synchronous, and can observe a mutation that landed before it executes - a naive
+// "isFirstRun" boolean would take that for "just establishing deps" and swallow a real update.
 //
-// (1) None of the three ever calls `callback` at subscribe time - callers must read the store's
-// current value directly for their initial render and use these purely for update notifications.
-// Each effect instead captures a snapshot of what it's tracking at subscribe time and only calls
-// `callback` when a LATER run observes something that differs from that snapshot. This is needed
-// because $effect's mandatory first run is deferred, not synchronous, and can end up observing a
-// mutation that landed in the window before it executes - a naive "isFirstRun" boolean would
-// misidentify that as "just establishing deps" and silently swallow a real update.
-//
-// (2) $effect coalesces every synchronous $state write into a single batched re-run, so
-// incrementScore/resetScore's several Object.assign-driven field writes always deliver as one
-// fully-settled callback, never a transiently partial one. Every consumer of these three
-// subscribers only cares about the latest value, so this is strictly safe.
+// The score has no subscriber of this kind: reading `vsrgPlayerStore.score` in a template, `$derived`
+// or `$effect` is the subscription (see the field's comment). A subscriber in this form would have to
+// tell a change from a re-run by comparing a copy of the score, which is work on every judgment that
+// the counter already does.
 
-// QUIRK: passes the live vsrgPlayerStore.currentSong object itself (not a copy) - unlike the
-// other two subscribers below, which both pass a shallow-copied snapshot. Kept as-is, not
-// "fixed" for consistency with its siblings.
+// QUIRK: passes the live vsrgPlayerStore.currentSong object itself (not a copy). Kept as-is.
 export function subscribeCurrentVsrgSong(callback: (data: VsrgPlayerSong) => void): () => void {
   // song is always reassigned wholesale (never mutated in place - playSong/stopSong both do
   // this.currentSong.song = ...), so reference equality is a correct and cheap change test.
@@ -274,39 +323,6 @@ export function subscribeCurrentVsrgSong(callback: (data: VsrgPlayerSong) => voi
       // any edit to the song it is holding. The two reads above stay tracked - they are the
       // dependencies this subscriber is actually for.
       untrack(() => callback(vsrgPlayerStore.currentSong));
-    });
-  });
-}
-
-export function subscribeVsrgScore(callback: (data: VsrgPlayerScore) => void): () => void {
-  // score's own object reference never changes (incrementScore/resetScore mutate it in place
-  // via Object.assign), so a JSON snapshot - not reference equality - is what actually detects
-  // a change here. This is cheap since score is a small plain-data object, and it naturally
-  // covers lastScore too, which is always replaced wholesale.
-  let lastSnapshot = JSON.stringify(vsrgPlayerStore.score);
-  return $effect.root(() => {
-    $effect(() => {
-      const snapshot = JSON.stringify(vsrgPlayerStore.score);
-      if (snapshot === lastSnapshot) return;
-      lastSnapshot = snapshot;
-      callback({ ...vsrgPlayerStore.score });
-    });
-  });
-}
-
-// QUIRK: fires on ANY score-level mutation (e.g. showScore()'s bare scoreVisible toggle, which
-// never touches lastScore at all), not just changes to lastScore - even though the callback only
-// ever reports lastScore. The snapshot below is deliberately of the WHOLE score object, matching
-// subscribeVsrgScore, to preserve that coarse-grained firing scope; narrowing it to only watch
-// lastScore would change behavior.
-export function subscribeVsrgLatestScore(callback: (data: VsrgLatestScore) => void): () => void {
-  let lastSnapshot = JSON.stringify(vsrgPlayerStore.score);
-  return $effect.root(() => {
-    $effect(() => {
-      const snapshot = JSON.stringify(vsrgPlayerStore.score);
-      if (snapshot === lastSnapshot) return;
-      lastSnapshot = snapshot;
-      callback({ ...vsrgPlayerStore.score.lastScore });
     });
   });
 }
