@@ -1,15 +1,15 @@
 <script module lang="ts">
   /**
-   * WHAT THE KEYBOARD IS HANDED WHILE THE LOWERED SHEET IS CLEARED (spec §4, see
-   * `noteStatesCleared`): ONE Set for the life of the module, so every column advance during such a
-   * playback hands the keys the same reference and no key's `held` prop can change. A fresh empty
-   * Set per advance would clear the marks just as well and repaint the whole keyboard doing it,
-   * which is the cost the clear exists to avoid.
+   * WHAT THE KEYBOARD IS HANDED WHEN NO BUTTON IS HELD - while the lowered sheet is cleared (spec
+   * §4, see `noteStatesCleared`) and on every column that simply holds nothing (`heldButtons`):
+   * ONE Set for the life of the module, so every column advance that holds nothing hands the keys
+   * the same reference and no key's `held` prop can change. A fresh empty Set per advance would
+   * clear the marks just as well and make every key re-ask, which is the cost both exist to avoid.
    *
    * A plain Set and not a SvelteSet, like every other module-level constant here: it is never
    * written and nothing may observe it change.
    */
-  const NO_HELD_BUTTONS = new Set<number>();
+  const NO_HELD_BUTTONS: ReadonlySet<number> = new Set<number>();
   /**
    * The canvas' cut band while no cut is pending (`cutColumnIndexes`): ONE array, for the reason
    * NO_HELD_BUTTONS is one Set - the renderer compares the band by identity and repaints its whole
@@ -113,6 +113,7 @@
     type ComposerPopoverAnchor,
     type ScreenRect,
   } from './composerInput';
+  import { HeldButtonsReader, longestSpansByTrack } from './heldButtons';
   import {
     HeldNoteRegistry,
     holderToken,
@@ -2107,6 +2108,19 @@
   }
 
   /**
+   * THE LONGEST SPAN OF EACH TRACK, which bounds `heldButtons`' walk back from the selected column
+   * (heldButtons.ts says why that bound leaves its answer unchanged). A derived of `song.columns`
+   * alone: the getter subscribes to the song's structure version, which every edit of the
+   * column/note graph bumps - a span lengthened or shortened, a note added, removed, moved or
+   * pasted, columns inserted or removed, an undo or redo, a track's instrument, Basepoint or place
+   * changed - and a song install replaces `song` itself. So it is recomputed, one pass over the
+   * notes, when the content changes and never when only the selection moves; and while the cleared
+   * sheet keeps `heldButtons` from reading it, not at all.
+   */
+  const longestSpanByTrack = $derived(longestSpansByTrack(song.columns));
+  /** The walk's working sets and its previous answer, kept between reads (heldButtons.ts). */
+  const heldButtonsReader = new HeldButtonsReader(NO_HELD_BUTTONS);
+  /**
    * Buttons of the current layer's instrument occupied by a span in the selected column
    * (tails, plus span starts so a long note reads as long).
    *
@@ -2117,37 +2131,30 @@
    * voice. One coordinate space for both side tables, addressed through the Button the Shape
    * hands the snippet; the -1 drop keeps numbers this instrument lacks out of it, here and
    * there alike.
+   *
+   * IT RE-RUNS ON EVERY COLUMN ADVANCE, so it walks back no farther than the track's longest span
+   * (`longestSpanByTrack`) rather than to the song's first column, and it hands back the SAME Set
+   * while the held buttons stay the same - NO_HELD_BUTTONS when none is - so an advance that holds
+   * what the last one held changes nothing on the keyboard (heldButtons.ts, for both and for why
+   * the answer is the one the full walk gave). Nothing downstream writes the Set or relies on a
+   * fresh one: the keys only ask it `has`.
    */
   const heldButtons = $derived.by(() => {
     //FIRST, and reading nothing but the gate: a column advance under the clear must not re-enter
     //the scan below at all, and it does not - this derived has no other dependency to invalidate on
     //once it has returned here (see noteStatesCleared).
     if (noteStatesCleared) return NO_HELD_BUTTONS;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt wholesale by this derived, never mutated after return
-    const held = new Set<number>();
     const keyboard = layers[layer];
-    if (!keyboard) return held;
-    //the keyboard IS the selected layer's instrument, so its Basepoint is that track's
-    const pitch = song.instruments[layer]?.pitch || song.pitch;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local dedupe set
-    const seen = new Set<number>();
-    for (let start = song.selected - 1; start >= 0; start--) {
-      for (const spanNote of song.columns[start]?.notesOfTrack(layer) ?? []) {
-        if (seen.has(spanNote.id)) continue;
-        seen.add(spanNote.id);
-        if (start + spanNote.span > song.selected) {
-          const button = keyboard.getButtonOfNumber(spanNote.id, pitch);
-          if (button !== -1) held.add(button);
-        }
-      }
-    }
-    for (const spanNote of song.selectedColumn?.notesOfTrack(layer) ?? []) {
-      if (spanNote.span > 1) {
-        const button = keyboard.getButtonOfNumber(spanNote.id, pitch);
-        if (button !== -1) held.add(button);
-      }
-    }
-    return held;
+    if (!keyboard) return heldButtonsReader.none();
+    return heldButtonsReader.read({
+      columns: song.columns,
+      selected: song.selected,
+      track: layer,
+      longestSpan: longestSpanByTrack.get(layer) ?? 0,
+      keyboard,
+      //the keyboard IS the selected layer's instrument, so its Basepoint is that track's
+      pitch: song.instruments[layer]?.pitch || song.pitch,
+    });
   });
 
   /**

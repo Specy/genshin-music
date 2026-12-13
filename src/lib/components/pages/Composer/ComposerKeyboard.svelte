@@ -49,7 +49,7 @@
       settings: ComposerSettingsDataType;
       isPlaying: boolean;
       noteNameType: NoteNameType;
-      heldButtons: Set<number>;
+      heldButtons: ReadonlySet<number>;
       /**
        * CONTEXT.md: Pro View. The keyboard's own markup does not change with it - it is the same
        * surface, flashing the same active notes, and it stays MOUNTED while lowered so it keeps
