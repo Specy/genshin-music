@@ -50,106 +50,121 @@ describe('subscribeCurrentVsrgSong', () => {
 })
 
 /**
- * The score has no subscriber function: reading `vsrgPlayerStore.score` in a template, `$derived` or
- * `$effect` is the subscription, through the store's one change counter (see the field's comment).
- * What these pin is what the two JSON-snapshot subscribers it replaced guaranteed their readers,
+ * The score's listeners (`vsrgPlayerStore.subscribeScore`) are how the readouts that change with
+ * every judgment hear of one, since a judgment writes no signal (see the field's comment). What
+ * these pin is what the two JSON-snapshot subscribers the store once had guaranteed their readers,
  * and what the judgment pop needs beyond that:
- * - a change made with ZERO delay after the reader is created is not lost (the race the header
- *   above describes; an effect's first run is deferred, and it must still end up having seen it);
- * - several changes in one synchronous stretch (judgments landing in one frame) are one settled run;
- * - two identical judgments in a row are two runs, though no field a reader shows differs (two
+ * - a change made with ZERO delay after the listener is added is not lost;
+ * - several changes in one synchronous stretch (judgments landing in one frame) are one call, with
+ *   the settled values, after the stretch;
+ * - two identical judgments in a row are two calls, though no field a reader shows differs (two
  *   misses: combo 0 both times), so that each one pops;
- * - showScore reaches the readers once, as it did (the QUIRK in VsrgLatestScore: the panel opening
- *   shows the last judgment again), and a second showScore, which changes nothing, does not;
+ * - showScore reaches the listeners once (the QUIRK in VsrgLatestScore: the panel opening shows the
+ *   last judgment again), and a second showScore, which changes nothing, does not;
  * - a reset reaches them, so a new run's readouts go blank.
+ * And reading `vsrgPlayerStore.score` in an effect subscribes to the reset and the panel opening,
+ * never to a judgment.
  */
-describe('reading the score subscribes to every change', () => {
-    //an effect that reads the score through the store, as every reader in the app does
-    function reader() {
+describe('the score tells its listeners of every change', () => {
+    function listener() {
         const seen: {combo: number; type: string; scoreVisible: boolean}[] = []
-        const observer = observeSignal(() => {
+        const unsubscribe = vsrgPlayerStore.subscribeScore(() => {
             const score = vsrgPlayerStore.score
             seen.push({combo: score.combo, type: score.lastScore.type, scoreVisible: score.scoreVisible})
         })
-        return {seen, dispose: observer.dispose}
+        return {seen, dispose: unsubscribe}
     }
 
-    it('sees a judgment made with zero delay after it was created', async () => {
+    it('sees a judgment made with zero delay after it was added, and not synchronously', async () => {
         vsrgPlayerStore.resetScore()
-        const {seen, dispose} = reader()
-        vsrgPlayerStore.incrementScore('perfect') // no await before this - the race case
         await realDelay(30)
-        expect(seen.at(-1)).toEqual({combo: 1, type: 'perfect', scoreVisible: false})
+        const {seen, dispose} = listener()
+        vsrgPlayerStore.incrementScore('perfect') // no await before this - the race case
+        expect(seen).toEqual([])
+        await realDelay(30)
+        expect(seen).toEqual([{combo: 1, type: 'perfect', scoreVisible: false}])
         dispose()
     })
 
-    it('runs once for several judgments in one stretch, with the settled values', async () => {
+    it('is called once for several judgments in one stretch, with the settled values', async () => {
         vsrgPlayerStore.resetScore()
-        const {seen, dispose} = reader()
         await realDelay(30)
-        const before = seen.length
+        const {seen, dispose} = listener()
         vsrgPlayerStore.incrementScore('amazing')
         vsrgPlayerStore.incrementScore('great', 40)
         vsrgPlayerStore.incrementScore('good', -70)
         await realDelay(30)
-        expect(seen.length).toBe(before + 1)
-        expect(seen.at(-1)).toEqual({combo: 3, type: 'good', scoreVisible: false})
+        expect(seen).toEqual([{combo: 3, type: 'good', scoreVisible: false}])
         dispose()
     })
 
-    it('runs for each of two identical judgments in a row', async () => {
+    it('is called for each of two identical judgments in a row', async () => {
         vsrgPlayerStore.resetScore()
-        const {seen, dispose} = reader()
         await realDelay(30)
-        const before = seen.length
+        const {seen, dispose} = listener()
         vsrgPlayerStore.incrementScore('miss')
         await realDelay(30)
         vsrgPlayerStore.incrementScore('miss')
         await realDelay(30)
-        expect(seen.length).toBe(before + 2)
+        expect(seen.length).toBe(2)
         expect(seen.at(-1)).toEqual(seen.at(-2))
         dispose()
     })
 
-    it('runs once as the panel opens, and not for a second showScore', async () => {
+    it('is called once as the panel opens, and not for a second showScore', async () => {
         vsrgPlayerStore.resetScore()
         vsrgPlayerStore.incrementScore('perfect')
-        const {seen, dispose} = reader()
         await realDelay(30)
-        const before = seen.length
+        const {seen, dispose} = listener()
         vsrgPlayerStore.showScore()
         await realDelay(30)
-        expect(seen.length).toBe(before + 1)
+        expect(seen.length).toBe(1)
         //the latest judgment is untouched by it
         expect(seen.at(-1)).toEqual({combo: 1, type: 'perfect', scoreVisible: true})
         vsrgPlayerStore.showScore()
         await realDelay(30)
-        expect(seen.length).toBe(before + 1)
+        expect(seen.length).toBe(1)
         dispose()
     })
 
-    it('runs on a reset, and sees the blank score', async () => {
+    it('is called on a reset, and sees the blank score', async () => {
         vsrgPlayerStore.resetScore()
         vsrgPlayerStore.incrementScore('perfect')
         vsrgPlayerStore.showScore()
-        const {seen, dispose} = reader()
         await realDelay(30)
-        const before = seen.length
+        const {seen, dispose} = listener()
         vsrgPlayerStore.resetScore()
         await realDelay(30)
-        expect(seen.length).toBe(before + 1)
-        expect(seen.at(-1)).toEqual({combo: 0, type: '', scoreVisible: false})
+        expect(seen).toEqual([{combo: 0, type: '', scoreVisible: false}])
         dispose()
     })
 
-    it('stops running once disposed', async () => {
+    it('is not called once unsubscribed', async () => {
         vsrgPlayerStore.resetScore()
-        const {seen, dispose} = reader()
         await realDelay(30)
-        const before = seen.length
+        const {seen, dispose} = listener()
         dispose()
         vsrgPlayerStore.incrementScore('perfect')
         await realDelay(30)
-        expect(seen.length).toBe(before)
+        expect(seen).toEqual([])
+    })
+
+    it('runs an effect reading the score on a reset and the panel opening, never on a judgment', async () => {
+        vsrgPlayerStore.resetScore()
+        const observer = observeSignal(() => vsrgPlayerStore.score.scoreVisible)
+        await realDelay(30)
+        const before = observer.runs()
+        vsrgPlayerStore.incrementScore('perfect')
+        await realDelay(30)
+        vsrgPlayerStore.incrementScore('miss')
+        await realDelay(30)
+        expect(observer.runs()).toBe(before)
+        vsrgPlayerStore.showScore()
+        await realDelay(30)
+        expect(observer.runs()).toBe(before + 1)
+        vsrgPlayerStore.resetScore()
+        await realDelay(30)
+        expect(observer.runs()).toBe(before + 2)
+        observer.dispose()
     })
 })

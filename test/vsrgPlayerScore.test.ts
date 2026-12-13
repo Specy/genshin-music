@@ -4,11 +4,18 @@ import VsrgPlayerScore from '../src/lib/components/pages/VsrgPlayer/VsrgPlayerSc
 import {vsrgPlayerStore} from '../src/lib/stores/VsrgPlayerStore.svelte'
 
 /**
- * The live score in the page's corner and the results panel. Both read the score through the store,
- * whose one change counter tells them of every change (VsrgPlayerStore.score); these pin that each
- * updates when it should: the number on every judgment, the panel once showScore opens it, and the
- * panel gone again on the reset a Retry ends at.
+ * The live score in the page's corner and the results panel. The live score is written from the
+ * store's score listeners, told of every change once a stretch of them, and the panel reads the
+ * score reactively, which subscribes it to a reset and to its own opening (VsrgPlayerStore.score);
+ * these pin that each updates when it should: the number on every judgment, the panel once
+ * showScore opens it, and the panel gone again on the reset a Retry ends at.
  */
+
+/** Lets the store tell its score listeners (a microtask after the changes) and Svelte settle. */
+async function told(): Promise<void> {
+    await Promise.resolve()
+    flushSync()
+}
 
 let target: HTMLDivElement
 let component: ReturnType<typeof mount> | null = null
@@ -54,26 +61,26 @@ afterEach(() => {
 })
 
 describe('VsrgPlayerScore', () => {
-    it('prints the live score on every judgment, and no panel while the run goes on', () => {
+    it('prints the live score on every judgment, and no panel while the run goes on', async () => {
         expect(liveScore()).toBe('0')
         vsrgPlayerStore.incrementScore('amazing')
-        flushSync()
+        await told()
         expect(liveScore()).toBe('300')
         vsrgPlayerStore.incrementScore('perfect', 10)
-        flushSync()
+        await told()
         expect(liveScore()).toBe('700')
         vsrgPlayerStore.incrementScore('miss')
-        flushSync()
+        await told()
         expect(liveScore()).toBe('700')
-        //several in one flush settle as one number
+        //several in one stretch settle as one number
         vsrgPlayerStore.incrementScore('great', 10)
         vsrgPlayerStore.incrementScore('great', 10)
-        flushSync()
+        await told()
         expect(liveScore()).toBe('1000')
         expect(panel()).toBeNull()
     })
 
-    it('opens the panel on showScore with the tallies, the peak combo and the score', () => {
+    it('opens the panel on showScore with the tallies, the peak combo and the score', async () => {
         vsrgPlayerStore.incrementScore('amazing')
         vsrgPlayerStore.incrementScore('amazing')
         vsrgPlayerStore.incrementScore('perfect')
@@ -81,11 +88,11 @@ describe('VsrgPlayerScore', () => {
         vsrgPlayerStore.incrementScore('great')
         vsrgPlayerStore.incrementScore('good')
         vsrgPlayerStore.incrementScore('bad')
-        flushSync()
+        await told()
         expect(panel()).toBeNull()
 
         vsrgPlayerStore.showScore()
-        flushSync()
+        await told()
         const open = panel()
         expect(open).not.toBeNull()
         //amazing, perfect, great, good, bad, miss
@@ -97,14 +104,14 @@ describe('VsrgPlayerScore', () => {
         expect((target.querySelector('.vsrg-final-grade-letter')?.textContent ?? '').trim()).not.toBe('')
     })
 
-    it('closes the panel and zeroes the live score on the reset a Retry ends at', () => {
+    it('closes the panel and zeroes the live score on the reset a Retry ends at', async () => {
         vsrgPlayerStore.incrementScore('amazing')
         vsrgPlayerStore.showScore()
-        flushSync()
+        await told()
         expect(panel()).not.toBeNull()
 
         vsrgPlayerStore.resetScore()
-        flushSync()
+        await told()
         expect(panel()).toBeNull()
         expect(liveScore()).toBe('0')
     })

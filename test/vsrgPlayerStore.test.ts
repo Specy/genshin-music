@@ -258,7 +258,8 @@ describe('a run of judgments, field by field', () => {
 describe('a judgment makes no snapshot and no copy of the score', () => {
     it('serializes, copies and proxies nothing, judgment after judgment', async () => {
         const runs: number[] = []
-        const observer = observeSignal(() => {
+        //told of every change, as the readouts are (VsrgPlayerStore.score)
+        const unsubscribe = vsrgPlayerStore.subscribeScore(() => {
             const score = vsrgPlayerStore.score
             //every field, as the readouts and the results panel together read them
             runs.push(score.score + score.combo + score.maxCombo + score.amazing + score.perfect +
@@ -266,7 +267,10 @@ describe('a judgment makes no snapshot and no copy of the score', () => {
                 score.lastScore.combo + score.lastScore.timestamp + score.lastScore.type.length +
                 score.lastScore.timing.length)
         })
+        //and a reader of the score in an effect, which a judgment does not run (it writes no signal)
+        const observer = observeSignal(() => vsrgPlayerStore.score)
         await flushEffects()
+        const effectRuns = observer.runs()
         const score = vsrgPlayerStore.score
         const lastScore = score.lastScore
         const before = runs.length
@@ -297,18 +301,25 @@ describe('a judgment makes no snapshot and no copy of the score', () => {
         const types = ['amazing', 'perfect', 'great', 'miss', 'good', 'bad', 'miss', 'miss'] as const
         for (let i = 0; i < 40; i++) {
             vsrgPlayerStore.incrementScore(types[i % types.length], (i % 7) * 10 - 30)
-            //every other judgment flushed on its own, the rest in pairs, as frames would take them
-            if (i % 3 !== 1) await flushEffects()
+            //every other judgment told on its own, the rest in pairs, as frames would take them. A
+            //microtask is all the telling takes; a task would let the test runner's own timers run
+            //under the spies, which count everything that calls them
+            if (i % 3 !== 1) await Promise.resolve()
         }
-        await flushEffects()
+        await Promise.resolve()
         const calls: number[] = []
         for (let i = 0; i < spies.length; i++) calls.push(spies[i].mock.calls.length)
         for (let i = 0; i < spies.length; i++) spies[i].mockRestore()
         vi.stubGlobal('Proxy', OriginalProxy)
+        unsubscribe()
+        //a task for the effect, had a judgment scheduled it
+        await flushEffects()
+        const judgmentEffectRuns = observer.runs() - effectRuns
         observer.dispose()
 
-        //not vacuous: the reader was told of the judgments, and they were counted
+        //not vacuous: the listener was told of the judgments, and they were counted
         expect(runs.length).toBeGreaterThan(before + 20)
+        expect(judgmentEffectRuns).toBe(0)
         expect(vsrgPlayerStore.score.amazing + vsrgPlayerStore.score.miss).toBe(5 + 15)
         expect(calls).toEqual(spies.map(() => 0))
         expect(proxiesMade).toBe(0)
@@ -432,44 +443,44 @@ describe('pressKey / releaseKey (keyboard-listener emission)', () => {
 
 /**
  * `keyboard` is `$state.raw` (see the field's comment: the player's renderer indexes it per hit
- * object per frame, so its elements have to be plain). Under raw, "published" means the FIELD was
- * assigned - and for the keyboard UI it also means the touched element is a new object, because
- * VsrgPlayerKeyboard reads each key through an identity-compared `{@const}`.
+ * object per frame, so its elements have to be plain), and it is a LAYOUT: setLayout assigns it, and
+ * a press writes its key in place and publishes nothing reactive, so that the 10 to 20 presses a
+ * second of a dense run schedule no Svelte work. What shows a press hears of it from the keyboard
+ * listeners, handed the key itself (VsrgPlayerKeyboard's pressed look, test/vsrgPlayerKeyboard.test.ts).
  *
- * Both halves are silent when they break - the store keeps reporting the right thing and the keys
- * stop lighting up - and they break on DIFFERENT regressions, which is why the two are separate:
- *  - 'a press installs a new array AND a new key' is the one that fails if a press goes back to
- *    editing the KeyboardKey IN PLACE while still assigning the array. The array signal fires, so
- *    nothing that watches the array notices anything is wrong; the identity-compared `{@const}`
- *    still holds the same object and draws the key unpressed (verified: with that form in place it
- *    is the only failing test in this file).
- *  - 'a subscriber reading a key through the array is notified' is the one that fails if a press
- *    stops ASSIGNING the array - under `$state.raw` an element write publishes nothing at all, so
- *    no subscriber runs.
+ * Each of these fails on a different regression: a press that goes back to assigning the array (or
+ * installing a new key) would schedule Svelte's work on every press again; one that stopped writing
+ * the key would leave the renderer, which reads `isPressed` per frame, holding no key down.
  */
-describe('the keyboard publishes by assigning', () => {
+describe('a press writes its key in place, and is told, not published', () => {
     beforeEach(() => {
         vsrgPlayerStore.setLayout(['A', 'S'])
     })
 
-    it('setLayout installs a new array', () => {
+    it('setLayout installs a new array of new keys', () => {
         const before = vsrgPlayerStore.keyboard
         vsrgPlayerStore.setLayout(['A', 'S', 'D', 'G'])
         expect(vsrgPlayerStore.keyboard).not.toBe(before)
+        expect(vsrgPlayerStore.keyboard[0]).not.toBe(before[0])
     })
 
-    it('a press installs a new array AND a new key, leaving the previous ones as they were', () => {
+    it('a press keeps the array and the key, and writes the key', () => {
         const before = vsrgPlayerStore.keyboard
-        const beforeKey = before[0]
+        const key = before[0]
+        const listener = vi.fn()
+        vsrgPlayerStore.addKeyboardListener({id: 'in-place', callback: listener})
         vsrgPlayerStore.pressKey(0)
-        expect(vsrgPlayerStore.keyboard).not.toBe(before)
-        expect(vsrgPlayerStore.keyboard[0]).not.toBe(beforeKey)
-        expect(beforeKey.isPressed).toBe(false)
-        //the untouched key is carried over as-is: only the pressed index is rebuilt
-        expect(vsrgPlayerStore.keyboard[1]).toBe(before[1])
+        expect(vsrgPlayerStore.keyboard).toBe(before)
+        expect(vsrgPlayerStore.keyboard[0]).toBe(key)
+        expect(key.isPressed).toBe(true)
+        //the listeners are handed the very key
+        expect(listener.mock.calls[0][0]).toBe(key)
+        vsrgPlayerStore.releaseKey(0)
+        expect(key.isPressed).toBe(false)
+        vsrgPlayerStore.removeKeyboardListener({id: 'in-place'})
     })
 
-    it('a subscriber reading a key through the array is notified of a press', async () => {
+    it('a subscriber reading a key through the array is not run by a press, only by a layout', async () => {
         //optional-chained so a failing run reports the count rather than crashing the effect on the
         //next test's empty layout - the effect outlives a failed assertion, dispose() is below it
         const observer = observeSignal(() => vsrgPlayerStore.keyboard[0]?.isPressed)
@@ -477,10 +488,12 @@ describe('the keyboard publishes by assigning', () => {
         const baseline = observer.runs()
         vsrgPlayerStore.pressKey(0)
         await flushEffects()
-        expect(observer.runs()).toBe(baseline + 1)
         vsrgPlayerStore.releaseKey(0)
         await flushEffects()
-        expect(observer.runs()).toBe(baseline + 2)
+        expect(observer.runs()).toBe(baseline)
+        vsrgPlayerStore.setLayout(['A', 'S'])
+        await flushEffects()
+        expect(observer.runs()).toBe(baseline + 1)
         observer.dispose()
     })
 })
@@ -520,8 +533,7 @@ describe('only one combo is on screen once the run is over', () => {
     it('the corner readout is gated on the result panel being closed', () => {
         const latestScore = readFileSync(
             'src/lib/components/pages/VsrgPlayer/VsrgLatestScore.svelte', 'utf8')
-        expect(latestScore).toMatch(/const resultsOpen = \$derived\(vsrgPlayerStore\.score\.scoreVisible\)/)
-        expect(latestScore).toMatch(/\{#if combo > 0 && !resultsOpen\}/)
+        expect(latestScore).toMatch(/combo > 0 && !score\.scoreVisible \? `\$\{combo\}x` : ''/)
     })
 
     it('the panel prints the peak, which is the only combo left up at that point', () => {

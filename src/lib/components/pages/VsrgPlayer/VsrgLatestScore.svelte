@@ -35,22 +35,34 @@
   }
 
   type PopKeyframe = { offset: number; transform: string };
+
+  // the Early/Late line as it is made: hidden, as it is while there is nothing to say. Written as an
+  // expression in the markup so that Svelte keeps the rules for the classes showLatest gives it.
+  const TIMING_HIDDEN = 'vsrg-floating-timing vsrg-floating-timing-none';
 </script>
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { vsrgPlayerStore, type VsrgHitTiming } from '$stores/VsrgPlayerStore.svelte';
-  import { t } from '$i18n/binding.svelte';
+  import { i18nVersion, t } from '$i18n/binding.svelte';
+
+  // THE READOUTS ARE WRITTEN, NOT RENDERED. A judgment publishes nothing reactive (see the store's
+  // `score`): it reaches showLatest through the store's score listeners, once for every stretch of
+  // judgments, and showLatest writes the word, its Early/Late line and the combo straight onto the
+  // elements below, so that the 10 to 20 judgments a second of a dense run schedule no Svelte work.
+  // What stays reactive is what is not per judgment: the language the words are in (see the effect
+  // at the end).
 
   /** The judgment on show, '' once it has gone blank. */
-  let type: VsrgPlayerHitType | '' = $state('');
-  let timing: VsrgHitTiming = $state('');
-  // derived rather than read in the markup, so that the corner is rewritten only when the number or
-  // the panel changes, not on a judgment that leaves the combo where it was (a second miss)
-  const combo = $derived(vsrgPlayerStore.score.lastScore.combo);
-  const resultsOpen = $derived(vsrgPlayerStore.score.scoreVisible);
+  let type: VsrgPlayerHitType | '' = '';
+  let timing: VsrgHitTiming = '';
+  /** What the combo corner says now, so that it is rewritten only when that changes. */
+  let comboShown = '';
 
-  let word: HTMLDivElement | undefined = $state();
+  let word: HTMLDivElement | undefined;
+  let wordText: HTMLSpanElement | undefined;
+  let timingLine: HTMLSpanElement | undefined;
+  let comboCorner: HTMLDivElement | undefined;
 
   // THE POP IS ONE ANIMATION, MADE ONCE AND PLAYED AGAIN FOR EVERY JUDGMENT, and it animates the
   // transform only, which the browser runs on the compositor. A judgment in a dense stream (10 to 20
@@ -89,14 +101,55 @@
     hideTimer = null;
     //the Early/Late line goes with it, being inside the word's block; the combo stays
     type = '';
+    writeWord();
   }
 
-  // Run untracked (see the effect below), so that whatever it reads, the effect depends on the score
-  // alone.
+  /** The word and its Early/Late line, as `type` and `timing` say, in the language now. */
+  function writeWord() {
+    if (wordText !== undefined) {
+      // eslint-disable-next-line svelte/no-dom-manipulating -- the markup renders nothing into it: its text is written only here (see the top of the script)
+      wordText.textContent = type === '' ? '' : t(`vsrg_player:${type}`);
+    }
+    if (timingLine === undefined) return;
+    // FAST and SLOW, as the lane games print them under a judgment: which way a press was off, so a
+    // player who is always a little late can see it and not only lose Amazings. Not for an Amazing
+    // or a miss (the store leaves `timing` empty for those).
+    const line = type === '' ? '' : timing;
+    const classes = timingLine.classList;
+    classes.toggle('vsrg-floating-timing-none', line === '');
+    classes.toggle('vsrg-floating-timing-early', line === 'early');
+    classes.toggle('vsrg-floating-timing-late', line === 'late');
+    // eslint-disable-next-line svelte/no-dom-manipulating -- the markup renders nothing into it: its text is written only here (see the top of the script)
+    timingLine.textContent = line === '' ? '' : t(`vsrg_player:${line}`);
+  }
+
+  // Goes blank the moment the result panel opens: that panel prints the run's PEAK combo, while
+  // this corner holds whatever the last judgment left behind (0 if the run ended on a miss), so
+  // keeping both up puts two disagreeing numbers on screen with only one of them labelled.
+  function writeCombo() {
+    const score = vsrgPlayerStore.score;
+    const combo = score.lastScore.combo;
+    const shown = combo > 0 && !score.scoreVisible ? `${combo}x` : '';
+    if (shown === comboShown) return;
+    comboShown = shown;
+    // eslint-disable-next-line svelte/no-dom-manipulating -- the markup renders nothing into it: its text is written only here (see the top of the script)
+    if (comboCorner !== undefined) comboCorner.textContent = shown;
+  }
+
+  // EVERY CHANGE TO THE SCORE POPS ITS LATEST JUDGMENT: the store's score listeners are told of
+  // every change rather than of a field, so two identical judgments in a row (two misses) are two
+  // pops, and several judgments in one stretch are one, told after it with the last of them.
+  //
+  // QUIRK (kept): that includes the results panel opening (showScore), which changes no judgment. It
+  // shows the run's last judgment again, popping, for another SHOWN_FOR_MS, even when it had already
+  // gone blank: what this readout has always done as the panel opens. A reset (a new run, a Retry)
+  // leaves the latest judgment empty, which blanks the word and pops nothing.
   function showLatest() {
     const latest = vsrgPlayerStore.score.lastScore;
     type = latest.type;
     timing = latest.timing;
+    writeWord();
+    writeCombo();
     if (latest.type === '') return;
     hideAt = performance.now() + SHOWN_FOR_MS;
     if (hideTimer === null) hideTimer = setTimeout(hideWhenDue, SHOWN_FOR_MS);
@@ -129,7 +182,11 @@
       });
       pop = { effect, animation: new Animation(effect, document.timeline) };
     }
+    // the score as it stands, as a reader of it would have found it when made
+    showLatest();
+    const unsubscribe = vsrgPlayerStore.subscribeScore(showLatest);
     return () => {
+      unsubscribe();
       pop?.animation.cancel();
       pop = null;
       if (hideTimer !== null) clearTimeout(hideTimer);
@@ -137,44 +194,22 @@
     };
   });
 
-  // EVERY CHANGE TO THE SCORE POPS ITS LATEST JUDGMENT: reading the score subscribes to the store's
-  // change counter rather than to a field, so two identical judgments in a row (two misses) are two
-  // pops, and several judgments in one frame are one. Declared after onMount so that its first run
-  // finds the animation made.
-  //
-  // QUIRK (kept): that includes the results panel opening (showScore), which changes no judgment. It
-  // shows the run's last judgment again, popping, for another SHOWN_FOR_MS, even when it had already
-  // gone blank: what this readout has always done as the panel opens. A reset (a new run, a Retry)
-  // leaves the latest judgment empty, which blanks the word and pops nothing.
+  // The words are in the language now: one that changes rewrites the word on show, and its line.
+  // Its first run, at mount, finds them written already and writes the same again.
   $effect(() => {
-    void vsrgPlayerStore.score;
-    untrack(showLatest);
+    void i18nVersion();
+    untrack(writeWord);
   });
 </script>
 
 <!-- Rendered into VsrgPlayerCanvas's snippet slot, so the offsets below are the PLAY COLUMN's, not
-     the page's. -->
+     the page's. The text of all three is written by showLatest (see the top of the script): the
+     word, then its Early/Late line, shown only while it has something to say. -->
 <div bind:this={word} class="vsrg-floating-score">
-  {#if type}
-    {t(`vsrg_player:${type}`)}
-    <!-- FAST and SLOW, as the lane games print them under a judgment: which way a press was off, so
-         a player who is always a little late can see it and not only lose Amazings. Not for an
-         Amazing or a miss (the store leaves `timing` empty for those). -->
-    {#if timing}
-      <span class={['vsrg-floating-timing', `vsrg-floating-timing-${timing}`]}>
-        {t(`vsrg_player:${timing}`)}
-      </span>
-    {/if}
-  {/if}
+  <span bind:this={wordText}></span>
+  <span bind:this={timingLine} class={TIMING_HIDDEN}></span>
 </div>
-<!-- goes blank the moment the result panel opens: that panel prints the run's PEAK combo, while
-     this corner holds whatever the last judgment left behind (0 if the run ended on a miss), so
-     keeping both up puts two disagreeing numbers on screen with only one of them labelled. -->
-<div class="vsrg-floating-combo">
-  {#if combo > 0 && !resultsOpen}
-    {combo}x
-  {/if}
-</div>
+<div bind:this={comboCorner} class="vsrg-floating-combo"></div>
 
 <style>
   /* z-index is load-bearing, not decoration: VsrgPlayerRenderer appends the pixi <canvas> to this
@@ -208,6 +243,10 @@
     display: block;
     font-size: 0.45em;
     letter-spacing: 0.05em;
+  }
+
+  .vsrg-floating-timing-none {
+    display: none;
   }
 
   .vsrg-floating-timing-early {

@@ -4,8 +4,9 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { Attachment } from 'svelte/attachments';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
-  import { vsrgPlayerStore } from '$stores/VsrgPlayerStore.svelte';
+  import { vsrgPlayerStore, type KeyboardKey } from '$stores/VsrgPlayerStore.svelte';
   import { suppressNativeTouch } from '$cmp/suppressNativeTouch';
 
   interface VsrgPlayerKeyboardProps {
@@ -25,9 +26,9 @@
   }: VsrgPlayerKeyboardProps = $props();
 
   // `vsrgPlayerStore.keyboard` is `$state.raw` (see the field's comment: the player's renderer
-  // indexes it per hit object per frame), so a press publishes by ASSIGNING a new array carrying a
-  // new key object at the pressed index. This derived and the `{@const}` in the snippet below both
-  // read through that array, which is what makes a press repaint the key it belongs to.
+  // indexes it per hit object per frame), and it is a LAYOUT: setLayout assigns it, a press does
+  // not. This derived and the `{@const}` in the snippets below read the keys and their letters
+  // through it; whether a key is down is written by pressLook below.
   const layout = $derived(vsrgPlayerStore.keyboard);
   const perSide = $derived(Math.ceil(layout.length / 2));
   const left = $derived(layout.slice(0, perSide));
@@ -41,6 +42,35 @@
   // is pressed on one; hidden as soon as a lane is touched. A tablet with a keyboard gets them back
   // with its first key press.
   let showLetters = $state(false);
+
+  // THE PRESSED LOOK IS WRITTEN, NOT RENDERED. A press writes its key in place and publishes
+  // nothing reactive (see the store's `keyboard`), so that the 10 to 20 presses a second of a dense
+  // run schedule no Svelte work; the store hands the key to this component's keyboard listener,
+  // which sets or clears the class on every element of that key that shows it, at once. Each such
+  // element registers here through pressLook as it is attached, and is set from its key as it is
+  // attached again on a new layout, whose keys are all up. The markup still names the class from
+  // the key (`data?.isPressed && ...`): Svelte writes it as an element is made or a layout comes,
+  // from the same key, and it is how the stylesheet's pressed rules are known to be used.
+  const looks: { element: HTMLElement; className: string }[][] = [];
+
+  function pressLook(index: number, className: string): Attachment<HTMLElement> {
+    return (element) => {
+      element.classList.toggle(className, vsrgPlayerStore.keyboard[index]?.isPressed ?? false);
+      const look = { element, className };
+      const list = (looks[index] ??= []);
+      list.push(look);
+      return () => {
+        const at = list.indexOf(look);
+        if (at !== -1) list.splice(at, 1);
+      };
+    };
+  }
+
+  function showPress(key: KeyboardKey) {
+    const list = looks[key.index];
+    if (list === undefined) return;
+    for (const look of list) look.element.classList.toggle(look.className, key.isPressed);
+  }
 
   function press(event: PointerEvent, index: number) {
     if (event.pointerType === 'touch') showLetters = false;
@@ -78,8 +108,10 @@
       },
       { type: 'keyup', id: 'vsrg-player-keyboard' }
     );
+    vsrgPlayerStore.addKeyboardListener({ callback: showPress, id: 'vsrg-player-keyboard-look' });
     return () => {
       KeyboardProvider.unregisterById('vsrg-player-keyboard');
+      vsrgPlayerStore.removeKeyboardListener({ id: 'vsrg-player-keyboard-look' });
     };
   });
 </script>
@@ -100,6 +132,7 @@
     <div
       class={['vsrg-player-key-circle', data?.isPressed && 'vsrg-key-pressed']}
       style="width:{size}px;height:{size}px"
+      {@attach pressLook(index, 'vsrg-key-pressed')}
     >
       {showLetters ? data?.key : ''}
     </div>
@@ -122,10 +155,14 @@
     onpointerleave={() => vsrgPlayerStore.releaseKey(index)}
     onpointercancel={() => vsrgPlayerStore.releaseKey(index)}
   >
-    <div class={['vsrg-lane-glow', data?.isPressed && 'vsrg-lane-glow-on']}></div>
+    <div
+      class={['vsrg-lane-glow', data?.isPressed && 'vsrg-lane-glow-on']}
+      {@attach pressLook(index, 'vsrg-lane-glow-on')}
+    ></div>
     <div
       class={['vsrg-player-key-target', data?.isPressed && 'vsrg-key-pressed']}
       style="width:{size}px;height:{size}px"
+      {@attach pressLook(index, 'vsrg-key-pressed')}
     >
       {showLetters ? data?.key : ''}
     </div>
@@ -145,10 +182,14 @@
     onpointerleave={() => vsrgPlayerStore.releaseKey(index)}
     onpointercancel={() => vsrgPlayerStore.releaseKey(index)}
   >
-    <div class={['vsrg-lane-glow', data?.isPressed && 'vsrg-lane-glow-on']}></div>
+    <div
+      class={['vsrg-lane-glow', data?.isPressed && 'vsrg-lane-glow-on']}
+      {@attach pressLook(index, 'vsrg-lane-glow-on')}
+    ></div>
     <div
       class={['vsrg-player-key-line', data?.isPressed && 'vsrg-key-pressed']}
       style="height:{offset}px"
+      {@attach pressLook(index, 'vsrg-key-pressed')}
     ></div>
   </button>
 {/snippet}
