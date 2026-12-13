@@ -517,7 +517,6 @@
   }
 
   .vsrg-player-grid {
-    opacity: 0.96;
     width: 100%;
     height: 100%;
     display: grid;
@@ -528,5 +527,14 @@
       'b';
     perspective: 100vh;
     grid-template-rows: 1fr min-content;
+  }
+
+  /* SEE-THROUGH ONLY OVER AN IMAGE: the theme's background image shows faintly through the play
+     column and its keys. Without one there is only the page's flat colour behind, and opacity below
+     1 would cost a blended pass over the whole column on every frame for under 4% of a difference
+     against that colour, which is taken: unlike the VSRG Composer's canvas (canvasOpacity.ts), the
+     colours are not mixed to make it up. `has-background-image` is AppBackground's. */
+  :global(.has-background-image) .vsrg-player-grid {
+    opacity: 0.96;
   }
 </style>

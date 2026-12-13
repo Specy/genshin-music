@@ -7,6 +7,7 @@
   import type { RecordedNote } from '$core/Songs/SongClasses';
   import type { VsrgComposerRenderer } from './VsrgComposerRenderer';
   import { captureVsrgSongState } from './vsrgSongRenderState';
+  import { getPageBackground } from '$cmp/theme/pageBackground';
 
   // This file owns the wrapper DOM element and the renderer's lifecycle (construct/feed/destroy)
   // plus native wheel/pointer bindings; VsrgComposerRenderer owns the pixi objects.
@@ -64,6 +65,11 @@
     selectHitObject,
   }: VsrgComposerCanvasProps = $props();
 
+  // Whether the page shows a background image, as the page's AppBackground decided it: the same
+  // answer its `has-background-image` class gives this canvas's opacity below, so the renderer's
+  // colours and the stylesheet cannot disagree (see the style block). No AppBackground, no image.
+  const pageBackground = getPageBackground();
+
   let wrapperEl: HTMLDivElement | undefined;
   let renderer: VsrgComposerRenderer | null = $state(null);
 
@@ -86,6 +92,7 @@
           audioSong,
           scaling,
           renderableNotes,
+          hasBackgroundImage: pageBackground?.hasImage ?? false,
         },
         {
           onKeyDown,
@@ -160,6 +167,7 @@
       audioSong,
       scaling,
       renderableNotes,
+      hasBackgroundImage: pageBackground?.hasImage ?? false,
     });
   });
 </script>
@@ -192,7 +200,15 @@
      component's markup, so Svelte would otherwise prune the selector. */
   .vsrg-top-canvas-wrapper :global(canvas) {
     position: absolute;
-    opacity: 0.9;
     /* border-radius: 0.6rem; */
+  }
+
+  /* SEE-THROUGH ONLY OVER AN IMAGE, so that the theme's background image shows faintly through the
+     chart. Without one the canvas is opaque and the renderer draws every colour already mixed 90 to
+     10 with the page's flat colour under it, the same picture without the blended pass opacity
+     costs on every frame (./canvasOpacity.ts); `has-background-image` is AppBackground's, as is the
+     answer the renderer is given, and CANVAS_SEE_THROUGH there is the 0.1 this 0.9 leaves. */
+  :global(.has-background-image) .vsrg-top-canvas-wrapper :global(canvas) {
+    opacity: 0.9;
   }
 </style>

@@ -3,12 +3,15 @@ import { Application, Graphics, Rectangle, Texture } from 'pixi.js';
 import type { VsrgCanvasColors, VsrgCanvasSizes } from './VsrgComposerRenderer';
 import { clamp } from '$core/utils/Utilities';
 import { isMobile } from 'is-mobile';
+import type { CanvasPaint } from './canvasOpacity';
 
 interface VsrgCacheProps {
   app: Application;
   colors: VsrgCanvasColors;
   sizes: VsrgCanvasSizes;
   trackColors: string[];
+  /** How the canvas draws a colour (./canvasOpacity.ts): the palette in `colors` already is. */
+  paint: CanvasPaint;
   isHorizontal: boolean;
   playbarOffset: number;
 }
@@ -59,8 +62,17 @@ export class VsrgCanvasCache {
   sizes: VsrgCanvasSizes;
   trackColors: string[];
   isHorizontal: boolean;
+  paint: CanvasPaint;
 
-  constructor({ app, colors, sizes, trackColors, isHorizontal, playbarOffset }: VsrgCacheProps) {
+  constructor({
+    app,
+    colors,
+    sizes,
+    trackColors,
+    paint,
+    isHorizontal,
+    playbarOffset,
+  }: VsrgCacheProps) {
     this.textures = {
       hitObjects: {},
       heldHitObjects: {},
@@ -90,6 +102,7 @@ export class VsrgCanvasCache {
       },
     };
     this.trackColors = trackColors;
+    this.paint = paint;
     this.colors = colors;
     this.isHorizontal = isHorizontal;
     this.playbarOffset = playbarOffset;
@@ -304,11 +317,11 @@ export class VsrgCanvasCache {
       if (this.isHorizontal) {
         trail
           .rect(0, margin / 2, hitObjectHeight, hitObjectHeight - margin)
-          .fill({ color: Color(color).rgb().rgbNumber() });
+          .fill({ color: this.paint(Color(color).rgb().rgbNumber()) });
       } else {
         trail
           .rect(margin / 2, 0, hitObjectHeight - margin, hitObjectHeight)
-          .fill({ color: Color(color).rgb().rgbNumber() });
+          .fill({ color: this.paint(Color(color).rgb().rgbNumber()) });
       }
       const trailTexture = app.renderer.generateTexture({
         target: trail,
@@ -333,7 +346,7 @@ export class VsrgCanvasCache {
       const ring = new Graphics();
       ring
         .circle(hitObjectHeight / 2, hitObjectHeight / 2, hitObjectHeight / 2 - 3)
-        .stroke({ width: 3, color: Color(color).rgb().rgbNumber() });
+        .stroke({ width: 3, color: this.paint(Color(color).rgb().rgbNumber()) });
       const ringTexture = app.renderer.generateTexture({
         target: ring,
         resolution: 1,
@@ -359,7 +372,7 @@ export class VsrgCanvasCache {
       hitObject
         .circle(circleSize, circleSize, circleSize - 5)
         .fill({ color: colors.background_10[1] })
-        .stroke({ width: 5, color: Color(color).rgb().rgbNumber() });
+        .stroke({ width: 5, color: this.paint(Color(color).rgb().rgbNumber()) });
       const texture = app.renderer.generateTexture({
         target: hitObject,
         resolution: 2,
@@ -377,7 +390,7 @@ export class VsrgCanvasCache {
       heldHitObject
         .roundRect(margin, margin, diamondSize, diamondSize, 6)
         .fill({ color: colors.background_10[1] })
-        .stroke({ width: 5, color: Color(color).rgb().rgbNumber() });
+        .stroke({ width: 5, color: this.paint(Color(color).rgb().rgbNumber()) });
       const heldTexture = app.renderer.generateTexture({
         target: heldHitObject,
         resolution: 2,

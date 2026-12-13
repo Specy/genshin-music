@@ -1,5 +1,6 @@
 // This renderer owns the whole vsrg composer canvas - keys, scrollable tracks, timeline, and
 // breakpoints - as one plain-TS class around a single pixi Application.
+import type { ColorInstance } from 'color';
 import { isMobile } from 'is-mobile';
 import FontFaceObserver from 'fontfaceobserver';
 import {
@@ -39,6 +40,7 @@ import type { RecordedSong } from '$core/Songs/RecordedSong';
 import type { RecordedNote } from '$core/Songs/SongClasses';
 import type { VsrgSongRenderState } from './vsrgSongRenderState';
 import { VsrgCanvasCache } from './VsrgComposerCache';
+import { canvasPaint, rgbHex, type CanvasPaint } from './canvasOpacity';
 
 /**
  * Height in px of the bottom strip drawKeys() prints the key numbers into in VERTICAL mode. Its
@@ -105,6 +107,13 @@ export interface VsrgComposerRendererState extends VsrgSongRenderState {
   audioSong: RecordedSong | null;
   scaling: number;
   renderableNotes: RecordedNote[];
+  /**
+   * Whether the page shows the theme's background image under the canvas, as the page's
+   * AppBackground decided it (../../theme/pageBackground.ts): the same answer the stylesheet's
+   * `has-background-image` gives the canvas's opacity. Without an image the canvas is opaque and
+   * draws its colours mixed with the page's instead (./canvasOpacity.ts).
+   */
+  hasBackgroundImage: boolean;
 }
 
 /**
@@ -488,11 +497,15 @@ export class VsrgComposerRenderer {
    */
   private playBarOffset = globalConfigStore.get().PLAY_BAR_OFFSET;
   /**
-   * Bumped by handleThemeChange, and part of the keys' paint signature below. The colours are read
+   * Bumped by paintThemeColors, and part of the keys' paint signature below. The colours are read
    * out of the Theme into a fresh `canvasColors` object, so there is no identity to compare and
    * nothing cheaper than a counter to say "these are different colours now".
    */
   private themeVersion = 0;
+  /** The theme as subscribeTheme last handed it, for paintThemeColors to read again. */
+  private theme: Theme | null = null;
+  /** How the canvas draws each colour now (paintThemeColors, ./canvasOpacity.ts). */
+  private paint: CanvasPaint = canvasPaint(true, 0);
   /**
    * What drawKeys() last painted, or null for "nothing on screen can be trusted to be the keys".
    *
@@ -757,6 +770,32 @@ export class VsrgComposerRenderer {
   // repainting every slot from the new cache in the same call, and the keys follow through
   // `themeVersion`, so there is no moment where half the canvas is on the previous palette.
   private handleThemeChange = (theme: Theme) => {
+    this.theme = theme;
+    this.paintThemeColors();
+    this.generateCache();
+  };
+
+  /**
+   * The palette the canvas draws with, read out of the theme and passed through `paint`
+   * (./canvasOpacity.ts): mixed with the page's colour under the canvas when the page has no
+   * background image, as it is when it has one. Each colour is mixed as it was drawn before there
+   * was a mix, the hex string rounded and the number cut (Color's rgbNumber), so that with an image
+   * nothing at all changes. Run on a theme change and when the background image comes or goes.
+   */
+  private paintThemeColors(): void {
+    const theme = this.theme;
+    if (theme === null) return;
+    const paint = canvasPaint(
+      this.state.hasBackgroundImage,
+      // `--html-background`, what is under the canvas when there is no image: the page's own
+      // colour, which the theme's background made opaque paints on <body> (ThemeVars, App.css)
+      theme.get('background').alpha(1).rgb().round().rgbNumber()
+    );
+    this.paint = paint;
+    const entry = (color: ColorInstance): [string, number] => [
+      rgbHex(paint(Number.parseInt(color.hex().slice(1), 16))),
+      paint(color.rgb().rgbNumber()),
+    ];
     const bgPlain = theme.get('primary');
     const bgLine = theme.getText('primary');
     const bgLine10 = bgLine.darken(0.5).desaturate(1);
@@ -765,17 +804,16 @@ export class VsrgComposerRenderer {
     const secondary = theme.get('secondary');
     const accent = theme.get('accent');
     this.canvasColors = {
-      background_plain: [bgPlain.hex(), bgPlain.rgb().rgbNumber()],
-      background: [bg.hex(), bg.rgb().rgbNumber()],
-      background_10: [bg10.hex(), bg10.rgb().rgbNumber()],
-      secondary: [secondary.hex(), secondary.rgb().rgbNumber()],
-      lineColor: [bgLine.hex(), bgLine.rgb().rgbNumber()],
-      lineColor_10: [bgLine10.hex(), bgLine10.rgb().rgbNumber()],
-      accent: [accent.hex(), accent.rgb().rgbNumber()],
+      background_plain: entry(bgPlain),
+      background: entry(bg),
+      background_10: entry(bg10),
+      secondary: entry(secondary),
+      lineColor: entry(bgLine),
+      lineColor_10: entry(bgLine10),
+      accent: entry(accent),
     };
     this.themeVersion++;
-    this.generateCache();
-  };
+  }
 
   private generateCache = () => {
     if (!this.app || this.contextLost || this.replacingLostRenderer) return;
@@ -790,6 +828,7 @@ export class VsrgComposerRenderer {
       sizes: this.sizes,
       colors: this.canvasColors,
       trackColors,
+      paint: this.paint,
       isHorizontal: this.state.isHorizontal,
       playbarOffset: this.playBarOffset,
     });
@@ -1017,10 +1056,14 @@ export class VsrgComposerRenderer {
       if (state.isPlaying) this.frameLoop.start();
       else this.frameLoop.stop();
     }
+    // The palette is mixed or not by whether there is a background image (paintThemeColors), and
+    // the textures are baked from the palette, so the cache follows it.
+    const repaint = previous.hasBackgroundImage !== state.hasBackgroundImage;
+    if (repaint) this.paintThemeColors();
     // calculateSizes() ends in generateCache(), which ends in draw() - so each branch below is
     // a superset of the ones after it, and only the outermost one that applies has to run.
     if (this.needsSizes(previous, state)) return this.calculateSizes();
-    if (this.needsCache(previous, state)) return this.generateCache();
+    if (repaint || this.needsCache(previous, state)) return this.generateCache();
     this.draw();
   }
 

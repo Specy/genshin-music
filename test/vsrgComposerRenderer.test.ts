@@ -305,6 +305,8 @@ vi.mock('fontfaceobserver', () => ({
 import {readFileSync} from 'node:fs'
 import {INSTRUMENTS, VsrgSong} from './imports'
 import {i18n} from '$i18n/i18n'
+import {ThemeProvider} from '$core/theme/ThemeProvider.svelte'
+import {canvasPaint, rgbHex} from '$cmp/pages/VsrgComposer/canvasOpacity'
 import {assertNoLiveAliasing} from './noAliasing'
 import {captureVsrgSongState} from '$cmp/pages/VsrgComposer/vsrgSongRenderState'
 import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
@@ -337,6 +339,7 @@ function makeProps() {
         audioSong: null,
         scaling: 60,
         renderableNotes: [],
+        hasBackgroundImage: true,
     }
 }
 
@@ -516,10 +519,11 @@ interface RecalculationCase {
     /** generateCache(), which also draws. */
     cache: boolean
     /**
-     * drawKeys(). TRUE on exactly the two rows that move one of the keys' own inputs - the key
-     * count and the orientation - and false everywhere else, the cache-rebuilding rows included:
-     * the keys borrow nothing from the texture cache, and a row that starts rebuilding them for a
-     * scaling or colour change has put a per-frame text rasterization back on the playback path.
+     * drawKeys(). TRUE on exactly the three rows that move one of the keys' own inputs - the key
+     * count, the orientation and the palette (the background image going mixes it) - and false
+     * everywhere else, the cache-rebuilding rows included: the keys borrow nothing from the texture
+     * cache, and a row that starts rebuilding them for a scaling or track colour change has put a
+     * per-frame text rasterization back on the playback path.
      */
     keys: boolean
 }
@@ -613,6 +617,17 @@ const RECALCULATIONS: RecalculationCase[] = [
         sizes: false,
         cache: true,
         keys: false,
+    },
+    {
+        //the canvas's colours are mixed with the page's when there is no image under it, and the
+        //textures and the keys are drawn in them
+        what: 'the background image goes',
+        change: (_song, props) => {
+            props.hasBackgroundImage = false
+        },
+        sizes: false,
+        cache: true,
+        keys: true,
     },
     {
         what: 'nothing changed',
@@ -949,6 +964,38 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
             harness.display.frames(30)
             expect(harness.app.render.mock.calls.length).toBe(paused)
             expect(harness.display.pending).toBe(0)
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
+/**
+ * Without a background image under it the canvas is opaque, and draws every colour mixed 90 to 10
+ * with the page's colour under it, the picture `opacity: 0.9` gave over that flat colour
+ * (src/lib/components/pages/VsrgComposer/canvasOpacity.ts); over an image it draws them as they
+ * are and the stylesheet makes it see-through. Which of the two is the page's AppBackground's
+ * answer, the same one its `has-background-image` class gives the stylesheet
+ * (test/pageBackground.test.ts pins that the two agree).
+ */
+describe('VsrgComposerRenderer mixes its colours only where there is no background image', () => {
+    it('clears to the theme\'s colour over an image, and to it mixed with the page\'s without one', async () => {
+        const harness = await mount()
+        try {
+            harness.push()
+            const plain = ThemeProvider.get('primary').darken(0.15).hex().toLowerCase()
+            expect(String(harness.app.renderer.background.color).toLowerCase()).toBe(plain)
+
+            harness.props.hasBackgroundImage = false
+            harness.push()
+            const behind = ThemeProvider.get('background').alpha(1).rgb().round().rgbNumber()
+            const mixed = rgbHex(canvasPaint(false, behind)(Number.parseInt(plain.slice(1), 16)))
+            expect(mixed).not.toBe(plain)
+            expect(harness.app.renderer.background.color).toBe(mixed)
+
+            harness.props.hasBackgroundImage = true
+            harness.push()
+            expect(String(harness.app.renderer.background.color).toLowerCase()).toBe(plain)
         } finally {
             harness.destroy()
         }
