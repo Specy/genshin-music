@@ -18,8 +18,16 @@ import {flushSync} from 'svelte'
 
 const counters = vi.hoisted(() => ({
     sprites: {constructed: 0, destroyed: 0},
+    /**
+     * What a paint handed pixi to do: `changes` counts writes of a NEW value to a container's place,
+     * size, texture or visibility (pixi's setters return at once on an unchanged value, so a write
+     * of the same value is no work), `structure` counts children added, removed or reordered and
+     * visibility flipped, which is what makes pixi rebuild a render group's instructions.
+     */
+    work: {changes: 0, structure: 0},
     reset() {
         this.sprites = {constructed: 0, destroyed: 0}
+        this.work = {changes: 0, structure: 0}
     },
 }))
 
@@ -30,13 +38,42 @@ const pixi = vi.hoisted(() => {
 
     class FakeContainer {
         children: FakeContainer[] = []
-        visible = true
+        parent: FakeContainer | null = null
         destroyed = false
-        x = 0
-        y = 0
-        width = 0
-        height = 0
         angle = 0
+        eventMode = 'passive'
+        /** How many new values this container was handed (see counters.work). */
+        changes = 0
+        private values = {x: 0, y: 0, width: 0, height: 0}
+        private shown = true
+
+        private write(key: 'x' | 'y' | 'width' | 'height', value: number) {
+            if (this.values[key] === value) return
+            this.values[key] = value
+            this.changes++
+            counters.work.changes++
+        }
+
+        get x() { return this.values.x }
+        set x(value: number) { this.write('x', value) }
+        get y() { return this.values.y }
+        set y(value: number) { this.write('y', value) }
+        get width() { return this.values.width }
+        set width(value: number) { this.write('width', value) }
+        get height() { return this.values.height }
+        set height(value: number) { this.write('height', value) }
+
+        get visible(): boolean {
+            return this.shown
+        }
+
+        set visible(value: boolean) {
+            if (value === this.shown) return
+            this.shown = value
+            this.changes++
+            counters.work.changes++
+            counters.work.structure++
+        }
         //assigned, not called: the renderer writes `sprite.anchor = 0.5` and
         //`sprite.anchor = PIXI_CENTER_X_END_Y`, so this has to be a plain writable field
         anchor: unknown = 0
@@ -55,19 +92,41 @@ const pixi = vi.hoisted(() => {
         }
 
         addChild<T extends FakeContainer>(...children: T[]): T {
-            this.children.push(...children)
+            for (const child of children) this.addChildAt(child, this.children.length)
             return children[0]
+        }
+
+        addChildAt<T extends FakeContainer>(child: T, index: number): T {
+            if (child.parent) child.parent.removeChild(child)
+            this.children.splice(index, 0, child)
+            child.parent = this
+            counters.work.structure++
+            return child
+        }
+
+        swapChildren(child: FakeContainer, child2: FakeContainer) {
+            const index = this.children.indexOf(child)
+            const index2 = this.children.indexOf(child2)
+            this.children[index] = child2
+            this.children[index2] = child
+            counters.work.structure++
         }
 
         removeChild<T extends FakeContainer>(child: T): T {
             const index = this.children.indexOf(child)
-            if (index !== -1) this.children.splice(index, 1)
+            if (index !== -1) {
+                this.children.splice(index, 1)
+                child.parent = null
+                counters.work.structure++
+            }
             return child
         }
 
         removeChildren(): FakeContainer[] {
             const children = this.children
             this.children = []
+            for (const child of children) child.parent = null
+            if (children.length > 0) counters.work.structure++
             return children
         }
 
@@ -93,12 +152,23 @@ const pixi = vi.hoisted(() => {
     }
 
     class FakeSprite extends FakeContainer {
-        texture: FakeTexture | undefined
+        private current: FakeTexture | undefined
 
         constructor(texture?: FakeTexture) {
             super()
-            this.texture = texture
+            this.current = texture
             counters.sprites.constructed++
+        }
+
+        get texture(): FakeTexture | undefined {
+            return this.current
+        }
+
+        set texture(value: FakeTexture | undefined) {
+            if (value === this.current) return
+            this.current = value
+            this.changes++
+            counters.work.changes++
         }
 
         override destroy(options?: boolean | {children?: boolean}) {
@@ -160,6 +230,8 @@ import {INSTRUMENTS, VsrgSong} from './imports'
 import {ThemeProvider} from '$core/theme/ThemeProvider.svelte'
 import {vsrgPlayfield} from '$cmp/pages/VsrgPlayer/vsrgPlayfield'
 import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
+import {PARKED_X} from '$cmp/pixiSpriteSlots'
+import {HitObjectStatus} from '$cmp/pages/VsrgPlayer/pressTarget'
 import {vsrgPlayerStore} from '$stores/VsrgPlayerStore.svelte'
 import {
     VsrgPlayerRenderer,
@@ -239,8 +311,19 @@ function findLayers(stage: FakeNode): Layers {
     return {lines, trails, endCaps, startCaps, taps}
 }
 
-function visible(layer: FakeNode): FakeSpriteNode[] {
-    return layer.children.filter((child): child is FakeSpriteNode => child.visible && child instanceof pixi.Sprite)
+/** The sprites under `node`, depth first: the order pixi draws them in. */
+function spritesUnder(node: FakeNode): FakeSpriteNode[] {
+    const sprites: FakeSpriteNode[] = []
+    for (const child of node.children) {
+        if (child instanceof pixi.Sprite) sprites.push(child)
+        else sprites.push(...spritesUnder(child))
+    }
+    return sprites
+}
+
+/** What a layer draws, in the order it draws it: its sprites neither hidden nor parked. */
+function drawn(layer: FakeNode): FakeSpriteNode[] {
+    return spritesUnder(layer).filter(sprite => sprite.visible && sprite.x !== PARKED_X)
 }
 
 /** Where a chord line was painted; the expectations are computed as the renderer computes them. */
@@ -556,13 +639,14 @@ describe('VsrgPlayerRenderer runs its frame loop only while a run plays', () => 
 describe('VsrgPlayerRenderer paints from pools', () => {
     /**
      * Every 250 ms a chord: taps in two lanes and, every other time, a 100 ms hold in a third - so
-     * all five kinds of sprite are on screen at once. The pattern repeats every 500 ms and the run's
-     * clock moves 20 ms a frame, so every frame of the second pass lands on a moment the first pass
-     * already drew: the pools are as deep as they will get, and the second pass must build nothing.
+     * all five kinds of sprite are on screen at once. A pool keeps a note on one sprite from a ring
+     * of twice its room (OrdinalSlots), so once every kind has had more notes come into view than
+     * that, by 12 s here, its pool holds every sprite it ever will, and the pass after must build
+     * nothing.
      */
     function busySong(): VsrgSong {
         return makeSong(song => {
-            for (let step = 0, t = 1000; t <= 9000; step++, t += 250) {
+            for (let step = 0, t = 1000; t <= 20000; step++, t += 250) {
                 song.createHitObjectInTrack(0, t, step % 4)
                 song.createHitObjectInTrack(0, t, (step + 2) % 4)
                 if (step % 2 === 0) hold(song, t, (step + 1) % 4, 100)
@@ -586,21 +670,31 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             harness.setPlaying(true)
             display.frames(1)
             counters.reset()
-            playThrough(harness, display, 4000)
+            playThrough(harness, display, 12000)
             //not vacuous: the first pass IS where the pools grow
             expect(counters.sprites.constructed).toBeGreaterThan(0)
+            //and every pool has gone round its ring
+            const renderer = harness.renderer
+            const {taps, holds, chorded} = renderer['entered']
+            expect(taps).toBeGreaterThan(2 * renderer['tapSlots'].size)
+            expect(holds).toBeGreaterThan(2 * renderer['trailSlots'].size)
+            expect(chorded).toBeGreaterThan(2 * renderer['lineSlots'].size)
 
             const layers = Object.values(harness.layers)
-            const pooled = layers.map(layer => [...layer.children])
+            const halves = layers.map(layer => [...layer.children])
+            const pooled = layers.map(layer => new Set(spritesUnder(layer)))
             counters.reset()
             const renders = harness.app.render.mock.calls.length
-            playThrough(harness, display, 7000)
+            playThrough(harness, display, 16000)
             expect(harness.app.render.mock.calls.length).toBeGreaterThan(renders)
             expect(counters.sprites).toEqual({constructed: 0, destroyed: 0})
-            //the very same sprites, in the same order, in every layer
-            layers.forEach((layer, i) => expectSameNodes(layer.children, pooled[i]))
+            //the very same sprites in every layer, in the same two containers, whichever is on top
+            layers.forEach((layer, i) => {
+                expect(new Set(layer.children)).toEqual(new Set(halves[i]))
+                expect(new Set(spritesUnder(layer))).toEqual(pooled[i])
+            })
             //and every kind is on screen, so every pool was exercised
-            for (const layer of layers) expect(visible(layer).length).toBeGreaterThan(0)
+            for (const layer of layers) expect(drawn(layer).length).toBeGreaterThan(0)
         } finally {
             harness.destroy()
         }
@@ -619,15 +713,15 @@ describe('VsrgPlayerRenderer paints from pools', () => {
 
             const {lines, trails, endCaps, startCaps, taps} = harness.layers
             const holdY = -(1000 * SCALE)
-            expect(visible(lines).length).toBe(4)
-            expect(visible(trails).map(trail => ({...placed(trail), height: trail.height}))).toEqual([
+            expect(drawn(lines).length).toBe(4)
+            expect(drawn(trails).map(trail => ({...placed(trail), height: trail.height}))).toEqual([
                 {x: KEY_WIDTH / 2, y: holdY - HALF_NOTE, width: NOTE_SIZE, height: 100 * SCALE},
             ])
-            expect(visible(endCaps).map(at)).toEqual([{x: KEY_WIDTH / 2, y: holdY - 100 * SCALE}])
-            expect(visible(startCaps).map(cap => ({x: cap.x, y: cap.y, angle: cap.angle}))).toEqual([
+            expect(drawn(endCaps).map(at)).toEqual([{x: KEY_WIDTH / 2, y: holdY - 100 * SCALE}])
+            expect(drawn(startCaps).map(cap => ({x: cap.x, y: cap.y, angle: cap.angle}))).toEqual([
                 {x: KEY_WIDTH / 2, y: holdY - HALF_NOTE, angle: 45},
             ])
-            expect(visible(taps).map(at).sort(byPlace)).toEqual(
+            expect(drawn(taps).map(at).sort(byPlace)).toEqual(
                 [
                     {x: 3 * KEY_WIDTH + KEY_WIDTH / 2, y: -(1000 * SCALE)},
                     {x: KEY_WIDTH + KEY_WIDTH / 2, y: -(1200 * SCALE)},
@@ -661,7 +755,7 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             harness.position.ms = 600
             display.frames(1)
             //both chords whole: each of their objects spans its whole chord
-            expect(visible(harness.layers.lines).map(placed).sort(byPlace)).toEqual(
+            expect(drawn(harness.layers.lines).map(placed).sort(byPlace)).toEqual(
                 [line(1000, 0, 3), line(1000, 0, 3), line(1200, 1, 2), line(1200, 1, 2)].sort(byPlace)
             )
 
@@ -676,7 +770,7 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             display.frames(1)
             //the hit hold still spans from its own lane to the tap still waiting in lane 3, while
             //that tap, alone among the objects not hit at 1000 ms, draws no line of its own
-            expect(visible(harness.layers.lines).map(placed).sort(byPlace)).toEqual(
+            expect(drawn(harness.layers.lines).map(placed).sort(byPlace)).toEqual(
                 [line(1000, 0, 3), line(1200, 1, 2), line(1200, 1, 2)].sort(byPlace)
             )
         } finally {
@@ -695,7 +789,7 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             display.frames(1)
             const oldTextures = new Set(harness.app.renderer.generateTexture.mock.results.map(result => result.value))
             const layers = Object.values(harness.layers)
-            const painted = layers.flatMap(visible)
+            const painted = layers.flatMap(drawn)
             expect(painted.length).toBeGreaterThan(0)
 
             //a resize rebuilds the cache
@@ -705,10 +799,10 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             for (const layer of layers) expect(layer.destroyed).toBe(false)
             //until the frame repaints them the layers hold nothing, so no sprite can point at a
             //texture of the old cache, whose destroy is only delayed
-            for (const layer of layers) expect(layer.children).toEqual([])
+            for (const layer of layers) expect(spritesUnder(layer)).toEqual([])
 
             display.frames(1)
-            const repainted = layers.flatMap(visible)
+            const repainted = layers.flatMap(drawn)
             expect(repainted.length).toBe(painted.length)
             for (const sprite of repainted) expect(oldTextures.has(sprite.texture)).toBe(false)
         } finally {
@@ -727,7 +821,7 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             await vi.advanceTimersByTimeAsync(100)
             const original = harness.app
             const layers = Object.values(harness.layers)
-            const painted = layers.flatMap(visible)
+            const painted = layers.flatMap(drawn)
             expect(painted.length).toBeGreaterThan(0)
 
             original.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
@@ -745,7 +839,7 @@ describe('VsrgPlayerRenderer paints from pools', () => {
 
             await vi.advanceTimersByTimeAsync(100)
             expect(replacement.render.mock.calls.length).toBeGreaterThan(rendered)
-            expect(layers.flatMap(visible).length).toBe(painted.length)
+            expect(layers.flatMap(drawn).length).toBe(painted.length)
         } finally {
             harness.destroy()
         }
@@ -873,7 +967,7 @@ describe('VsrgPlayerRenderer makes nothing in a steady frame', () => {
 
             //not vacuous: every one of those frames was drawn, with the notes on screen
             expect(harness.app.render.mock.calls.length).toBe(renders + 40)
-            expect(visible(harness.layers.taps).length).toBe(4)
+            expect(drawn(harness.layers.taps).length).toBe(4)
             expect(calls).toEqual(spies.map(() => 0))
             expect(mapsMade).toBe(0)
             expect(renderer['notes']).toBe(notes)
@@ -936,11 +1030,11 @@ describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
             expect(vsrgPlayerStore.score.miss).toBe(2)
             const {lines, trails, startCaps, endCaps, taps} = harness.layers
             //only the long hold is drawn as a hold, and only the two notes to come as taps
-            expect(visible(trails).map(at)).toEqual([{x: KEY_WIDTH / 2, y: -(1000 * SCALE) - HALF_NOTE}])
-            expect(visible(startCaps).length).toBe(1)
-            expect(visible(endCaps).length).toBe(1)
-            expect(visible(lines).length).toBe(0)
-            expect(visible(taps).map(at)).toEqual([
+            expect(drawn(trails).map(at)).toEqual([{x: KEY_WIDTH / 2, y: -(1000 * SCALE) - HALF_NOTE}])
+            expect(drawn(startCaps).length).toBe(1)
+            expect(drawn(endCaps).length).toBe(1)
+            expect(drawn(lines).length).toBe(0)
+            expect(drawn(taps).map(at)).toEqual([
                 {x: 3 * KEY_WIDTH + KEY_WIDTH / 2, y: -(nextIn3 * SCALE)},
                 {x: KEY_WIDTH + KEY_WIDTH / 2, y: -(nextIn1 * SCALE)},
             ])
@@ -977,7 +1071,7 @@ describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
             harness.position.ms = 2000
             display.frames(1)
             expect(vsrgPlayerStore.score.miss).toBeGreaterThan(0)
-            expect(visible(harness.layers.taps).length).toBe(0)
+            expect(drawn(harness.layers.taps).length).toBe(0)
 
             harness.setPlaying(false)
             harness.play(song)
@@ -986,9 +1080,9 @@ describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
             harness.setPlaying(true)
             display.frames(2)
             //drawn whole, as on the first run
-            expect(visible(harness.layers.lines).length).toBe(4)
-            expect(visible(harness.layers.trails).length).toBe(1)
-            expect(visible(harness.layers.taps).length).toBe(4)
+            expect(drawn(harness.layers.lines).length).toBe(4)
+            expect(drawn(harness.layers.trails).length).toBe(1)
+            expect(drawn(harness.layers.taps).length).toBe(4)
             harness.position.ms = 1000
             vsrgPlayerStore.pressKey(3)
             expect(harness.hits.at(-1)).toEqual({lane: 3, timestamp: 1000, instrumentIndex: 0})
@@ -1015,13 +1109,13 @@ describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
             display.frames(1)
 
             //painted in order of time, whichever track a note is in: a later note is on top
-            expect(visible(harness.layers.taps).map(at)).toEqual([
+            expect(drawn(harness.layers.taps).map(at)).toEqual([
                 {x: KEY_WIDTH + KEY_WIDTH / 2, y: -(900 * SCALE)},
                 {x: KEY_WIDTH / 2, y: -(1000 * SCALE)},
                 {x: 2 * KEY_WIDTH + KEY_WIDTH / 2, y: -(1000 * SCALE)},
                 {x: 3 * KEY_WIDTH + KEY_WIDTH / 2, y: -(1200 * SCALE)},
             ])
-            expect(visible(harness.layers.lines).map(placed)).toEqual([line(1000, 0, 2), line(1000, 0, 2)])
+            expect(drawn(harness.layers.lines).map(placed)).toEqual([line(1000, 0, 2), line(1000, 0, 2)])
 
             //each note sounds with its own track's instrument
             harness.position.ms = 1000
@@ -1032,7 +1126,7 @@ describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
                 {lane: 0, timestamp: 1000, instrumentIndex: 0},
             ])
             display.frames(1)
-            expect(visible(harness.layers.lines).length).toBe(0)
+            expect(drawn(harness.layers.lines).length).toBe(0)
         } finally {
             harness.destroy()
         }
@@ -1055,7 +1149,7 @@ describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
             //the column reaches 1800 ms ahead: the note at 1500 is in view, the one at 2000 not yet
             harness.position.ms = 0
             display.frames(1)
-            expect(visible(harness.layers.taps).map(at)).toEqual([
+            expect(drawn(harness.layers.taps).map(at)).toEqual([
                 {x: KEY_WIDTH / 2, y: -(1000 * SCALE)},
                 {x: 2 * KEY_WIDTH + KEY_WIDTH / 2, y: -(1500 * SCALE)},
             ])
@@ -1069,6 +1163,362 @@ describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
 })
 
 /** A run is a game drawn at the display's rate for minutes, so it asks for the faster of two GPUs. */
+/**
+ * Each note keeps its sprites from the frame it comes into view to the frame it leaves play
+ * (OrdinalSlots), so a frame's work follows the notes that come, go or change in it, not the notes
+ * on screen; and the picture is the one painting every note in turn into pools by draw slot gave,
+ * draw order included.
+ */
+describe('VsrgPlayerRenderer keeps each note on its own sprites', () => {
+    /** What one layer shows, as the draw-slot pools painted it: in order, with the note it is. */
+    interface Painted {
+        note: number
+        texture: unknown
+        x: number
+        y: number
+        width: number
+        height: number
+    }
+
+    /**
+     * THE REFERENCE: the paint the renderer did before its notes kept their sprites, worked here
+     * from the renderer's own state - every note in play in order of time, a hit or missed tap left
+     * out, and each part in its layer, so that each layer lists what it draws in the order it draws
+     * it. Only what the renderer writes for that part is compared (a tap's size is its texture's).
+     */
+    function reference(renderer: VsrgPlayerRenderer) {
+        const notes = renderer['notes']
+        const tail = renderer['tail']
+        const sizes = renderer['sizes']
+        const cache = renderer['cache']
+        if (!cache) throw new Error('no cache to paint from')
+        const scale = sizes.scaling
+        const halfWidth = sizes.hitObjectSize / 2
+        const layers: Record<keyof Layers, Painted[]> = {lines: [], trails: [], endCaps: [], startCaps: [], taps: []}
+        const isDone = (status: HitObjectStatus) => status === HitObjectStatus.Hit || status === HitObjectStatus.Missed
+        //the lanes, at each timestamp, of the notes in play that are neither hit nor missed
+        const waiting = new Map<number, {min: number, max: number}>()
+        for (let i = renderer['head']; i < tail; i++) {
+            const note = notes[i]
+            if (note.gone || isDone(note.status)) continue
+            const lanes = waiting.get(note.hitObject.timestamp)
+            const lane = note.hitObject.index
+            if (lanes) {
+                lanes.min = Math.min(lanes.min, lane)
+                lanes.max = Math.max(lanes.max, lane)
+            } else {
+                waiting.set(note.hitObject.timestamp, {min: lane, max: lane})
+            }
+        }
+        for (let i = renderer['head']; i < tail; i++) {
+            const note = notes[i]
+            if (note.gone) continue
+            const hitObject = note.hitObject
+            if (isDone(note.status) && !hitObject.isHeld) continue
+            const x = hitObject.index * sizes.keyWidth + sizes.keyWidth / 2
+            const y = -(hitObject.timestamp * scale)
+            const lanes = waiting.get(hitObject.timestamp)
+            const min = Math.min(hitObject.index, lanes?.min ?? hitObject.index)
+            const max = Math.max(hitObject.index, lanes?.max ?? hitObject.index)
+            if (min !== max) {
+                layers.lines.push({
+                    note: i, texture: cache.getLinesCache(note.color),
+                    x: min * sizes.keyWidth + sizes.keyWidth / 2, y: y - halfWidth,
+                    width: (max - min) * sizes.keyWidth, height: 0,
+                })
+            }
+            if (hitObject.isHeld) {
+                const cap = cache.getHeldHitObjectCache(note.color)
+                layers.trails.push({
+                    note: i, texture: cache.getHeldTrailCache(note.color), x, y: y - halfWidth,
+                    width: cache.textures.sizes.trail, height: hitObject.holdDuration * scale,
+                })
+                layers.startCaps.push({note: i, texture: cap, x, y: y - halfWidth, width: 0, height: 0})
+                layers.endCaps.push({note: i, texture: cap, x, y: y - hitObject.holdDuration * scale, width: 0, height: 0})
+            } else {
+                layers.taps.push({note: i, texture: cache.getHitObjectCache(note.color), x, y, width: 0, height: 0})
+            }
+        }
+        return layers
+    }
+
+    const KINDS: (keyof Layers)[] = ['lines', 'trails', 'endCaps', 'startCaps', 'taps']
+
+    /** What a layer shows, in the reference's terms, without the note (the sprite does not know it). */
+    function shown(layer: FakeNode, kind: keyof Layers) {
+        return drawn(layer).map(sprite => ({
+            texture: sprite.texture,
+            x: sprite.x,
+            y: sprite.y,
+            width: kind === 'lines' || kind === 'trails' ? sprite.width : 0,
+            height: kind === 'trails' ? sprite.height : 0,
+        }))
+    }
+
+    function withoutNote(painted: Painted[]) {
+        return painted.map(({note: _note, ...rest}) => rest)
+    }
+
+    /**
+     * A chart made to stress draw order, deterministic: three tracks in three colours; in lane 0 a
+     * run of taps 30 ms apart (a note is 75 ms tall here, so each overlaps the next two); in lane 1
+     * a hold of 8 s under everything else; in lane 2 a short hold every 120 ms, a tap on the end of
+     * some; in lane 3 a hold starting inside another track's hold; and every 400 ms a chord across
+     * tracks; then taps in lane 3 every 50 ms. Hundreds of notes, enough for the taps' pool to go
+     * round its ring.
+     */
+    function denseSong(): VsrgSong {
+        const song = new VsrgSong('dense')
+        song.addTrack(INSTRUMENTS[0])
+        song.addTrack(INSTRUMENTS[0])
+        song.addTrack(INSTRUMENTS[0])
+        const holdIn = (track: number, timestamp: number, lane: number, duration: number) => {
+            const hitObject = song.createHeldHitObject(track, timestamp, lane)
+            song.setHeldHitObjectTail(track, hitObject, duration)
+        }
+        for (let t = 1000; t < 3000; t += 30) song.createHitObjectInTrack(t % 60 === 0 ? 0 : 1, t, 0)
+        holdIn(1, 1000, 1, 8000)
+        for (let t = 1200, k = 0; t < 8000; t += 120, k++) {
+            holdIn(2, t, 2, 100)
+            if (k % 3 === 0) song.createHitObjectInTrack(0, t + 110, 2)
+        }
+        for (let t = 2000; t < 9000; t += 900) {
+            holdIn(0, t, 3, 500)
+            holdIn(1, t + 200, 3, 300)
+        }
+        for (let t = 3100; t < 9000; t += 400) {
+            song.createHitObjectInTrack(0, t, 0)
+            song.createHitObjectInTrack(2, t, 1)
+        }
+        for (let t = 3150; t < 9500; t += 50) song.createHitObjectInTrack(t % 100 === 0 ? 2 : 0, t, 3)
+        return song
+    }
+
+    it('paints what painting every note in turn painted, draw order included, at every frame of a long run', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            const song = denseSong()
+            harness.play(song)
+            harness.setPlaying(true)
+            harness.position.ms = -1000
+            display.frames(1)
+            const renderer = harness.renderer
+            const layers = harness.layers
+            //presses: every other short hold in lane 2 held through, the taps in lane 0 at 1000-1500
+            //hit as they come, so that taps disappear and holds are hit, missed and let go
+            const presses: {at: number, lane: number, down: boolean}[] = []
+            for (let t = 1200, k = 0; t < 8000; t += 120, k++) {
+                if (k % 2 === 0) continue
+                presses.push({at: t, lane: 2, down: true}, {at: t + 100, lane: 2, down: false})
+            }
+            for (let t = 1000; t < 1500; t += 30) presses.push({at: t, lane: 0, down: true}, {at: t + 10, lane: 0, down: false})
+            presses.push({at: 1000, lane: 1, down: true}, {at: 5000, lane: 1, down: false})
+            presses.sort((a, b) => a.at - b.at)
+
+            let previous: Map<number, FakeSpriteNode>[] | null = null
+            const pools = [renderer['lineSlots'], renderer['trailSlots'], renderer['endCapSlots'], renderer['startCapSlots'], renderer['tapSlots']]
+            let lastSizes = pools.map(pool => pool.size)
+            let pressAt = 0
+            let wrapped = 0
+            let roomBefore = 0
+            for (let t = -1000; t < 10000; t += 9) {
+                while (pressAt < presses.length && presses[pressAt].at <= t) {
+                    const press = presses[pressAt++]
+                    harness.position.ms = press.at
+                    if (press.down) vsrgPlayerStore.pressKey(press.lane)
+                    else vsrgPlayerStore.releaseKey(press.lane)
+                }
+                let disrupted = false
+                //a resize rebuilds the cache, which drops the pools
+                if (t === 3995) {
+                    window.dispatchEvent(new Event('resize'))
+                    disrupted = true
+                }
+                //the approach made three times as long and the column resized for it: windows three
+                //times as wide as each pool was given room for, so every pool grows
+                if (t === 6002) {
+                    roomBefore = renderer['tapSlots'].size
+                    renderer.update({...renderer['state'], scrollSpeed: SCROLL_SPEED * 3})
+                    window.dispatchEvent(new Event('resize'))
+                    disrupted = true
+                }
+                harness.position.ms = t
+                display.frames(1)
+
+                const expected = reference(renderer)
+                const sprites = KINDS.map(() => new Map<number, FakeSpriteNode>())
+                KINDS.forEach((kind, k) => {
+                    const actual = shown(layers[kind], kind)
+                    const wanted = withoutNote(expected[kind])
+                    //compared field by field first: an expect per frame and layer is slow
+                    const same = actual.length === wanted.length && actual.every((one, i) =>
+                        one.texture === wanted[i].texture && one.x === wanted[i].x && one.y === wanted[i].y &&
+                        one.width === wanted[i].width && one.height === wanted[i].height)
+                    if (!same) expect(actual, `${kind} at ${t} ms`).toEqual(wanted)
+                    const sprite = drawn(layers[kind])
+                    expected[kind].forEach((painted, i) => sprites[k].set(painted.note, sprite[i]))
+                })
+                const sizes = pools.map(pool => pool.size)
+                if (sizes.some((size, k) => size !== lastSizes[k])) disrupted = true
+                lastSizes = sizes
+                //a note drawn in two frames in a row is drawn with the same sprite, unless the
+                //pools were dropped or grew in between
+                if (previous && !disrupted) {
+                    for (let k = 0; k < KINDS.length; k++) {
+                        for (const [note, sprite] of sprites[k]) {
+                            const before = previous[k].get(note)
+                            if (before && before !== sprite) expect(sprite, `${KINDS[k]} of note ${note} at ${t} ms`).toBe(before)
+                        }
+                    }
+                }
+                previous = sprites
+                if (renderer['entered'].taps > 2 * renderer['tapSlots'].size) wrapped++
+            }
+            //not vacuous: the run went round the taps' ring, the pools grew, and taps were hit
+            expect(wrapped).toBeGreaterThan(0)
+            expect(renderer['tapSlots'].size).toBeGreaterThan(roomBefore)
+            expect(vsrgPlayerStore.score.amazing + vsrgPlayerStore.score.perfect).toBeGreaterThan(5)
+            expect(vsrgPlayerStore.score.miss).toBeGreaterThan(5)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    /** Lane 0 a tap every 100 ms, from 1 s to 20 s. */
+    function tapsSong(): VsrgSong {
+        return makeSong(song => {
+            for (let t = 1000; t <= 20000; t += 100) song.createHitObjectInTrack(0, t, 0)
+        })
+    }
+
+    function changesOf(sprites: FakeSpriteNode[]): number[] {
+        return sprites.map(sprite => sprite.changes)
+    }
+
+    it('writes no sprite and changes no structure in a frame where no note comes, goes or changes', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            harness.play(chordSong())
+            harness.setPlaying(true)
+            harness.position.ms = 0
+            display.frames(2)
+            const sprites = Object.values(harness.layers).flatMap(spritesUnder)
+            expect(Object.values(harness.layers).flatMap(drawn).length).toBe(11)
+            const before = changesOf(sprites)
+            counters.reset()
+            //the column scrolls on every one of these, and every note is in view and none judged
+            for (let i = 0; i < 20; i++) {
+                harness.position.ms += 7
+                display.frames(1)
+            }
+            expect(changesOf(sprites)).toEqual(before)
+            expect(counters.work.structure).toBe(0)
+            expect(counters.sprites).toEqual({constructed: 0, destroyed: 0})
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('touches only the sprite of a note that comes into view or leaves play', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            harness.play(tapsSong())
+            harness.setPlaying(true)
+            harness.position.ms = 0
+            display.frames(1)
+            //run on until the taps' pool has gone round its ring, so a coming note reuses a sprite
+            const renderer = harness.renderer
+            while (renderer['entered'].taps < 3 * renderer['tapSlots'].size) {
+                if (harness.position.ms > 15000) throw new Error('the taps never went round their ring')
+                harness.position.ms += 10
+                display.frames(1)
+            }
+            //step a millisecond at a time, and look at each frame in which the taps on screen change
+            let comings = 0
+            let goings = 0
+            for (let step = 0; step < 400; step++) {
+                const sprites = spritesUnder(harness.layers.taps)
+                const before = changesOf(sprites)
+                const drawnBefore = new Set(drawn(harness.layers.taps))
+                counters.reset()
+                harness.position.ms += 1
+                display.frames(1)
+                const drawnAfter = new Set(drawn(harness.layers.taps))
+                const came = [...drawnAfter].filter(sprite => !drawnBefore.has(sprite))
+                const went = [...drawnBefore].filter(sprite => !drawnAfter.has(sprite))
+                comings += came.length
+                goings += went.length
+                const touched = sprites.filter((sprite, i) => sprite.changes !== before[i])
+                expect(new Set(touched)).toEqual(new Set([...came, ...went]))
+                //a reused sprite moves; a parked one moves; nothing else is added, removed or flipped
+                expect(counters.sprites).toEqual({constructed: 0, destroyed: 0})
+            }
+            expect(comings).toBeGreaterThan(2)
+            expect(goings).toBeGreaterThan(2)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('parks a tap once it is hit, and a chord\'s line once the chord is down to one lane, moving nothing else', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            harness.play(chordSong())
+            harness.setPlaying(true)
+            harness.position.ms = 1000
+            display.frames(2)
+            const {lines, taps, trails} = harness.layers
+            const tapAt3 = drawn(taps).find(sprite => sprite.x === 3 * KEY_WIDTH + KEY_WIDTH / 2)
+            expect(tapAt3).toBeDefined()
+            const others = Object.values(harness.layers).flatMap(drawn)
+            const before = changesOf(others)
+            //lane 3's tap is hit: it is parked, the hold's line shrinks to its own lane and is parked
+            //too, and the hold's own sprites do not move
+            vsrgPlayerStore.pressKey(3)
+            display.frames(1)
+            expect(tapAt3?.x).toBe(PARKED_X)
+            expect(drawn(lines).map(placed).sort(byPlace)).toEqual([line(1200, 1, 2), line(1200, 1, 2)].sort(byPlace))
+            const moved = others.filter((sprite, i) => sprite.changes !== before[i])
+            expect(moved.length).toBe(3)
+            expect(moved).toContain(tapAt3)
+            for (const sprite of drawn(trails)) expect(moved).not.toContain(sprite)
+            vsrgPlayerStore.releaseKey(3)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('leaves nothing drawn once the song is stopped, and only the new cache\'s textures after a rebuild', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            harness.play(chordSong())
+            harness.setPlaying(true)
+            harness.position.ms = 600
+            display.frames(2)
+            const layers = Object.values(harness.layers)
+            expect(layers.flatMap(drawn).length).toBe(11)
+            const generated = harness.app.renderer.generateTexture.mock.results.length
+            window.dispatchEvent(new Event('resize'))
+            display.frames(1)
+            const fresh = new Set(harness.app.renderer.generateTexture.mock.results.slice(generated).map(result => result.value))
+            for (const sprite of layers.flatMap(spritesUnder)) expect(fresh.has(sprite.texture)).toBe(true)
+
+            harness.setPlaying(false)
+            vsrgPlayerStore.stopSong()
+            flushSync()
+            display.frames(1)
+            expect(layers.flatMap(drawn)).toEqual([])
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
 describe('VsrgPlayerRenderer asks for the faster GPU', () => {
     it('passes the high-performance hint to pixi', async () => {
         const harness = await mount()

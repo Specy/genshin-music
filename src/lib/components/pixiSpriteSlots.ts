@@ -1,29 +1,57 @@
-import { Sprite, type Container, type Texture } from 'pixi.js';
+import { Container, Sprite, type Texture } from 'pixi.js';
 
 /**
- * THE POOLED UNIT IS A DRAW SLOT - position N of what this scene draws - and not the hit object,
- * snap point or note that happens to occupy it.
+ * WHERE A POOLED OBJECT THAT SHOWS NOTHING IS PUT: ten million pixels left of its parent's origin.
+ * The canvases that pool here are a few thousand pixels wide at most, scroll only by moving their
+ * render group, which never goes more than a few hundred pixels right of the canvas's edge, and
+ * draw nothing wider than a long hold's trail, so a parked object lies wholly off the canvas and
+ * pixi draws no pixel of it.
  *
- * ComposerRenderer's ColumnView pool (see its own header) is keyed on the COLUMN a view holds,
- * because painting a column there is expensive enough to be worth skipping when it has not moved,
- * and the price it pays for that key is an ordered insertion on every acquire whose only job is to
- * keep the scene graph in ascending column order. Nothing a pool of this class draws is expensive
- * to paint - a sprite is a handful of property writes and no allocation - so there is nothing to
- * skip, and slots keep the order for free: a draw paints slot 0, 1, 2... in the order it walks its
- * objects, and hides the slots past the last one it painted. Within one pool, draw order is paint
- * order. Across pools it is the order of their layers, which the owner adds to its scene once, so
- * an owner that splits one kind of object over several pools has chosen how they stack. No
- * per-frame allocation, and no bookkeeping that can disagree with what is on screen.
+ * PARKED, NOT HIDDEN, and that is the point of it. Flipping `visible` (or `renderable`) of a
+ * container under a render group marks the group's structure as changed, and pixi then rebuilds
+ * the group's whole instruction set on its next render: every batch broken and repacked for every
+ * sprite in the group, not only the one that changed (RenderGroupSystem._buildInstructions,
+ * Batcher.break). Moving a sprite is a transform change of that sprite alone: pixi recomputes its
+ * transform and repacks its own vertices into the batch it is already in. A sprite parked here is
+ * still in its batch and still drawn, as four vertices the GPU clips away, keeping its texture, so
+ * that showing it again with the same texture asks nothing more of the batch either.
  *
- * THE PAINT RULE IS ColumnView'S, and it matters more here than there: a slot holds a DIFFERENT
- * occupant on nearly every frame of playback, so every property that varies from occupant to
- * occupant is written on every paint. "Set it only if it changed" is how a slot ends up showing
- * the previous occupant's texture, lane or trail length.
+ * Whoever paints an object out of a pool writes its `x` on every paint, so that the paint that
+ * shows it again is the one that brings it back. A parked object also takes no pointer event:
+ * `eventMode` 'none', which hit testing prunes exactly where it prunes a hidden object.
+ */
+export const PARKED_X = -1e7;
+
+/** Takes `node` out of the picture and out of hit testing; see PARKED_X. */
+export function park(node: Container): void {
+  node.x = PARKED_X;
+  node.eventMode = 'none';
+}
+
+/** Whether `node` is parked: drawn where nobody can see it. */
+export function isParked(node: Container): boolean {
+  return node.x === PARKED_X;
+}
+
+/**
+ * A POOL OF SPRITES BY DRAW SLOT - position N of what this scene draws - and not by the object that
+ * happens to occupy it. What scrolls past in numbers belongs in {@link OrdinalSlots} instead, which
+ * keeps an object on one sprite for as long as it is drawn.
  *
- * Slots grow on demand and are never shrunk - the pool ends up as deep as the busiest window it
- * has ever drawn, which is bounded by the canvas, not by the song. What DOES destroy them is the
- * owner's texture cache being replaced: every sprite here borrows a texture the cache owns, so the
- * pool is dropped with it rather than left holding textures that are about to be destroyed.
+ * A draw paints slot 0, 1, 2... in the order it walks its objects, and hides the slots past the
+ * last one it painted. Within one pool, draw order is paint order. Across pools it is the order of
+ * their layers, which the owner adds to its scene once, so an owner that splits one kind of object
+ * over several pools has chosen how they stack.
+ *
+ * THE PAINT RULE IS ColumnView'S (ComposerRenderer): a slot can hold a different occupant from one
+ * paint to the next, so every property that varies from occupant to occupant is written on every
+ * paint. "Set it only if it changed" is how a slot ends up showing the previous occupant's texture
+ * or place. pixi's setters return at once on an unchanged value, so a paint that changes nothing
+ * hands pixi nothing to do.
+ *
+ * Slots grow on demand and are never shrunk. What DOES destroy them is the owner's texture cache
+ * being replaced: every sprite here borrows a texture the cache owns, so the pool is dropped with
+ * it rather than left holding textures that are about to be destroyed.
  */
 export class SpriteSlots {
   private readonly sprites: Sprite[] = [];
@@ -67,4 +95,220 @@ export class SpriteSlots {
     this.shown = 0;
     this.layer.removeChildren();
   }
+}
+
+/** What an {@link OrdinalSlots} pool holds, and how it parks and shows one. */
+export interface SlotKind<T> {
+  /** A new object, as the pool grows. Set only what never varies here: the paint writes the rest. */
+  create(): T;
+  /** The display object the pool puts in its layer. */
+  node(item: T): Container;
+  /** Takes it out of the picture and out of hit testing (see PARKED_X). */
+  park(item: T): void;
+  /** Gives back what park took, except its place, which the caller's paint writes. */
+  unpark(item: T): void;
+  destroy(item: T): void;
+}
+
+/**
+ * A POOL KEYED BY ORDINAL: the object numbered n - a run's nth tap, the nth line of a grid - keeps
+ * one pooled object for as long as it is drawn, so that a frame in which nothing comes or goes
+ * changes nothing pixi has to redo, and one in which an object comes or goes touches that object's
+ * own sprite and no other. A pool by draw slot ({@link SpriteSlots}) moves every later object down
+ * a slot when the first one leaves, so that every sprite on screen is written again, and hides the
+ * slots it no longer needs, which rebuilds the render group's instructions (see PARKED_X).
+ *
+ * THE RING. A pool of capacity C holds up to 2C objects, and the ordinal n is drawn with the one at
+ * place `n mod 2C`. Before each paint the caller says the lowest and the highest ordinal it may
+ * draw in it (begin), and these must be less than C apart, so that no two of them share an object.
+ * When they are not, the pool grows: every object is parked and handed out afresh, a frame that
+ * costs what every frame of a pool by draw slot did. It is meant to be rare, and an owner that can
+ * tell how wide its window gets sizes the pool for it (reserve).
+ *
+ * DRAW ORDER IS ORDINAL ORDER, as the draw-slot pool had it for an owner that painted in ordinal
+ * order: of two objects of one pool, the higher ordinal is on top. The places below C sit in one
+ * child container of the layer and the rest in the other, each container's children in the order
+ * of their slots, `n mod C`. Ordinals less than C apart lie in at most two consecutive GENERATIONS,
+ * `floor(n / C)`, one in each container, and the container of the highest ordinal's generation is
+ * put on top whenever that generation changes parity. At that moment the container brought to the
+ * top holds nothing drawn: everything drawn is less than C below the highest ordinal, so nothing is
+ * left of the generation before the one now underneath. Moving one container over the other is a
+ * change of structure (a rebuild of the group's instructions), once for every C ordinals the window
+ * moves by, where the draw-slot pool made one whenever its count of drawn objects changed.
+ *
+ * THE PAINT RULE is still the draw-slot pool's: everything that varies is written on every paint of
+ * every object drawn, `x` included. pixi's setters return at once on an unchanged value, and an
+ * object now receives the same values frame after frame, so a steady paint hands pixi nothing.
+ * After the paint, `end` parks every object that was drawn by the last paint and not by this one.
+ *
+ * Objects are made only for the places that are used, each put in its container at its slot's
+ * place among those there, and kept until the pool is destroyed, which its owner does with the
+ * texture cache they borrow from. The two child containers outlive every object.
+ */
+export class OrdinalSlots<T> {
+  private capacity: number;
+  /** The object at each place of the ring, `n mod 2C`. */
+  private items: (T | undefined)[] = [];
+  /** The ordinal each place shows, or -1 while it is parked. */
+  private owner = new Float64Array(0);
+  /** The paint each place was last shown by. */
+  private shownBy = new Float64Array(0);
+  /** The slots held in each of the two containers, in their child order. */
+  private slotsIn: [number[], number[]] = [[], []];
+  private readonly halves: [Container, Container] = [new Container(), new Container()];
+  /** Which of `halves` is on top: the layer's second child. The first generation's, to start. */
+  private top = 0;
+  /** Objects taken off the ring by a reseat, handed out again before any is made. */
+  private readonly spare: T[] = [];
+  private paint = 0;
+  private low = 0;
+  private high = -1;
+  /** The range begin was given for the last paint: every object shown holds an ordinal in it. */
+  private shownLow = 0;
+  private shownHigh = -1;
+
+  constructor(
+    private readonly layer: Container,
+    capacity: number,
+    private readonly kind: SlotKind<T>
+  ) {
+    this.capacity = Math.max(1, Math.ceil(capacity));
+    this.allocate();
+    layer.addChild(this.halves[1], this.halves[0]);
+  }
+
+  /** How many ordinals apart the ones drawn in one paint may be before the pool grows. */
+  get size(): number {
+    return this.capacity;
+  }
+
+  /**
+   * Makes room for exactly `capacity` ordinals, handing every object out afresh if that is not
+   * the room there is: for an owner that knows how wide its window will get (a song just picked),
+   * so that the pool does not grow while it plays.
+   */
+  reserve(capacity: number): void {
+    const room = Math.max(1, Math.ceil(capacity));
+    if (room !== this.capacity) this.reseat(room);
+  }
+
+  /**
+   * Opens a paint that may draw the ordinals from `low` to `high`, both included (none when `high`
+   * is below `low`). Every ordinal handed to `show` before `end` must be in that range.
+   */
+  begin(low: number, high: number): void {
+    this.paint++;
+    this.low = low;
+    this.high = high;
+    if (high < low) return;
+    if (high - low >= this.capacity) this.reseat(Math.max(2 * this.capacity, high - low + 1));
+    const top = Math.floor(high / this.capacity) % 2;
+    if (top !== this.top) {
+      this.layer.swapChildren(this.halves[0], this.halves[1]);
+      this.top = top;
+    }
+  }
+
+  /** The object that draws ordinal `n` in this paint; the caller writes all of it, `x` included. */
+  show(n: number): T {
+    const place = n % (2 * this.capacity);
+    const item = this.items[place] ?? this.make(place);
+    const owner = this.owner[place];
+    if (owner !== n) {
+      if (owner === -1) this.kind.unpark(item);
+      this.owner[place] = n;
+    }
+    this.shownBy[place] = this.paint;
+    return item;
+  }
+
+  /** Parks every object that was shown by the last paint and not by this one. */
+  end(): void {
+    const ring = 2 * this.capacity;
+    for (let n = this.shownLow; n <= this.shownHigh; n++) {
+      const place = n % ring;
+      const item = this.items[place];
+      if (item !== undefined && this.owner[place] === n && this.shownBy[place] !== this.paint) {
+        this.kind.park(item);
+        this.owner[place] = -1;
+      }
+    }
+    this.shownLow = this.low;
+    this.shownHigh = this.high;
+  }
+
+  /** Destroys every object; the two child containers stay in the layer, empty. */
+  destroy(): void {
+    for (const item of this.items) if (item !== undefined) this.kind.destroy(item);
+    for (const item of this.spare) this.kind.destroy(item);
+    this.spare.length = 0;
+    this.halves[0].removeChildren();
+    this.halves[1].removeChildren();
+    this.allocate();
+  }
+
+  private allocate(): void {
+    const ring = 2 * this.capacity;
+    this.items = new Array<T | undefined>(ring).fill(undefined);
+    this.owner = new Float64Array(ring).fill(-1);
+    this.shownBy = new Float64Array(ring);
+    this.slotsIn = [[], []];
+    this.shownLow = 0;
+    this.shownHigh = -1;
+  }
+
+  /** Parks every object, takes it off the ring into `spare`, and makes a ring of `capacity`. */
+  private reseat(capacity: number): void {
+    const items = this.items;
+    for (let place = 0; place < items.length; place++) {
+      const item = items[place];
+      if (item === undefined) continue;
+      if (this.owner[place] !== -1) this.kind.park(item);
+      this.halves[place < this.capacity ? 0 : 1].removeChild(this.kind.node(item));
+      this.spare.push(item);
+    }
+    this.capacity = capacity;
+    this.allocate();
+  }
+
+  /** An object for `place`, put in its container at its slot's place among those there. */
+  private make(place: number): T {
+    const item = this.spare.pop() ?? this.kind.create();
+    this.items[place] = item;
+    const half = place < this.capacity ? 0 : 1;
+    const slot = half === 0 ? place : place - this.capacity;
+    const slots = this.slotsIn[half];
+    // the last, unless the window has moved backwards: forwards it uses its slots in order
+    let at = slots.length;
+    while (at > 0 && slots[at - 1] > slot) at--;
+    slots.splice(at, 0, slot);
+    this.halves[half].addChildAt(this.kind.node(item), at);
+    this.owner[place] = -1;
+    return item;
+  }
+}
+
+/**
+ * The {@link SlotKind} of a pool of plain sprites. `onCreate` runs once per sprite, for what is the
+ * same for every occupant (an anchor, an angle, a handler); `eventMode` is what a shown sprite has.
+ */
+export function spriteKind(
+  onCreate?: (sprite: Sprite) => void,
+  eventMode: 'passive' | 'static' = 'passive'
+): SlotKind<Sprite> {
+  return {
+    create() {
+      const sprite = new Sprite();
+      onCreate?.(sprite);
+      return sprite;
+    },
+    node: (sprite) => sprite,
+    park,
+    unpark(sprite) {
+      sprite.eventMode = eventMode;
+    },
+    destroy(sprite) {
+      sprite.destroy();
+    },
+  };
 }

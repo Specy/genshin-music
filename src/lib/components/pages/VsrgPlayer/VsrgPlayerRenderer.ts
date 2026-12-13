@@ -13,7 +13,7 @@
 import { Application, Container, Graphics, type RendererPreference } from 'pixi.js';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
-import { SpriteSlots } from '$cmp/pixiSpriteSlots';
+import { OrdinalSlots, spriteKind } from '$cmp/pixiSpriteSlots';
 import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroups';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
 import type { Theme } from '$core/theme/ThemeProvider.svelte';
@@ -94,6 +94,17 @@ export class RenderableHitObject {
    */
   chordStart = 0;
   chordEnd = 0;
+  /**
+   * Its place among the run's taps, or among its holds when it is one: the ORDINAL its sprites are
+   * kept under in their pools for as long as it is drawn (see OrdinalSlots). A hold's trail, start
+   * cap and end cap share it.
+   */
+  ordinal = 0;
+  /**
+   * Its place among the run's notes that can ever draw a chord line, those whose chord has more
+   * than one note, or -1 when its chord is itself alone.
+   */
+  lineOrdinal = -1;
 
   constructor(hitObject: VsrgHitObject) {
     this.hitObject = hitObject;
@@ -139,6 +150,68 @@ function runNotes(song: VsrgSong): RenderableHitObject[] {
     chordStart = i;
   }
   return notes;
+}
+
+/**
+ * The run's notes by the pools their sprites come from, each list in order of time: the taps, the
+ * holds, and the notes whose chord has more than one note, which are the ones that can draw a chord
+ * line. Every note gets its place in its lists as its `ordinal` and `lineOrdinal`.
+ */
+interface RunKinds {
+  taps: RenderableHitObject[];
+  holds: RenderableHitObject[];
+  chorded: RenderableHitObject[];
+}
+
+function runKinds(notes: RenderableHitObject[]): RunKinds {
+  const kinds: RunKinds = { taps: [], holds: [], chorded: [] };
+  for (const note of notes) {
+    const list = note.hitObject.isHeld ? kinds.holds : kinds.taps;
+    note.ordinal = list.length;
+    list.push(note);
+    if (note.chordEnd - note.chordStart > 1) {
+      note.lineOrdinal = kinds.chorded.length;
+      kinds.chorded.push(note);
+    }
+  }
+  return kinds;
+}
+
+/**
+ * The most notes of one kind, counted from the earliest still in play to the latest come into view,
+ * that a run can have at one moment: how far apart the ordinals one paint draws can get, which is
+ * the room its pool needs (OrdinalSlots). A note comes into view `reach` ms before its time and
+ * leaves play `linger` ms after its end, both on the run's clock, as handleTick and
+ * validateHitObjects decide them; the count is widest at a moment a note comes into view.
+ */
+function widestWindow(list: RenderableHitObject[], reach: number, linger: number): number {
+  let widest = 0;
+  let earliest = 0;
+  for (let n = 0; n < list.length; n++) {
+    const comes = list[n].hitObject.timestamp - reach;
+    for (; earliest < n; earliest++) {
+      const hitObject = list[earliest].hitObject;
+      if (hitObject.timestamp + hitObject.holdDuration + linger > comes) break;
+    }
+    widest = Math.max(widest, n - earliest + 1);
+  }
+  return widest;
+}
+
+/**
+ * The first note of a kind, from `from` on, that has not gone: a note that has gone is never drawn
+ * again, so the kind's pools are opened from there. It only moves forward, as `gone` is never
+ * cleared.
+ */
+function earliestInPlay(list: RenderableHitObject[], from: number): number {
+  let earliest = from;
+  while (earliest < list.length && list[earliest].gone) earliest++;
+  return earliest;
+}
+
+/** The room a pool is given for a window of `widest` ordinals: a quarter more, for a resize. */
+function roomFor(widest: number): number {
+  return Math.max(8, widest + Math.max(4, widest >> 2));
 }
 
 // The reactive input VsrgPlayerCanvas.svelte pushes into update() on every relevant change via its
@@ -212,29 +285,58 @@ export class VsrgPlayerRenderer {
    * start caps), and a later tap covers an earlier hold's end cap. When its part is of an earlier
    * kind, the earlier object's part is on top: a later hold's trail goes under an earlier hold's
    * end cap, and a later hold's start cap under an earlier tap it reaches.
+   *
+   * Within a pool, later is on top because a note's ORDINAL in its pool (RenderableHitObject's
+   * `ordinal`, `lineOrdinal`) is its place in time among the notes of that kind, and a pool draws
+   * in ordinal order (OrdinalSlots).
    */
   private readonly lineLayer = new Container();
   private readonly trailLayer = new Container();
   private readonly endCapLayer = new Container();
   private readonly startCapLayer = new Container();
   private readonly tapLayer = new Container();
-  // onCreate sets only what is the same for every occupant; drawHitObjects writes the rest on
-  // every paint (see SpriteSlots).
-  private readonly lineSlots = new SpriteSlots(this.lineLayer);
-  private readonly trailSlots = new SpriteSlots(this.trailLayer, (sprite) => {
-    sprite.anchor = PIXI_CENTER_X_END_Y;
-  });
-  private readonly endCapSlots = new SpriteSlots(this.endCapLayer, (sprite) => {
-    sprite.anchor = PIXI_CENTER_X_END_Y;
-  });
-  private readonly startCapSlots = new SpriteSlots(this.startCapLayer, (sprite) => {
-    // a hold's start cap is a diamond: the end cap's rounded square, turned
-    sprite.anchor = 0.5;
-    sprite.angle = 45;
-  });
-  private readonly tapSlots = new SpriteSlots(this.tapLayer, (sprite) => {
-    sprite.anchor = PIXI_CENTER_X_END_Y;
-  });
+  /**
+   * EACH NOTE KEEPS ITS SPRITES from the frame it comes into view to the frame it leaves play: a
+   * frame in which no note comes, goes or changes writes nothing pixi has to act on, and one in
+   * which a note comes or goes touches that note's sprites alone (OrdinalSlots). A tap hit or
+   * missed, and a chord line whose chord has been hit down to one lane, are parked and nothing
+   * else moves. The room each pool is given is how wide its window gets in the song picked
+   * (reservePools).
+   *
+   * Their onCreate sets only what is the same for every occupant; drawHitObjects writes the rest on
+   * every paint.
+   */
+  private readonly lineSlots = new OrdinalSlots(this.lineLayer, 8, spriteKind());
+  private readonly trailSlots = new OrdinalSlots(
+    this.trailLayer,
+    8,
+    spriteKind((sprite) => {
+      sprite.anchor = PIXI_CENTER_X_END_Y;
+    })
+  );
+  private readonly endCapSlots = new OrdinalSlots(
+    this.endCapLayer,
+    8,
+    spriteKind((sprite) => {
+      sprite.anchor = PIXI_CENTER_X_END_Y;
+    })
+  );
+  private readonly startCapSlots = new OrdinalSlots(
+    this.startCapLayer,
+    8,
+    spriteKind((sprite) => {
+      // a hold's start cap is a diamond: the end cap's rounded square, turned
+      sprite.anchor = 0.5;
+      sprite.angle = 45;
+    })
+  );
+  private readonly tapSlots = new OrdinalSlots(
+    this.tapLayer,
+    8,
+    spriteKind((sprite) => {
+      sprite.anchor = PIXI_CENTER_X_END_Y;
+    })
+  );
   // THE FIELD THE NOTES FALL THROUGH: the lines between the lanes and each lane's target ring,
   // under the notes. It changes only with the sizes, the theme and the song's key count, so it is
   // redrawn by generateCache() (which every one of those passes through), never per frame.
@@ -278,6 +380,15 @@ export class VsrgPlayerRenderer {
   private head = 0;
   /** One past the last note to have come into view. */
   private tail = 0;
+  /** The run's notes by the pools their sprites come from (runKinds), built with `notes`. */
+  private kinds: RunKinds = { taps: [], holds: [], chorded: [] };
+  /**
+   * The window of each kind, as ordinals: how many of its notes have come into view (moved with
+   * `tail`), and the first that has not gone (moved by drawHitObjects). Every note of the kind that
+   * can be drawn lies between the two, which is the range its pools are opened with.
+   */
+  private readonly entered = { taps: 0, holds: 0, chorded: 0 };
+  private readonly earliest = { taps: 0, holds: 0, chorded: 0 };
   private accuracyBounds: VsrgAccuracyBounds = [0, 0, 0, 0, 0];
   /** The play column's colour as CSS (vsrgPlayfield), which the canvas is cleared to. */
   private playfield = '#000000';
@@ -442,23 +553,50 @@ export class VsrgPlayerRenderer {
     if (type === 'play' && song) {
       this.song = song;
       this.timestamp = vsrgRunStartMs(scrollSpeed);
-      this.notes = runNotes(song);
-      this.head = 0;
-      this.tail = 0;
+      this.setNotes(runNotes(song));
       this.calculateSizes();
       this.generateAccuracyBounds();
+      this.reservePools();
       this.callbacks.onTimestampChange(this.timestamp);
     }
     if (type === 'stop') {
       this.song = new VsrgSong('');
       this.timestamp = 0;
-      this.notes = [];
-      this.head = 0;
-      this.tail = 0;
+      this.setNotes([]);
       this.callbacks.onTimestampChange(this.timestamp);
       this.draw();
     }
   };
+
+  /** A run's notes, with nothing yet in view: the window and the windows of each kind at 0. */
+  private setNotes(notes: RenderableHitObject[]): void {
+    this.notes = notes;
+    this.kinds = runKinds(notes);
+    this.head = 0;
+    this.tail = 0;
+    const { entered, earliest } = this;
+    entered.taps = entered.holds = entered.chorded = 0;
+    earliest.taps = earliest.holds = earliest.chorded = 0;
+  }
+
+  /**
+   * Gives each pool room for the widest window of its kind in the song just picked, at the scroll
+   * speed, column height, judging window and timing offset it is picked with, so that no pool grows
+   * while the song plays unless one of those changes while it does (a resize). The pools were
+   * dropped by the cache rebuilt with the song (calculateSizes), so this hands out nothing.
+   */
+  private reservePools(): void {
+    const { scrollSpeed, inputOffset } = this.state;
+    const reach = scrollSpeed + this.sizes.height;
+    const linger = this.accuracy + (Number.isFinite(inputOffset) ? inputOffset : 0);
+    const { taps, holds, chorded } = this.kinds;
+    this.tapSlots.reserve(roomFor(widestWindow(taps, reach, linger)));
+    const holdRoom = roomFor(widestWindow(holds, reach, linger));
+    this.trailSlots.reserve(holdRoom);
+    this.endCapSlots.reserve(holdRoom);
+    this.startCapSlots.reserve(holdRoom);
+    this.lineSlots.reserve(roomFor(widestWindow(chorded, reach, linger)));
+  }
 
   // this.app?.destroy() below is REQUIRED: nothing else owns the pixi Application's lifecycle in
   // this synchronous class. Skipping it would leak a WebGL context/canvas on every unmount.
@@ -659,8 +797,15 @@ export class VsrgPlayerRenderer {
     // a note comes into view, and into play, once its timestamp is within the column's reach
     const horizon = timestamp + scrollSpeed + this.sizes.height;
     const notes = this.notes;
+    const entered = this.entered;
     let tail = this.tail;
-    while (tail < notes.length && notes[tail].hitObject.timestamp <= horizon) tail++;
+    while (tail < notes.length && notes[tail].hitObject.timestamp <= horizon) {
+      const note = notes[tail];
+      if (note.hitObject.isHeld) entered.holds++;
+      else entered.taps++;
+      if (note.lineOrdinal !== -1) entered.chorded++;
+      tail++;
+    }
     this.tail = tail;
 
     this.validateHitObjects(timestamp, this.timestamp);
@@ -794,7 +939,7 @@ export class VsrgPlayerRenderer {
 
   /**
    * Paints the scene and renders it, once per frame at most (onFrame). Nothing is constructed or
-   * destroyed here unless a pool has to grow.
+   * destroyed here but a sprite for a place of a pool's ring that has not been used before.
    */
   private render(): void {
     if (!this.app || this.contextLost || this.replacingLostRenderer) return;
@@ -829,15 +974,19 @@ export class VsrgPlayerRenderer {
     const timestamp = this.timestamp;
     const notes = this.notes;
     const tail = this.tail;
+    const { kinds, entered, earliest } = this;
 
     this.hitObjectsContainer.x = 0;
     this.hitObjectsContainer.y = timestamp * scale + sizes.height - offset;
 
-    this.lineSlots.begin();
-    this.trailSlots.begin();
-    this.endCapSlots.begin();
-    this.startCapSlots.begin();
-    this.tapSlots.begin();
+    earliest.taps = earliestInPlay(kinds.taps, earliest.taps);
+    earliest.holds = earliestInPlay(kinds.holds, earliest.holds);
+    earliest.chorded = earliestInPlay(kinds.chorded, earliest.chorded);
+    this.lineSlots.begin(earliest.chorded, entered.chorded - 1);
+    this.trailSlots.begin(earliest.holds, entered.holds - 1);
+    this.endCapSlots.begin(earliest.holds, entered.holds - 1);
+    this.startCapSlots.begin(earliest.holds, entered.holds - 1);
+    this.tapSlots.begin(earliest.taps, entered.taps - 1);
     for (let i = this.head; i < tail; i++) {
       const renderableHitObject = notes[i];
       if (renderableHitObject.gone) continue;
@@ -855,7 +1004,9 @@ export class VsrgPlayerRenderer {
       // ITS CHORD'S LINE spans from the lowest to the highest lane among its own and those of the
       // notes in play at its timestamp that are neither hit nor missed, so one already hit or
       // missed still spans from its own lane to the rest of its chord. The chord's notes sit
-      // together in `notes` (runNotes), so this reads a few neighbours rather than the window.
+      // together in `notes` (runNotes), so this reads a few neighbours rather than the window. A
+      // span wider than its own lane needs another note in its chord, so the note has a
+      // `lineOrdinal`.
       let min = hitObject.index;
       let max = hitObject.index;
       for (let j = renderableHitObject.chordStart; j < renderableHitObject.chordEnd; j++) {
@@ -868,28 +1019,34 @@ export class VsrgPlayerRenderer {
         if (lane > max) max = lane;
       }
       if (min !== max) {
-        const line = this.lineSlots.next(cache.getLinesCache(color));
+        const line = this.lineSlots.show(renderableHitObject.lineOrdinal);
+        line.texture = cache.getLinesCache(color);
         line.x = min * sizes.keyWidth + sizes.keyWidth / 2;
         line.y = y - halfWidth;
         line.width = (max - min) * sizes.keyWidth;
       }
 
+      const ordinal = renderableHitObject.ordinal;
       if (hitObject.isHeld) {
-        const trail = this.trailSlots.next(cache.getHeldTrailCache(color));
+        const trail = this.trailSlots.show(ordinal);
+        trail.texture = cache.getHeldTrailCache(color);
         trail.width = cache.textures.sizes.trail;
         trail.height = hitObject.holdDuration * scale;
         trail.x = x;
         trail.y = y - halfWidth;
 
-        const startCap = this.startCapSlots.next(cache.getHeldHitObjectCache(color));
+        const startCap = this.startCapSlots.show(ordinal);
+        startCap.texture = cache.getHeldHitObjectCache(color);
         startCap.x = x;
         startCap.y = y - halfWidth;
 
-        const endCap = this.endCapSlots.next(cache.getHeldHitObjectCache(color));
+        const endCap = this.endCapSlots.show(ordinal);
+        endCap.texture = cache.getHeldHitObjectCache(color);
         endCap.x = x;
         endCap.y = y - hitObject.holdDuration * scale;
       } else {
-        const tap = this.tapSlots.next(cache.getHitObjectCache(color));
+        const tap = this.tapSlots.show(ordinal);
+        tap.texture = cache.getHitObjectCache(color);
         tap.x = x;
         tap.y = y;
       }
