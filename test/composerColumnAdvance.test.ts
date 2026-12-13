@@ -3,12 +3,14 @@
  * Every playback tick and every column a drag, a wheel or a coast crosses writes `song.selected`,
  * and everything that reads it re-runs. Each fix below keeps the old answer exactly - compared here
  * against a copy of the old code - and bounds what one advance costs:
- *  - the time readout reads two running sums instead of walking the song (songLengthPrefix).
+ *  - the time readout reads two running sums instead of walking the song (songLengthPrefix);
+ *  - the tools' range is widened off its two ends instead of spread whole (extendColumnRange).
  */
 import {readFileSync} from 'node:fs'
 import {describe, expect, it} from 'vite-plus/test'
 import {NoteColumn, TEMPO_CHANGERS} from './imports'
 import {calculateSongLength, songLengthAt, songLengthPrefix} from '$core/utils/Utilities'
+import {extendColumnRange} from '../src/lib/components/pages/Composer/toolsRange'
 
 const COMPOSER = readFileSync('src/lib/components/pages/Composer/Composer.svelte', 'utf8')
 
@@ -75,5 +77,67 @@ describe('the time readout', () => {
         )
         expect(COMPOSER).toContain('const songLength = $derived(songLengthAt(songLengthSums, song.selected));')
         expect(COMPOSER).not.toContain('calculateSongLength(')
+    })
+})
+
+/** The tools' range widening as selectColumn wrote it before, line for line. */
+function oldRange(selectedColumns: number[], index: number): number[] {
+    const min = Math.min(index, ...selectedColumns)
+    const max = Math.max(index, ...selectedColumns)
+    return new Array(max - min + 1).fill(0).map((_, i) => min + i)
+}
+
+describe('the tools\' range', () => {
+    it('widens exactly as the spread did, from every run and every column', () => {
+        const ranges: number[][] = [[]]
+        for (let from = 0; from < 30; from += 3) {
+            for (let length = 1; length < 12; length += 2) {
+                ranges.push(Array.from({length}, (_, i) => from + i))
+            }
+        }
+        for (const range of ranges) {
+            for (let index = 0; index < 45; index++) {
+                const widened = extendColumnRange(range, index)
+                expect(widened, `[${range[0]}..${range.at(-1)}] + ${index}`).toEqual(oldRange(range, index))
+                //the same array when the column is already inside it, a new one otherwise
+                expect(widened === range).toBe(range.includes(index))
+            }
+        }
+    })
+
+    it('reads two elements of the range, however long it has grown', () => {
+        //a song played with the tools open widens the range by one column per tick, so the spread
+        //walked a range as long as the playback so far, on every tick
+        const range = Array.from({length: 50000}, (_, i) => 1000 + i)
+        let reads = 0
+        const counted = new Proxy(range, {
+            get(target, key, receiver) {
+                if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+                return Reflect.get(target, key, receiver)
+            },
+        })
+        expect(extendColumnRange(counted, 20000)).toBe(counted)
+        expect(reads).toBeLessThanOrEqual(2)
+        //the spread itself cannot even take a range that long in one call on some engines; this can
+        const widened = extendColumnRange(range, 51000)
+        expect(widened).toHaveLength(50001)
+        expect(widened[50000]).toBe(51000)
+    })
+
+    it('is only ever written as one run of consecutive columns', () => {
+        //the reading of the ends is right only while every write keeps that shape
+        const instanceScript = COMPOSER.match(/<script lang="ts">([\s\S]*?)<\/script>/)?.[1] ?? ''
+        const code = instanceScript.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+        const writes = [...code.matchAll(/\bselectedColumns = ([^;]+);/g)].map(match => match[1])
+        expect(writes.length).toBeGreaterThan(5)
+        for (const write of writes) {
+            expect([
+                '[]',
+                '[song.selected]',
+                'wasVisible ? [] : [song.selected]',
+                'extendColumnRange(selectedColumns, index)',
+            ]).toContain(write)
+        }
+        expect(code).not.toContain('...selectedColumns')
     })
 })

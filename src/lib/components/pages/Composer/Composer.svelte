@@ -114,6 +114,7 @@
     type ScreenRect,
   } from './composerInput';
   import { HeldButtonsReader, longestSpansByTrack } from './heldButtons';
+  import { extendColumnRange } from './toolsRange';
   import {
     HeldNoteRegistry,
     holderToken,
@@ -174,7 +175,9 @@
   // the renderer calls `selectedColumns.includes(i)` once per visible column on every draw, so it
   // has to stay a PLAIN array rather than a deep proxy whose every element read is a trap. The
   // rule that comes with it: assign a new array, never push/splice (every write below already
-  // does, see selectColumn).
+  // does, see selectColumn). AND IT IS ALWAYS EMPTY OR ONE ASCENDING RUN OF CONSECUTIVE COLUMNS -
+  // every write is `[]`, `[song.selected]` or extendColumnRange's answer - which is what lets that
+  // function read the range's ends instead of walking it on every column the tools see selected.
   let selectedColumns: number[] = $state.raw([]);
   /**
    * THE SONG'S UNDO STEP HISTORY (ADR-0013, CONTEXT.md § Composer Editing). The composer owns no
@@ -2654,11 +2657,11 @@
     //...AFTER the write, which is the whole input the re-ask adds (see reapplyDurationHold)
     if (jumped && holding) reapplyDurationHold();
     if (isToolsVisible && clipboard.columns.length === 0) {
-      // the clicked column only ever feeds the min/max below, which then replace the array
-      // wholesale - so extend the RANGE rather than pushing into the array (see its declaration)
-      const min = Math.min(index, ...selectedColumns);
-      const max = Math.max(index, ...selectedColumns);
-      selectedColumns = new Array(max - min + 1).fill(0).map((_, i) => min + i);
+      // the clicked column only ever widens the RANGE, which then replaces the array wholesale
+      // rather than being pushed into (see its declaration) - and is left alone, the same array,
+      // when the column is already inside it. Read in constant time off its two ends, since this
+      // runs on every playback tick while the tools are open (see extendColumnRange).
+      selectedColumns = extendColumnRange(selectedColumns, index);
     }
     // Only the transport callback may advance selection without changing its private cursor.
     // Renderer gestures also pass ignoreAudio (they should not preview a tap), but while playing
