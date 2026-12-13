@@ -28,11 +28,6 @@ export function park(node: Container): void {
   node.eventMode = 'none';
 }
 
-/** Whether `node` is parked: drawn where nobody can see it. */
-export function isParked(node: Container): boolean {
-  return node.x === PARKED_X;
-}
-
 /**
  * A POOL OF SPRITES BY DRAW SLOT - position N of what this scene draws - and not by the object that
  * happens to occupy it. What scrolls past in numbers belongs in {@link OrdinalSlots} instead, which
