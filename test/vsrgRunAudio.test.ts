@@ -63,9 +63,17 @@ function harness() {
         time.t = t
     }
     const tracks: {hitObjects: VsrgHitObject[]}[] = [{hitObjects: []}]
+    /** The moment each read of the heard time was asked at: a frame's own time, or undefined for now. */
+    const heardAt: (number | undefined)[] = []
     const run = new VsrgRunAudio({
         audio,
-        source: {now: () => time.t, heardNow: () => time.t - LATENCY_S},
+        source: {
+            now: () => time.t,
+            heardNow: (atMs?: number) => {
+                heardAt.push(atMs)
+                return time.t - LATENCY_S
+            },
+        },
         timer,
         chart: {
             tracks: () => tracks,
@@ -77,7 +85,7 @@ function harness() {
             silence: () => { counts.chartSilenced++ },
         },
     })
-    return {time, song, chart, counts, run, tracks, advanceTo}
+    return {time, song, chart, counts, run, tracks, advanceTo, heardAt}
 }
 
 /** Notes at 0, 0.5, 1 and 3 s on track 0, and one at 0.5 s on track 1. */
@@ -117,6 +125,16 @@ describe('a VSRG run on the audio clock', () => {
         h.run.start(0)
         h.time.t = 0.62
         expect(h.run.positionMs()).toBeCloseTo(500, 6)
+    })
+
+    it('reads the heard time at the moment it is asked for, a frame\'s own time or now', () => {
+        const h = harness()
+        h.run.start(0)
+        h.time.t = 0.62
+        h.heardAt.length = 0
+        h.run.positionMs(5012.5)
+        h.run.positionMs()
+        expect(h.heardAt).toEqual([5012.5, undefined])
     })
 
     it('plays the song earlier than the chart by its offset', async () => {

@@ -581,22 +581,6 @@
         "value": false,
         "category": "editor_settings"
       },
-      "maxFps": {
-        "name": "vsrg_composer_max_fps",
-        "tooltip": "vsrg_composer_max_fps_description",
-        "type": "select",
-        "songSetting": false,
-        "value": 48,
-        "category": "editor_settings",
-        "options": [
-          24,
-          30,
-          48,
-          60,
-          90,
-          120
-        ]
-      },
       "scrollSnap": {
         "name": "vsrg_scroll_snap",
         "tooltip": "vsrg_scroll_snap_description",
@@ -681,22 +665,6 @@
         "songSetting": false,
         "value": true,
         "category": "player_settings"
-      },
-      "maxFps": {
-        "name": "vsrg_player_max_fps",
-        "tooltip": "vsrg_player_max_fps_description",
-        "type": "select",
-        "songSetting": false,
-        "value": 48,
-        "category": "player_settings",
-        "options": [
-          24,
-          30,
-          48,
-          60,
-          90,
-          120
-        ]
       },
       "keyboardLayout": {
         "name": "vsrg_player_keyboard_layout",

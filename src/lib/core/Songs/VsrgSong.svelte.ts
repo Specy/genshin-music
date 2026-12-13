@@ -122,7 +122,7 @@ export type VsrgTrackModifierPatch = {
  *
  * The signals exist for the COMPOSER's templates and canvas; the vsrg PLAYER is written so as not
  * to subscribe to them. Its per-tick reads of `tracks`, `duration` and `trackModifiers` sit in
- * ThrottledEventLoop callbacks and plain renderer methods, which are not reactive contexts and so
+ * FrameLoop callbacks and plain renderer methods, which are not reactive contexts and so
  * register nothing. Where such a read IS reached from inside an `$effect` -
  * VsrgPlayerRenderer.onSongPick, called by subscribeCurrentVsrgSong - it is wrapped in `untrack()`
  * for that reason; that wrapper's comment has the details.
@@ -702,8 +702,9 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      *  - it runs once per frame for as long as the key is held, so a bump here would invalidate
      *    every reader of `tracks` at frame rate;
      *  - what shows the growing tail is the canvas, and during playback the canvas already redraws
-     *    on its own ThrottledEventLoop tick (VsrgComposerRenderer.handleTick -> moveTo -> draw),
-     *    so a publish would buy a SECOND draw per frame, not a first one.
+     *    on every frame of its FrameLoop (VsrgComposerRenderer.onFrame -> moveTo -> draw), so a
+     *    publish would buy only a re-run of the canvas's $effect per frame - a capture of the song
+     *    and an update() - for a draw that was happening anyway.
      *
      * See #bumpStructure for the other methods here that reach the graph without publishing.
      */

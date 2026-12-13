@@ -226,9 +226,8 @@
     settings[setting.key] = { ...settings[setting.key], value: data.value };
     updateSettings();
     if (setting.key === 'offset') runAudio.setOffset(data.value as number);
-    //maxFps needs nothing here: it is a plain prop the canvas already receives, and the
-    //renderer picks the change up by diffing it (it used to be pushed through a store event
-    //that fired before the prop landed, so the renderer re-read the previous value)
+    //the settings the canvas reads (scroll speed, timing offset) need nothing here: they are plain
+    //props it already receives, and the renderer picks a change up by diffing them
   }
 
   function updateSettings(override?: VsrgPlayerSettingsDataType) {
@@ -463,10 +462,9 @@
       <VsrgPlayerCanvas
         {keyboardLayout}
         onTick={handleTick}
-        maxFps={settings.maxFps.value}
         scrollSpeed={approachMs}
         inputOffset={settings.timingOffset.value}
-        runPositionMs={() => runAudio.positionMs()}
+        runPositionMs={(frameTimeMs) => runAudio.positionMs(frameTimeMs)}
         {onSizeChange}
         {playHitObject}
         onEmptyPress={() => {

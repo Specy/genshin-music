@@ -2,16 +2,16 @@ import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {flushSync} from 'svelte'
 
 /**
- * The VSRG player renderer renders on demand, runs its frame loop only while a run plays, and
- * paints its hit objects from sprite pools.
+ * The VSRG player renderer renders on demand, at most once a frame, runs its frame loop only while
+ * a run plays, and paints its hit objects from sprite pools.
  *
  * What each claim rides on:
- *  - `Application.render` is called by draw() and nothing else. The fake has no ticker, and the
- *    renderer passes `autoStart: false` so that a real one would not render either, which is what
- *    makes counting the explicit calls mean anything.
- *  - the frame loop is ThrottledEventLoop on requestAnimationFrame, stubbed here by a fake display
- *    whose frames are delivered by hand; a requested frame that is still pending is a loop that is
- *    still running.
+ *  - `Application.render` is called by the renderer's frame and nothing else. The fake has no
+ *    ticker, and the renderer passes `autoStart: false` so that a real one would not render either,
+ *    which is what makes counting the explicit calls mean anything.
+ *  - the frame loop is FrameLoop on requestAnimationFrame, stubbed here by a fake display whose
+ *    frames are delivered by hand. A frame still pending is either a run playing or a single draw
+ *    somebody asked for; once that draw has run, a stopped loop leaves nothing pending.
  *  - a Sprite constructed after the first pass over a run is a pool that grew, and one destroyed
  *    is a pool thrown away.
  */
@@ -174,6 +174,9 @@ function fakeDisplay() {
                 for (const callback of due) callback(now)
             }
         },
+        get now() {
+            return now
+        },
         get pending() {
             return pending.size
         },
@@ -240,6 +243,8 @@ interface Harness {
     layers: Layers
     /** Where the run's clock answers the run is, in ms (VsrgRunAudio.positionMs). */
     position: {ms: number}
+    /** The time each read of the run's clock was asked at: a frame's own, or undefined for "now". */
+    reads: (number | undefined)[]
     /** Every run timestamp the renderer ticked at. */
     ticks: number[]
     /** Every note a press hit, as the renderer handed it to be sounded. */
@@ -259,6 +264,7 @@ async function mount(options: {isPlaying?: boolean} = {}): Promise<Harness> {
     Object.defineProperty(container, 'clientHeight', {value: HEIGHT})
     document.body.appendChild(container)
     const position = {ms: 0}
+    const reads: (number | undefined)[] = []
     const ticks: number[] = []
     const hits: Harness['hits'] = []
     const emptyPresses = {count: 0}
@@ -266,11 +272,13 @@ async function mount(options: {isPlaying?: boolean} = {}): Promise<Harness> {
         isPlaying: options.isPlaying ?? false,
         scrollSpeed: SCROLL_SPEED,
         keyboardLayout: 'line',
-        maxFps: 60,
         inputOffset: 0,
     }
     const renderer = new VsrgPlayerRenderer(container, state, {
-        runPositionMs: () => position.ms,
+        runPositionMs: (frameTimeMs) => {
+            reads.push(frameTimeMs)
+            return position.ms
+        },
         onSizeChange: () => {},
         onTick: (timestamp) => ticks.push(timestamp),
         playHitObject: (hitObject, instrumentIndex) => {
@@ -288,6 +296,7 @@ async function mount(options: {isPlaying?: boolean} = {}): Promise<Harness> {
         app,
         layers: findLayers(app.stage),
         position,
+        reads,
         ticks,
         hits,
         emptyPresses,
@@ -363,46 +372,113 @@ describe('VsrgPlayerRenderer renders on demand', () => {
         const harness = await mount()
         try {
             expect(harness.app.initOptions?.autoStart).toBe(false)
+            //the first paint, asked for at mount, is one render in the first frame
+            await vi.advanceTimersByTimeAsync(20)
             const idle = harness.app.render.mock.calls.length
+            expect(idle).toBe(1)
             await vi.advanceTimersByTimeAsync(1000)
             expect(harness.app.render.mock.calls.length).toBe(idle)
 
             //a song picked but not yet playing draws its first frame once, and then nothing
             harness.play(chordSong())
-            const picked = harness.app.render.mock.calls.length
-            expect(picked).toBe(idle + 1)
             await vi.advanceTimersByTimeAsync(1000)
-            expect(harness.app.render.mock.calls.length).toBe(picked)
+            expect(harness.app.render.mock.calls.length).toBe(idle + 1)
         } finally {
             harness.destroy()
         }
     })
 
-    it('renders exactly once per draw: per resize, per song stopped, and per frame of a run', async () => {
+    /**
+     * THE CONTRACT: at most one render a frame, and exactly one in a frame something asked for. A
+     * draw only marks the scene and asks for a frame, so several draws before a frame are one
+     * render; a frame nothing asked for renders nothing; a frame of a run renders once, whatever
+     * else asked in it; and a draw asked for while the run is stopped renders in the next frame,
+     * after which nothing is pending.
+     */
+    it('renders at most once a frame, and exactly once in a frame something asked for', async () => {
         const display = fakeDisplay()
         const harness = await mount()
         try {
             const renders = () => harness.app.render.mock.calls.length
+            //mounting asks for its first paint more than once (the sizes, then the draw): one render
+            expect(renders()).toBe(0)
+            display.frames(1)
+            expect(renders()).toBe(1)
+            expect(display.pending).toBe(0)
+
+            //several draws before a frame: three resizes, each rebuilding the cache, render once
             let before = renders()
             window.dispatchEvent(new Event('resize'))
+            window.dispatchEvent(new Event('resize'))
+            window.dispatchEvent(new Event('resize'))
+            expect(renders()).toBe(before)
+            expect(display.pending).toBe(1)
+            display.frames(1)
             expect(renders()).toBe(before + 1)
 
+            //frames nothing asked for render nothing
+            display.frames(10)
+            expect(renders()).toBe(before + 1)
+
+            //a frame of a run renders once, a resize landing in the same frame included
             harness.play(chordSong())
             harness.setPlaying(true)
+            display.frames(1)
             before = renders()
-            display.frames(1) //anchors the loop's clock, and fires nothing
             for (let i = 0; i < 30; i++) {
                 harness.position.ms += 20
+                if (i % 3 === 0) window.dispatchEvent(new Event('resize'))
                 display.frames(1)
             }
-            expect(harness.ticks.length).toBe(30)
+            expect(harness.ticks.length).toBe(31)
             expect(renders()).toBe(before + 30)
 
+            //a draw asked for while stopped renders in the next frame, and then nothing is asked
             harness.setPlaying(false)
+            expect(display.pending).toBe(0)
             before = renders()
             vsrgPlayerStore.stopSong()
             flushSync()
+            expect(renders()).toBe(before)
+            expect(display.pending).toBe(1)
+            display.frames(1)
             expect(renders()).toBe(before + 1)
+            expect(display.pending).toBe(0)
+            display.frames(10)
+            expect(renders()).toBe(before + 1)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('renders nothing once destroyed with a draw still asked for', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        const renders = harness.app.render.mock.calls.length
+        expect(display.pending).toBe(1)
+        harness.destroy()
+        expect(display.pending).toBe(0)
+        display.frames(5)
+        expect(harness.app.render.mock.calls.length).toBe(renders)
+    })
+})
+
+describe('VsrgPlayerRenderer reads the run\'s clock at the frame\'s own time', () => {
+    it('hands each frame\'s timestamp to the clock, and reads a press at "now"', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            harness.play(chordSong())
+            harness.setPlaying(true)
+            harness.reads.length = 0
+            display.frames(1)
+            const first = display.now
+            display.frames(1)
+            expect(harness.reads).toEqual([first, display.now])
+
+            harness.reads.length = 0
+            vsrgPlayerStore.pressKey(0)
+            expect(harness.reads).toEqual([undefined])
         } finally {
             harness.destroy()
         }
@@ -415,6 +491,10 @@ describe('VsrgPlayerRenderer runs its frame loop only while a run plays', () => 
         const harness = await mount()
         try {
             harness.play(chordSong())
+            //the pick asks for one frame to draw the song in, and that frame asks for nothing more
+            expect(display.pending).toBe(1)
+            display.frames(1)
+            expect(harness.ticks.length).toBe(0)
             expect(display.pending).toBe(0)
 
             harness.setPlaying(true)
@@ -599,7 +679,11 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             for (const sprite of painted) expect(sprite.destroyed).toBe(true)
             expectSameNodes(Object.values(findLayers(harness.app.stage)), layers)
             for (const layer of layers) expect(layer.destroyed).toBe(false)
+            //until the frame repaints them the layers hold nothing, so no sprite can point at a
+            //texture of the old cache, whose destroy is only delayed
+            for (const layer of layers) expect(layer.children).toEqual([])
 
+            display.frames(1)
             const repainted = layers.flatMap(visible)
             expect(repainted.length).toBe(painted.length)
             for (const sprite of repainted) expect(oldTextures.has(sprite.texture)).toBe(false)
@@ -630,6 +714,8 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             for (const sprite of painted) expect(sprite.destroyed).toBe(true)
             expectSameNodes(Object.values(findLayers(replacement.stage)), layers)
             for (const layer of layers) expect(layer.destroyed).toBe(false)
+            //the replacement renders in the next frame, a frame of the run playing on
+            await vi.advanceTimersByTimeAsync(20)
             const rendered = replacement.render.mock.calls.length
             expect(rendered).toBeGreaterThan(0)
 

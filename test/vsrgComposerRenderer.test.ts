@@ -34,16 +34,18 @@ import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
  * something only that recalculation does:
  *  - `renderer.resize` is called by calculateSizes and nothing else;
  *  - `renderer.generateTexture` by the cache build and nothing else;
- *  - `Application.render` by draw() and nothing else, which is what `autoStart: false` made
- *    observable at all: the canvas no longer renders on pixi's own ticker, so a render IS a draw;
- *  - clearing the KEYS container by drawKeys, which is the one scene still rebuilt wholesale;
- *  - `ThrottledEventLoop.changeMaxFps` by update()'s maxFps branch. It is the one decision that
- *    recalculates nothing and draws nothing, so the channels above cannot see it at all, and
- *    it went uncovered until a review sabotaged it and the suite stayed green.
+ *  - `Application.render` by the renderer's frame and nothing else, which is what `autoStart:
+ *    false` made observable at all: the canvas no longer renders on pixi's own ticker, so a render
+ *    IS a draw. A draw is asked for and rendered in the next frame, at most once a frame, so each
+ *    push below delivers one frame after its update() (see fakeDisplay);
+ *  - clearing the KEYS container by drawKeys, which is the one scene still rebuilt wholesale.
  * calculateSizes() ends in generateCache(), which ends in draw(), so the branches nest: "sizes"
  * implies "cache" implies "draw", and update() draws unconditionally today, which is why every row
  * below expects exactly one render. A row expecting anything else would mean a real gate had been
  * added to that branch - a deliberate table edit, not something that can happen quietly.
+ *
+ * The table had a fourth decision, a frame-rate cap update() passed on to the frame loop; the cap
+ * and its setting are gone (ADR-0028), and its column with them.
  *
  * THE `draws` COLUMN USED TO BE THREE NUMBERS - one per scene container, read off `removeChildren()`
  * - and the pooling pass (2026-08-30) retired two of them, which is the table edit that header
@@ -291,7 +293,6 @@ import {INSTRUMENTS, VsrgSong} from './imports'
 import {assertNoLiveAliasing} from './noAliasing'
 import {captureVsrgSongState} from '$cmp/pages/VsrgComposer/vsrgSongRenderState'
 import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
-import {ThrottledEventLoop} from '$core/ThrottledEventLoop'
 import {vsrgComposerStore} from '$stores/VsrgComposerStore.svelte'
 import {
     VsrgComposerRenderer,
@@ -320,7 +321,6 @@ function makeProps() {
         selectedHitObject: null,
         audioSong: null,
         scaling: 60,
-        maxFps: 60,
         renderableNotes: [],
     }
 }
@@ -331,7 +331,6 @@ type Props = ReturnType<typeof makeProps>
 interface Recalculated {
     sizes: number
     cache: number
-    fps: number
     /** drawKeys() rebuilds, which is a GATE now and not an unconditional 1. */
     keys: number
     /** draw() calls, i.e. explicit renders - the "did anything happen at all" channel. */
@@ -348,9 +347,53 @@ interface Harness {
     seeks: number[]
     /** Where the run's clock answers playback is, in ms (VsrgRunAudio.positionMs). */
     position: {ms: number}
-    /** Push the current song + props at the renderer and report what it recalculated. */
+    /** The time each read of the run's clock was asked at: a frame's own. */
+    reads: (number | undefined)[]
+    display: ReturnType<typeof fakeDisplay>
+    renderer: VsrgComposerRenderer
+    /**
+     * Push the current song + props at the renderer, deliver the frame that draws it, and report
+     * what it recalculated.
+     */
     push(): Recalculated
+    /** Seek through the store's command channel, and deliver the frame that draws it. */
+    seek(timestamp: number): void
     destroy(): void
+}
+
+/**
+ * A display, as the frame loop sees one: requestAnimationFrame and cancelAnimationFrame stubbed,
+ * and frames delivered by hand, 60 Hz apart. A callback requested while a frame runs waits for the
+ * next frame, as in a browser.
+ */
+function fakeDisplay() {
+    const pending = new Map<number, FrameRequestCallback>()
+    let nextId = 1
+    let now = 5000
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        const id = nextId++
+        pending.set(id, callback)
+        return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+        pending.delete(id)
+    })
+    return {
+        frames(count: number) {
+            for (let i = 0; i < count; i++) {
+                now += 1000 / 60
+                const due = [...pending.values()]
+                pending.clear()
+                for (const callback of due) callback(now)
+            }
+        },
+        get now() {
+            return now
+        },
+        get pending() {
+            return pending.size
+        },
+    }
 }
 
 type FakeApp = (typeof pixi.applications)[number]
@@ -372,6 +415,8 @@ async function mount(): Promise<Harness> {
     const timestamps: number[] = []
     const seeks: number[] = []
     const position = {ms: 0}
+    const reads: (number | undefined)[] = []
+    const display = fakeDisplay()
     const state = (): VsrgComposerRendererState => ({...captureVsrgSongState(song), ...props})
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -382,17 +427,16 @@ async function mount(): Promise<Harness> {
         onRemoveTime: () => {},
         onTimestampChange: (timestamp) => timestamps.push(timestamp),
         onSeek: (timestamp) => seeks.push(timestamp),
-        runPositionMs: () => position.ms,
+        runPositionMs: (frameTimeMs) => {
+            reads.push(frameTimeMs)
+            return position.ms
+        },
         onSnapPointSelect: () => {},
         dragHitObject: () => {},
         releaseHitObject: () => {},
         selectHitObject: () => {},
     })
     await renderer.init()
-    //update()'s FOURTH decision. The other three land on the pixi fake, but maxFps goes to a real
-    //ThrottledEventLoop the renderer owns privately, so the prototype method is the seam. It is
-    //spied after init() so the constructor's own call is not counted as a diff result.
-    const changeMaxFps = vi.spyOn(ThrottledEventLoop.prototype, 'changeMaxFps')
     const app = pixi.applications[pixi.applications.length - 1]
     const scenes = pixi.findScenes(app.stage)
     return {
@@ -402,27 +446,32 @@ async function mount(): Promise<Harness> {
         timestamps,
         seeks,
         position,
+        reads,
+        display,
+        renderer,
         push() {
             const resizes = app.renderer.resize.mock.calls.length
             const textures = app.renderer.generateTexture.mock.calls.length
-            const fpsCalls = changeMaxFps.mock.calls.length
             const renders = app.render.mock.calls.length
             const keyClears = scenes.keys.clears
             renderer.update(state())
+            display.frames(1)
             return {
                 sizes: app.renderer.resize.mock.calls.length - resizes,
                 //the cache build calls generateTexture many times per pass; only "did it rebuild"
                 //is being asserted, so collapse the count to 0 or 1
                 cache: app.renderer.generateTexture.mock.calls.length > textures ? 1 : 0,
-                fps: changeMaxFps.mock.calls.length - fpsCalls,
                 //NOT collapsed, unlike the cache above: a scene rebuilt twice in one update is as
                 //much of a finding as one skipped
                 keys: scenes.keys.clears - keyClears,
                 renders: app.render.mock.calls.length - renders,
             }
         },
+        seek(timestamp) {
+            vsrgComposerStore.emitEvent('timestampChange', timestamp)
+            display.frames(1)
+        },
         destroy() {
-            changeMaxFps.mockRestore()
             renderer.destroy()
             container.remove()
         },
@@ -431,6 +480,7 @@ async function mount(): Promise<Harness> {
 
 afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
     pixi.applications.length = 0
     counters.reset()
     document.body.replaceChildren()
@@ -444,8 +494,6 @@ interface RecalculationCase {
     sizes: boolean
     /** generateCache(), which also draws. */
     cache: boolean
-    /** ThrottledEventLoop.changeMaxFps(), update()'s fourth decision and the only one that draws nothing. */
-    fps: boolean
     /**
      * drawKeys(). TRUE on exactly the two rows that move one of the keys' own inputs - the key
      * count and the orientation - and false everywhere else, the cache-rebuilding rows included:
@@ -463,7 +511,6 @@ const RECALCULATIONS: RecalculationCase[] = [
         change: song => song.set({bpm: 200}),
         sizes: true,
         cache: true,
-        fps: false,
         keys: false,
     },
     {
@@ -477,7 +524,6 @@ const RECALCULATIONS: RecalculationCase[] = [
         },
         sizes: true,
         cache: true,
-        fps: false,
         keys: false,
     },
     {
@@ -487,7 +533,6 @@ const RECALCULATIONS: RecalculationCase[] = [
         change: song => song.changeKeys(6),
         sizes: true,
         cache: true,
-        fps: false,
         keys: true,
     },
     {
@@ -498,7 +543,6 @@ const RECALCULATIONS: RecalculationCase[] = [
         },
         sizes: false,
         cache: true,
-        fps: false,
         keys: true,
     },
     {
@@ -509,7 +553,6 @@ const RECALCULATIONS: RecalculationCase[] = [
         change: song => song.setTrack(0, song.tracks[0].set({color: '#123456'})),
         sizes: false,
         cache: true,
-        fps: false,
         keys: false,
     },
     {
@@ -519,7 +562,6 @@ const RECALCULATIONS: RecalculationCase[] = [
         change: song => void song.addTrack(INSTRUMENTS[0]),
         sizes: false,
         cache: true,
-        fps: false,
         keys: false,
     },
     {
@@ -529,7 +571,6 @@ const RECALCULATIONS: RecalculationCase[] = [
         },
         sizes: true,
         cache: true,
-        fps: false,
         keys: false,
     },
     {
@@ -539,7 +580,6 @@ const RECALCULATIONS: RecalculationCase[] = [
         change: song => void song.createHitObjectInTrack(1, 2000, 1),
         sizes: false,
         cache: false,
-        fps: false,
         keys: false,
     },
     {
@@ -551,19 +591,6 @@ const RECALCULATIONS: RecalculationCase[] = [
         change: song => song.deleteTrack(song.tracks.length - 1),
         sizes: false,
         cache: true,
-        fps: false,
-        keys: false,
-    },
-    {
-        //update()'s first decision, and the only one that recalculates nothing and draws nothing -
-        //so it is invisible to the three channels above and had no coverage at all
-        what: 'the max fps changes',
-        change: (_song, props) => {
-            props.maxFps = 30
-        },
-        sizes: false,
-        cache: false,
-        fps: true,
         keys: false,
     },
     {
@@ -571,15 +598,13 @@ const RECALCULATIONS: RecalculationCase[] = [
         change: () => {},
         sizes: false,
         cache: false,
-        fps: false,
         keys: false,
     },
 ]
 
 describe('VsrgComposerRenderer recalculates from a diff of two moments, on one stable song', () => {
     for (const testCase of RECALCULATIONS) {
-        const expected = `sizes=${testCase.sizes} cache=${testCase.cache} fps=${testCase.fps}`
-            + ` keys=${testCase.keys}`
+        const expected = `sizes=${testCase.sizes} cache=${testCase.cache} keys=${testCase.keys}`
         it(`${testCase.what}: ${expected}`, async () => {
             const harness = await mount()
             try {
@@ -592,7 +617,6 @@ describe('VsrgComposerRenderer recalculates from a diff of two moments, on one s
                 expect(recalculated).toEqual({
                     sizes: testCase.sizes ? 1 : 0,
                     cache: testCase.cache ? 1 : 0,
-                    fps: testCase.fps ? 1 : 0,
                     keys: testCase.keys ? 1 : 0,
                     //update() ends in an unconditional draw on every row - see this file's header
                     renders: 1,
@@ -618,7 +642,6 @@ describe('VsrgComposerRenderer context recovery', () => {
             expect(harness.push()).toEqual({
                 sizes: 0,
                 cache: 0,
-                fps: 0,
                 keys: 0,
                 renders: 0,
             })
@@ -663,7 +686,7 @@ describe('VsrgComposerRenderer context recovery', () => {
  * that only ever holds the same occupants proves nothing - the interesting frame is the one where
  * the visible set has changed and the pool has to repaint slots instead of rebuilding them. The
  * timestamp is moved through vsrgComposerStore, the seek COMMAND channel, which is the same
- * setTimestamp -> draw path a playback tick takes.
+ * moveTo -> draw path a playback tick takes, and each move is given the frame that draws it.
  *
  * Each run drives the SAME sequence twice: the first pass is where the pools grow to their high
  * water mark, and the second is the claim. Comparing two passes over one sequence, rather than
@@ -677,12 +700,12 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
         const harness = await mount()
         try {
             counters.reset()
-            for (const timestamp of WINDOW) vsrgComposerStore.emitEvent('timestampChange', timestamp)
+            for (const timestamp of WINDOW) harness.seek(timestamp)
             //not vacuous: the first pass over the window IS where the pools are built
             expect(counters.constructed.sprites).toBeGreaterThan(0)
 
             counters.reset()
-            for (const timestamp of WINDOW) vsrgComposerStore.emitEvent('timestampChange', timestamp)
+            for (const timestamp of WINDOW) harness.seek(timestamp)
             expect(counters.constructed).toEqual(NOTHING_BUILT)
             expect(counters.destroyed).toEqual(NOTHING_BUILT)
         } finally {
@@ -708,7 +731,7 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
             //this test has no business pinning
             let painted = 0
             for (let timestamp = 1000; timestamp <= 1400; timestamp += 25) {
-                vsrgComposerStore.emitEvent('timestampChange', timestamp)
+                harness.seek(timestamp)
                 painted += hitObjectViews(tracks).filter(view => view.visible).length
             }
             expect(painted).toBeGreaterThan(0)
@@ -721,20 +744,87 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
         }
     })
 
-    it('renders exactly once per draw, and not at all while nothing is asking', async () => {
+    it('renders nothing while nothing is asking, on either clock', async () => {
+        //fake timers fake requestAnimationFrame as well: with the display's stub taken away, this
+        //also catches pixi's own ticker or a loop left running on a timer
         vi.useFakeTimers()
         const harness = await mount()
         try {
             expect(harness.app.initOptions?.autoStart).toBe(false)
+            harness.display.frames(1)
+            vi.unstubAllGlobals()
             const before = harness.app.render.mock.calls.length
-            vsrgComposerStore.emitEvent('timestampChange', 1000)
-            expect(harness.app.render.mock.calls.length).toBe(before + 1)
-            //paused, so no clock is running and pixi's own ticker is not rendering behind our back
             await vi.advanceTimersByTimeAsync(1000)
-            expect(harness.app.render.mock.calls.length).toBe(before + 1)
+            expect(harness.app.render.mock.calls.length).toBe(before)
         } finally {
             harness.destroy()
         }
+    })
+
+    /**
+     * THE CONTRACT: at most one render a frame, and exactly one in a frame something asked for. A
+     * draw only marks the scene and asks for a frame, so a seek, a wheel move and a prop change
+     * before one frame are one render; a frame nothing asked for renders nothing; a frame of
+     * playback renders once, whatever else moved the timeline in it; and the draw asked for as
+     * playback pauses renders in the next frame, after which nothing is pending.
+     */
+    it('renders at most once a frame, and exactly once in a frame something asked for', async () => {
+        const harness = await mount()
+        try {
+            const {display, renderer} = harness
+            const renders = () => harness.app.render.mock.calls.length
+            //mounting asks for its first paint more than once (the sizes, then the draw): one render
+            expect(renders()).toBe(0)
+            display.frames(1)
+            expect(renders()).toBe(1)
+            expect(display.pending).toBe(0)
+
+            let before = renders()
+            vsrgComposerStore.emitEvent('timestampChange', 1000)
+            renderer.handleWheel(new WheelEvent('wheel', {deltaY: 120}))
+            renderer.update({...captureVsrgSongState(harness.song), ...harness.props})
+            expect(renders()).toBe(before)
+            expect(display.pending).toBe(1)
+            display.frames(1)
+            expect(renders()).toBe(before + 1)
+
+            //paused, so frames nothing asked for render nothing
+            display.frames(10)
+            expect(renders()).toBe(before + 1)
+
+            //a frame of playback renders once, a wheel move landing in the same frame included
+            harness.props.isPlaying = true
+            harness.push()
+            before = renders()
+            for (let i = 0; i < 30; i++) {
+                if (i % 3 === 0) renderer.handleWheel(new WheelEvent('wheel', {deltaY: 10}))
+                display.frames(1)
+            }
+            expect(renders()).toBe(before + 30)
+
+            //pausing draws once, in the next frame, and then nothing is asked
+            harness.props.isPlaying = false
+            renderer.update({...captureVsrgSongState(harness.song), ...harness.props})
+            expect(display.pending).toBe(1)
+            before = renders()
+            display.frames(1)
+            expect(renders()).toBe(before + 1)
+            expect(display.pending).toBe(0)
+            display.frames(10)
+            expect(renders()).toBe(before + 1)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('renders nothing once destroyed with a draw still asked for', async () => {
+        const harness = await mount()
+        const renders = harness.app.render.mock.calls.length
+        expect(harness.display.pending).toBe(1)
+        harness.destroy()
+        expect(harness.display.pending).toBe(0)
+        harness.display.frames(5)
+        expect(harness.app.render.mock.calls.length).toBe(renders)
     })
 
     it('reports a move of the timeline as a seek, so that playback going follows it', async () => {
@@ -749,27 +839,34 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
     })
 
     it('runs the playback clock only while playing, drawing where the run clock says', async () => {
-        vi.useFakeTimers()
         const harness = await mount()
         try {
             harness.props.isPlaying = true
             harness.push()
             const playing = harness.app.render.mock.calls.length
             harness.timestamps.length = 0
+            harness.reads.length = 0
             harness.position.ms = 1234
-            await vi.advanceTimersByTimeAsync(500)
-            expect(harness.app.render.mock.calls.length).toBeGreaterThan(playing)
+            const frameTimes: number[] = []
+            for (let i = 0; i < 30; i++) {
+                harness.display.frames(1)
+                frameTimes.push(harness.display.now)
+            }
+            //no cap: every frame of the display is a tick, and a render
+            expect(harness.app.render.mock.calls.length).toBe(playing + 30)
             //each tick draws at the run's clock (ADR-0026), never at its own added-up frames, and a
             //tick is not a seek: a run going must not start over at every frame
-            expect(harness.timestamps.length).toBeGreaterThan(0)
-            expect(new Set(harness.timestamps)).toEqual(new Set([1234]))
+            expect(harness.timestamps).toEqual(frameTimes.map(() => 1234))
             expect(harness.seeks).toEqual([])
+            //...and reads that clock at the frame's own time, not whenever its callback ran
+            expect(harness.reads).toEqual(frameTimes)
 
             harness.props.isPlaying = false
             harness.push()
             const paused = harness.app.render.mock.calls.length
-            await vi.advanceTimersByTimeAsync(500)
+            harness.display.frames(30)
             expect(harness.app.render.mock.calls.length).toBe(paused)
+            expect(harness.display.pending).toBe(0)
         } finally {
             harness.destroy()
         }

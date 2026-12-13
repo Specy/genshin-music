@@ -1,14 +1,15 @@
 // This renderer owns the vsrg player canvas - one pixi Application with a single scrolling
 // container of hit-object sprites (tap vs. held, plus the connecting "line" sprite between
-// simultaneous notes on different keys), painted from sprite pools. The canvas renders only from
-// draw(), and its frame loop runs only while a run plays.
+// simultaneous notes on different keys), painted from sprite pools. The canvas renders only in a
+// frame of its FrameLoop, at most once a frame; the loop runs every frame while a run plays, and
+// hands out a single frame to whatever else changes the scene (see draw()).
 //
 // Unlike VsrgComposerRenderer (which is pushed props reactively via update() for everything it
 // tracks), this renderer owns song/timestamp/accuracy/sizes/colors/cache/the run's notes/
 // accuracyBounds as its own private fields, subscribing directly to subscribeCurrentVsrgSong
-// itself. Only isPlaying/scrollSpeed/keyboardLayout/maxFps are pushed reactively via update() (see
-// VsrgPlayerRendererState below); the callbacks are wired once at construction instead and never
-// change identity afterward.
+// itself. Only isPlaying/scrollSpeed/keyboardLayout/inputOffset are pushed reactively via update()
+// (see VsrgPlayerRendererState below); the callbacks are wired once at construction instead and
+// never change identity afterward.
 import { Application, Container, Graphics, type RendererPreference } from 'pixi.js';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
@@ -23,7 +24,7 @@ import type {
   VsrgPlayerHitType,
   VsrgPlayerSong,
 } from '$stores/VsrgPlayerStore.svelte';
-import { ThrottledEventLoop } from '$core/ThrottledEventLoop';
+import { FrameLoop } from '$core/FrameLoop';
 import { isNumberCloseTo } from '$core/utils/Utilities';
 import { DEFAULT_DOM_RECT, PIXI_CENTER_X_END_Y } from '$core/legacyConfig';
 import { VsrgSong } from '$core/Songs/VsrgSong.svelte';
@@ -147,7 +148,6 @@ export interface VsrgPlayerRendererState {
   // QUIRK: accepted for prop-shape parity but never read anywhere in this class's body - a
   // genuine dead field, preserved as dead rather than wired up to something.
   keyboardLayout: VsrgKeyboardLayout;
-  maxFps: number;
   /**
    * How much earlier than they arrive presses are taken to have been made, in ms (the Timing offset
    * setting): positive for a person judged late when they press on time. It moves the JUDGING
@@ -159,9 +159,11 @@ export interface VsrgPlayerRendererState {
 export interface VsrgPlayerRendererCallbacks {
   /**
    * Where the run is, in ms, as it is heard (VsrgRunAudio, ADR-0026): what each frame draws at and
-   * each press is judged against. The frame loop only decides when to look.
+   * each press is judged against. The frame loop only decides when to look. A frame passes its own
+   * time (on the performance.now() timeline), so that where it draws does not move with how late in
+   * the frame it ran; a press passes nothing and is read at the press.
    */
-  runPositionMs: () => number;
+  runPositionMs: (frameTimeMs?: number) => number;
   onSizeChange: (sizes: VsrgPlayerCanvasSizes) => void;
   onTick: (timestamp: number) => void;
   playHitObject: (hitObject: VsrgHitObject, instrumentIndex: number) => void;
@@ -183,7 +185,11 @@ export class VsrgPlayerRenderer {
   /** A renderer instance gets one fresh WebGL context before its terminal Canvas fallback. */
   private hasRestartedWebGL = false;
   private destroyed = false;
-  private throttledEventLoop: ThrottledEventLoop;
+  private readonly frameLoop: FrameLoop;
+  /** Something changed the scene since the last render: the next frame renders it (see draw()). */
+  private needsDraw = false;
+  /** Inside onFrame, before its render: a draw asked for now is the render about to happen. */
+  private inFrame = false;
 
   // Persistent scene container, created once per renderer instance and added to the stage once in
   // init(). It scrolls with the run; what it holds is the layers below, painted from their pools.
@@ -276,9 +282,7 @@ export class VsrgPlayerRenderer {
     private readonly callbacks: VsrgPlayerRendererCallbacks
   ) {
     this.state = initialState;
-    // Read directly from initialState here, unlike VsrgComposerRenderer's hardcoded-48
-    // placeholder - this class's constructor has the real maxFps available immediately.
-    this.throttledEventLoop = new ThrottledEventLoop(() => {}, initialState.maxFps);
+    this.frameLoop = new FrameLoop(this.onFrame);
   }
 
   // Constructors cannot be async, so mounting collapses into this explicit async method;
@@ -312,14 +316,13 @@ export class VsrgPlayerRenderer {
       this.tapLayer
     );
 
-    this.throttledEventLoop.setCallback(this.handleTick);
-    this.throttledEventLoop.changeMaxFps(this.state.maxFps);
-    // Started only while a run plays - see update(). handleTick returns at once otherwise, so this
-    // changes nothing on screen and stops the loop waking the main thread on an idle page.
-    if (this.state.isPlaying) this.throttledEventLoop.start();
+    // Started only while a run plays - see update(). A frame of a run that is not playing ticks
+    // nothing, so this stops the loop waking the main thread on an idle page.
+    if (this.state.isPlaying) this.frameLoop.start();
 
     // Re-run now that the Application genuinely exists (the earlier call above ran before it
-    // did) - this is the real calculateSizes()/generateCache() pass; it also paints the first frame.
+    // did) - this is the real calculateSizes()/generateCache() pass; it also asks for the first
+    // frame, which runs before the page next paints, so the canvas never shows unpainted.
     this.calculateSizes();
     this.draw();
   }
@@ -338,9 +341,10 @@ export class VsrgPlayerRenderer {
       // ON DEMAND, as in VsrgComposerRenderer. pixi's TickerPlugin defaults this to true and puts
       // `app.render` on a ticker, which re-rendered this full-size antialiased canvas on every
       // display frame for as long as the page was open, with or without a song. Every change to
-      // the scene ends in draw(), which renders once: a run's frame, a song picked or stopped, and
-      // a rebuilt texture cache (size, theme, context restored or replaced). A future path that
-      // changes the scene without reaching draw() will not show until something else draws.
+      // the scene ends in draw(), which asks for a frame that renders once: a run's frame, a song
+      // picked or stopped, and a rebuilt texture cache (size, theme, context restored or replaced).
+      // A future path that changes the scene without reaching draw() will not show until something
+      // else draws.
       autoStart: false,
       resolution: pixiResolution(),
     });
@@ -443,7 +447,8 @@ export class VsrgPlayerRenderer {
     this.destroyed = true;
     this.contextRecoveryDispose?.();
     this.contextRecoveryDispose = null;
-    this.throttledEventLoop.stop();
+    // before the Application goes: a frame still pending would otherwise run against nothing
+    this.frameLoop.destroy();
     // QUIRK: resets the shared vsrgPlayerStore's keyboard layout to the 4-key mapping
     // UNCONDITIONALLY, regardless of whether a 4-key or 6-key layout was active. Flagged, not fixed.
     vsrgPlayerStore.setLayout(keyBinds.getVsrgKeybinds(4));
@@ -458,9 +463,9 @@ export class VsrgPlayerRenderer {
   }
 
   // QUIRK: mutates rho.status directly below and never calls draw() itself, so a key-press
-  // never repaints immediately on keydown/keyup - it only becomes visible on the next
-  // ThrottledEventLoop tick (whose validateHitObjects call ends in a real draw()). Flagged, not
-  // fixed - don't add a draw() call here for "responsiveness" without checking the timing.
+  // shows on the next frame of the run, whose validateHitObjects call ends in draw(). That frame
+  // runs before the page next paints, so drawing here would show it no sooner: the loop runs
+  // every frame while a press can be judged (a paused run judges nothing).
   private handleKeyboard = (key: KeyboardKey, type: VsrgKeyboardPressType) => {
     // A PAUSED RUN JUDGES NOTHING. The run's clock stands still while it is paused, so a
     // press would be judged against the frozen moment: a note sitting on its ring would score
@@ -469,8 +474,9 @@ export class VsrgPlayerRenderer {
     if (!this.state.isPlaying) return;
     const { notes, head, tail, accuracy } = this;
     // The run's clock at the press itself, not at the last frame drawn: a press is judged as
-    // finely as the audio clock reads, however far apart the frames are. Which notes are in play is
-    // still as the last frame left it: a press does not move the window.
+    // finely as the audio clock reads, however far apart the frames are, so it passes no frame time
+    // and the clock is read at "now". Which notes are in play is still as the last frame left it: a
+    // press does not move the window.
     const timestamp = this.judgeTime(this.callbacks.runPositionMs());
     // which note it is for: see pressTarget.ts
     if (type === 'down') {
@@ -550,8 +556,9 @@ export class VsrgPlayerRenderer {
     const oldCache = this.cache;
     this.cache = newCache;
     // Every pooled sprite borrows a texture of the cache being replaced, so the pools go with it
-    // now rather than at the delayed destroy below: draw() repaints them from the new cache, and
-    // no sprite is left pointing at a texture that is about to be destroyed.
+    // now rather than at the delayed destroy below: the frame draw() asks for repaints them from
+    // the new cache, and until it runs there is no sprite to point at a texture about to be
+    // destroyed.
     this.dropPools();
     this.drawField();
     this.draw();
@@ -602,14 +609,33 @@ export class VsrgPlayerRenderer {
     this.generateCache();
   };
 
-  // The ThrottledEventLoop-driven playback tick. Like validateHitObjects and drawHitObjects after
-  // it, it makes no object, array or closure: see `notes`.
-  private handleTick = () => {
-    const { isPlaying, scrollSpeed } = this.state;
-    if (!isPlaying) return;
-    // Read off the audio clock, never added up from the frames' own steps: a late frame draws
-    // where the sound is, not where the frames would have got to.
-    const timestamp = this.callbacks.runPositionMs();
+  /**
+   * THE FRAME, and the only place this canvas renders (see `autoStart` in createApplication): a
+   * playing run's tick, then one render if anything asked for one since the last. Like
+   * validateHitObjects and drawHitObjects after it, it makes no object, array or closure: see
+   * `notes`.
+   */
+  private onFrame = (frameTimeMs: number) => {
+    this.inFrame = true;
+    // `finally` so that a frame that throws does not leave every later draw() thinking a render is
+    // about to happen
+    try {
+      if (this.state.isPlaying) this.handleTick(frameTimeMs);
+      if (this.needsDraw) {
+        this.needsDraw = false;
+        this.render();
+      }
+    } finally {
+      this.inFrame = false;
+    }
+  };
+
+  // The playback tick, run by onFrame on every frame while the run plays.
+  private handleTick(frameTimeMs: number): void {
+    const scrollSpeed = this.state.scrollSpeed;
+    // Read off the audio clock at the frame's own time, never added up from the frames' own steps:
+    // a late frame draws where the sound is, not where the frames would have got to.
+    const timestamp = this.callbacks.runPositionMs(frameTimeMs);
     // a note comes into view, and into play, once its timestamp is within the column's reach
     const horizon = timestamp + scrollSpeed + this.sizes.height;
     const notes = this.notes;
@@ -619,7 +645,7 @@ export class VsrgPlayerRenderer {
 
     this.validateHitObjects(timestamp, this.timestamp);
     this.callbacks.onTick(timestamp);
-  };
+  }
 
   /** The run's clock as the judging reads it: moved by the Timing offset (see `inputOffset`). */
   private judgeTime(timestamp: number): number {
@@ -646,7 +672,7 @@ export class VsrgPlayerRenderer {
     // hoisted once, and a PLAIN array: `vsrgPlayerStore.keyboard` is `$state.raw` so that the
     // per-hit-object `keyboard[index]` / `key.isPressed` reads in the loop below - which run on
     // every frame - are plain property reads rather than Proxy traps. Reading it here registers
-    // nothing: this runs from a ThrottledEventLoop callback, not a reactive context.
+    // nothing: this runs from a FrameLoop callback, not a reactive context.
     const keyboard = vsrgPlayerStore.keyboard;
     for (let i = this.head; i < tail; i++) {
       const ro = notes[i];
@@ -682,20 +708,18 @@ export class VsrgPlayerRenderer {
   };
 
   // The entry point VsrgPlayerCanvas.svelte's $effect calls on every reactive-prop change.
-  // Svelte props are this class's only state channel. maxFps used to arrive through a
-  // vsrgPlayerStore 'fpsChange' event, which the React original emitted from
-  // `setState(..., callback)` - after the new props had landed - but this port emitted
-  // synchronously, one flush before them, so it re-read the PREVIOUS maxFps. Diffing here
-  // cannot get out of step; see VsrgComposerRenderer.update() for the same fix.
+  // Svelte props are this class's only state channel: a value pushed at the renderer through a
+  // store event fired one flush before the prop landed, so the renderer re-read the previous one.
+  // Diffing here cannot get out of step; see VsrgComposerRenderer.update() for the same fix.
   update(state: VsrgPlayerRendererState): void {
     const previous = this.state;
     this.state = state;
-    if (previous.maxFps !== state.maxFps) this.throttledEventLoop.changeMaxFps(state.maxFps);
-    // The frame loop runs only while the run plays. handleTick returned at once on `!isPlaying`,
-    // so the frames this stops were doing nothing; a paused run's frame stays on screen as drawn.
+    // The frame loop runs only while the run plays. A frame of a run that is not playing ticks
+    // nothing, so the frames this stops were doing nothing; a paused run's frame stays on screen
+    // as drawn.
     if (previous.isPlaying !== state.isPlaying) {
-      if (state.isPlaying) this.throttledEventLoop.start();
-      else this.throttledEventLoop.stop();
+      if (state.isPlaying) this.frameLoop.start();
+      else this.frameLoop.stop();
     }
   }
 
@@ -731,10 +755,28 @@ export class VsrgPlayerRenderer {
   }
 
   /**
-   * The frame, and the only place this canvas renders (see `autoStart` in createApplication).
-   * Nothing is constructed or destroyed here unless a pool has to grow.
+   * Asks for the scene to be drawn: it renders once, in the next frame (onFrame), however many
+   * changes asked before that frame. While the run plays that frame comes anyway; otherwise a
+   * single one is requested. A draw asked for inside a frame, before its render, is that render.
+   *
+   * WHAT A DEFERRED DRAW MUST NOT BREAK. Everything that changes the scene writes its own state at
+   * once and leaves only the painting to the frame, so the frame paints from whatever is current
+   * when it runs: the cache, the sizes, the notes. A rebuilt cache drops the pools at once
+   * (generateCache), so until the frame repaints them no sprite points at a texture of the cache
+   * being replaced, whenever that cache's delayed destroy lands. The context guards are read in
+   * render(), when the draw actually happens. A frame asked for while the page is hidden waits for
+   * the page to be shown (FrameLoop), and destroy() cancels a frame still pending.
    */
   private draw(): void {
+    this.needsDraw = true;
+    if (!this.inFrame) this.frameLoop.requestFrame();
+  }
+
+  /**
+   * Paints the scene and renders it, once per frame at most (onFrame). Nothing is constructed or
+   * destroyed here unless a pool has to grow.
+   */
+  private render(): void {
     if (!this.app || this.contextLost || this.replacingLostRenderer) return;
     const hasCache = this.cache !== null;
     this.hitObjectsContainer.visible = hasCache;

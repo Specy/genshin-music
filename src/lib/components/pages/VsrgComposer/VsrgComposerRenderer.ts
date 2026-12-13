@@ -24,7 +24,7 @@ import { t } from '$i18n/binding.svelte';
 import { globalConfigStore } from '$stores/GlobalConfigStore.svelte';
 import { vsrgComposerStore } from '$stores/VsrgComposerStore.svelte';
 import type { VsrgComposerEvents } from '$stores/VsrgComposerStore.svelte';
-import { ThrottledEventLoop } from '$core/ThrottledEventLoop';
+import { FrameLoop } from '$core/FrameLoop';
 import { clamp, getNearestTo, ClickType, parseMouseClick } from '$core/utils/Utilities';
 import {
   DEFAULT_DOM_RECT,
@@ -90,8 +90,8 @@ export type VsrgCanvasColors = {
 //    VsrgCanvasCache's '#FF0000' error texture).
 //  - the canvas's $effect READS each of them, so its dependency set is explicit and run-independent.
 //    Reaching through a `vsrg` field made the dependencies implicit - they were registered only if a
-//    given update() call happened to draw deep enough to reach them, and draw() early-returns on a
-//    missing Application or cache.
+//    given update() call happened to draw deep enough to reach them, and the draw early-returned on
+//    a missing Application or cache (and now runs in a later frame, outside the effect altogether).
 export interface VsrgComposerRendererState extends VsrgSongRenderState {
   isHorizontal: boolean;
   isPlaying: boolean;
@@ -103,7 +103,6 @@ export interface VsrgComposerRendererState extends VsrgSongRenderState {
   // dead field, preserved as dead rather than wired up to something.
   audioSong: RecordedSong | null;
   scaling: number;
-  maxFps: number;
   renderableNotes: RecordedNote[];
 }
 
@@ -356,9 +355,11 @@ export interface VsrgComposerRendererCallbacks {
   onSeek: (timestamp: number) => void;
   /**
    * Where playback is, in ms, as it is heard (VsrgRunAudio, ADR-0026). Each playback tick draws
-   * there; the frame loop only decides when to look.
+   * there; the frame loop only decides when to look. A tick passes its frame's own time (on the
+   * performance.now() timeline), so that where it draws does not move with how late in the frame
+   * it ran.
    */
-  runPositionMs: () => number;
+  runPositionMs: (frameTimeMs?: number) => number;
   onSnapPointSelect: (timestamp: number, key: number, clickType?: ClickType) => void;
   dragHitObject: (timestamp: number, key?: number) => void;
   releaseHitObject: () => void;
@@ -375,7 +376,11 @@ export class VsrgComposerRenderer {
   /** A renderer instance gets one fresh WebGL context before its terminal Canvas fallback. */
   private hasRestartedWebGL = false;
   private destroyed = false;
-  private throttledEventLoop = new ThrottledEventLoop(() => {}, 48);
+  private readonly frameLoop: FrameLoop;
+  /** Something changed the scene since the last render: the next frame renders it (see draw()). */
+  private needsDraw = false;
+  /** Inside onFrame, before its render: a draw asked for now is the render about to happen. */
+  private inFrame = false;
   private cumulativeScroll = 0;
 
   // Persistent scene containers, created once per renderer instance.
@@ -503,6 +508,7 @@ export class VsrgComposerRenderer {
     private readonly callbacks: VsrgComposerRendererCallbacks
   ) {
     this.state = initialState;
+    this.frameLoop = new FrameLoop(this.onFrame);
   }
 
   // Constructors cannot be async, so mounting collapses into this explicit async method;
@@ -554,12 +560,10 @@ export class VsrgComposerRenderer {
       callback: this.handleEvent,
       id: 'vsrg-canvas',
     });
-    this.throttledEventLoop.setCallback(this.handleTick);
-    this.throttledEventLoop.changeMaxFps(this.state.maxFps);
-    // Started only while playing - see update(). Its callback already did nothing else, so this
-    // changes no behaviour and spares a paused editor, which is the whole time most of one is
-    // open, a main-thread wake on every frame.
-    if (this.state.isPlaying) this.throttledEventLoop.start();
+    // Started only while playing - see update(). A frame of a paused editor ticks nothing, so this
+    // spares a paused editor, which is the whole time most of one is open, a main-thread wake on
+    // every frame; its edits each ask for a single frame instead (draw()).
+    if (this.state.isPlaying) this.frameLoop.start();
     window.addEventListener('blur', this.handleBlur);
 
     const fontStyles = getComputedStyle(document.documentElement);
@@ -586,7 +590,8 @@ export class VsrgComposerRenderer {
       });
 
     // Re-run now that the Application genuinely exists (the earlier call above ran before it
-    // did) - this is the real calculateSizes()/generateCache() pass; it also paints the first frame.
+    // did) - this is the real calculateSizes()/generateCache() pass; it also asks for the first
+    // frame, which runs before the page next paints, so the canvas never shows unpainted.
     this.calculateSizes();
     this.draw();
   }
@@ -606,8 +611,9 @@ export class VsrgComposerRenderer {
       // pixi's TickerPlugin defaults this to true and starts a ticker with `app.render` on it, so
       // both VSRG canvases re-rendered on every rAF for as long as they were mounted, paused
       // included. Nothing here animates outside playback: every repaint is caused by a tick, a
-      // pointer, a prop change or a cache rebuild, and all four end in draw(), which now renders
-      // once. Any future path that mutates the scene without reaching draw() goes silently stale.
+      // pointer, a prop change or a cache rebuild, and all four end in draw(), which asks for a
+      // frame that renders once however many of them landed in it. Any future path that mutates
+      // the scene without reaching draw() goes silently stale.
       autoStart: false,
       resolution: pixiResolution(),
     });
@@ -773,7 +779,9 @@ export class VsrgComposerRenderer {
     this.cache = newCache;
     // Every pooled sprite BORROWS a texture the cache owns and is about to destroy below, so the
     // pool is dropped with the cache rather than repainted onto it - the same rule as
-    // ComposerRenderer.dropColumnPool. draw() rebuilds it from the new cache on the next line.
+    // ComposerRenderer.dropColumnPool. The frame draw() asks for rebuilds it from whichever cache
+    // is current when it runs, and until then there is no pooled sprite to point at a texture of
+    // the old one, however late that frame is (a hidden page) against the destroy below.
     this.dropPools();
     this.draw();
     // QUIRK: the previous cache's textures are destroyed only after a 500ms delay ("not sure
@@ -791,10 +799,27 @@ export class VsrgComposerRenderer {
     this.setTimestamp(data as number);
   };
 
-  // The ThrottledEventLoop-driven playback tick: it reads where the run is off the audio clock,
-  // which carries the tempo too, rather than adding up its own frames' steps.
-  private handleTick = () => {
-    if (this.state.isPlaying) this.moveTo(this.callbacks.runPositionMs());
+  /**
+   * THE FRAME, and the only place this canvas renders (see `autoStart` in createApplication): the
+   * playback tick while playing, then one render if anything asked for one since the last. It makes
+   * no object, array or closure of its own.
+   *
+   * The tick reads where the run is off the audio clock at the frame's own time, which carries the
+   * tempo too, rather than adding up its own frames' steps.
+   */
+  private onFrame = (frameTimeMs: number) => {
+    this.inFrame = true;
+    // `finally` so that a frame that throws does not leave every later draw() thinking a render is
+    // about to happen
+    try {
+      if (this.state.isPlaying) this.moveTo(this.callbacks.runPositionMs(frameTimeMs));
+      if (this.needsDraw) {
+        this.needsDraw = false;
+        this.render();
+      }
+    } finally {
+      this.inFrame = false;
+    }
   };
 
   // Resets both the canvas-wide drag flag and the timeline's own click flag - two independent
@@ -851,6 +876,8 @@ export class VsrgComposerRenderer {
     // point (see the preventClick read in drawScrollableTracks' handleSnapPointClick). Don't
     // shorten or remove this delay.
     if (draggedHitObject) this.callbacks.releaseHitObject();
+    // The draw asks for a frame like any other; one that lands after destroy() asks nothing
+    // (FrameLoop.destroy).
     setTimeout(() => {
       this.preventClick = false;
       this.draw();
@@ -916,7 +943,7 @@ export class VsrgComposerRenderer {
     this.callbacks.onSeek(timestamp);
   };
 
-  /** Moves the timeline to `timestamp`, and draws it there. */
+  /** Moves the timeline to `timestamp`, and draws it there (in this frame, or the next). */
   private moveTo(timestamp: number): void {
     this.timestamp = timestamp;
     this.callbacks.onTimestampChange(timestamp);
@@ -965,12 +992,12 @@ export class VsrgComposerRenderer {
   update(state: VsrgComposerRendererState): void {
     const previous = this.state;
     this.state = state;
-    if (previous.maxFps !== state.maxFps) this.throttledEventLoop.changeMaxFps(state.maxFps);
-    // The playback clock runs only while there is playback to clock. handleTick already
-    // early-returned on `!isPlaying`, so the frames this stops were doing nothing.
+    // The frame loop runs every frame only while there is playback to clock. A frame of a paused
+    // editor ticks nothing, so the frames this stops were doing nothing; the draw below still gets
+    // its single frame.
     if (previous.isPlaying !== state.isPlaying) {
-      if (state.isPlaying) this.throttledEventLoop.start();
-      else this.throttledEventLoop.stop();
+      if (state.isPlaying) this.frameLoop.start();
+      else this.frameLoop.stop();
     }
     // calculateSizes() ends in generateCache(), which ends in draw() - so each branch below is
     // a superset of the ones after it, and only the outermost one that applies has to run.
@@ -1018,11 +1045,31 @@ export class VsrgComposerRenderer {
   }
 
   /**
-   * The frame. Everything below repaints from the pools - no display object is constructed or
-   * destroyed here unless a pool has to grow - and it is the ONLY place that renders, which is
-   * what `autoStart: false` bought (see createApplication).
+   * Asks for the scene to be drawn: it renders once, in the next frame (onFrame), however many
+   * changes asked before that frame - a playback tick, a drag or wheel move, a prop change - where
+   * each used to render on its own. While playing that frame comes anyway; otherwise a single one
+   * is requested. A draw asked for inside a frame, before its render, is that render.
+   *
+   * WHAT A DEFERRED DRAW MUST NOT BREAK. Everything that changes the scene writes its own state at
+   * once and leaves only the painting to the frame, so the frame paints from whatever is current
+   * when it runs. A rebuilt cache drops the pools at once (generateCache), so until the frame
+   * repaints them nothing points at the textures of the cache being replaced, whenever its delayed
+   * destroy lands. The context guards are read in render(), when the draw actually happens. A
+   * frame asked for while the page is hidden waits for the page to be shown (FrameLoop), and
+   * destroy() cancels a frame still pending.
    */
   private draw(): void {
+    this.needsDraw = true;
+    if (!this.inFrame) this.frameLoop.requestFrame();
+  }
+
+  /**
+   * Paints the scene and renders it, once per frame at most (onFrame). Everything below repaints
+   * from the pools - no display object is constructed or destroyed here unless a pool has to grow
+   * - and it is the ONLY place that renders, which is what `autoStart: false` bought (see
+   * createApplication).
+   */
+  private render(): void {
     if (!this.app || this.contextLost || this.replacingLostRenderer) return;
     if (!this.keysAreCurrent()) this.drawKeys();
     const hasCache = this.cache !== null;
@@ -1425,7 +1472,8 @@ export class VsrgComposerRenderer {
     vsrgComposerStore.removeEventListener('timestampChange', { id: 'vsrg-canvas' });
     this.themeDispose?.();
     this.cache?.destroy();
-    this.throttledEventLoop.stop();
+    // with the cache: a frame still pending would otherwise paint from textures just destroyed
+    this.frameLoop.destroy();
     // Before the Application goes: the pools are the only display objects this class owns that a
     // stage teardown would otherwise have to find for it.
     this.dropPools();

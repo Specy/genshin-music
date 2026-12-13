@@ -458,8 +458,8 @@
     // scalars, not because anything here observes it.
     //
     // These used to lean on vsrgComposerStore events instead, which pushed the renderer to
-    // recalculate from props it had not received yet. isVertical/maxFps need nothing here: they
-    // are plain props the canvas already receives.
+    // recalculate from props it had not received yet. isVertical needs nothing here: it is a
+    // plain prop the canvas already receives.
     if (key === 'keys') {
       vsrg.changeKeys(data.value as VsrgSongKeys);
     }
@@ -1102,11 +1102,10 @@
           {renderableNotes}
           {onTimestampChange}
           {onSeek}
-          runPositionMs={() => runAudio.positionMs()}
+          runPositionMs={(frameTimeMs) => runAudio.positionMs(frameTimeMs)}
           {selectedHitObject}
           isHorizontal={!settings.isVertical.value}
           scrollSnap={settings.scrollSnap.value}
-          maxFps={settings.maxFps.value}
           {scaling}
           {audioSong}
           {snapPoint}

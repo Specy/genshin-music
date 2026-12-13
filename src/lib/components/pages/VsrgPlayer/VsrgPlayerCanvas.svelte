@@ -17,11 +17,13 @@
     isPlaying: boolean;
     scrollSpeed: number;
     keyboardLayout: VsrgKeyboardLayout;
-    maxFps: number;
     /** The Timing offset setting, in ms: moves when presses are judged (VsrgPlayerRenderer). */
     inputOffset: number;
-    /** Where the run is, in ms, as it is heard (VsrgRunAudio): what is drawn and judged at. */
-    runPositionMs: () => number;
+    /**
+     * Where the run is, in ms, as it is heard (VsrgRunAudio): what is drawn and judged at. A frame
+     * passes its own time; a press passes nothing and is read at the press.
+     */
+    runPositionMs: (frameTimeMs?: number) => number;
     onSizeChange: (sizes: VsrgPlayerCanvasSizes) => void;
     onTick: (timestamp: number) => void;
     playHitObject: (hitObject: VsrgHitObject, instrumentIndex: number) => void;
@@ -40,7 +42,6 @@
     isPlaying,
     scrollSpeed,
     keyboardLayout,
-    maxFps,
     inputOffset,
     runPositionMs,
     onSizeChange,
@@ -58,10 +59,11 @@
   let timestamp = 0;
 
   // The count-in's number, or null once the first note has started to fall. The renderer's
-  // callback assigns it on every frame, and an assignment of the number already shown - every
-  // frame but the few where it steps - changes nothing and schedules no update. Derived as well,
-  // so that a change of scroll speed shows at once rather than at the next frame, which a paused
-  // run does not have.
+  // callback reports the run's clock on every frame, and assigns this only on the few frames where
+  // the number steps: A STEADY FRAME WRITES NOTHING REACTIVE, since a run draws at the display's
+  // rate and a signal write per frame would schedule Svelte's work at that rate for a number that
+  // did not change. Derived as well, so that a change of scroll speed shows at once rather than at
+  // the next frame, which a paused run does not have.
   let countdownTime = $derived(countdownAt(timestamp));
 
   function countdownAt(t: number): number | null {
@@ -79,7 +81,6 @@
           isPlaying,
           scrollSpeed,
           keyboardLayout,
-          maxFps,
           inputOffset,
         },
         {
@@ -91,7 +92,8 @@
           onComboBreak,
           onTimestampChange: (t) => {
             timestamp = t;
-            countdownTime = countdownAt(t);
+            const next = countdownAt(t);
+            if (next !== countdownTime) countdownTime = next;
           },
         }
       );
@@ -110,7 +112,7 @@
   });
 
   $effect(() => {
-    renderer?.update({ isPlaying, scrollSpeed, keyboardLayout, maxFps, inputOffset });
+    renderer?.update({ isPlaying, scrollSpeed, keyboardLayout, inputOffset });
   });
 </script>
 

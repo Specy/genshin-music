@@ -9,8 +9,12 @@
 export interface RunAudioSource {
   /** The audio clock, in seconds: where commits are aimed (`AudioContext.currentTime`). */
   now(): number;
-  /** The second of the audio clock being heard now, which trails now() by the output latency. */
-  heardNow(): number;
+  /**
+   * The second of the audio clock being heard at `atMs` on the performance.now() timeline (now when
+   * left out), which trails now() by the output latency. A frame passes its own time, so that every
+   * reading in one frame is of the same moment.
+   */
+  heardNow(atMs?: number): number;
 }
 
 /**
@@ -36,19 +40,25 @@ export function heardTimeOf(context: AudioContext, performanceNow: number): numb
  * The shared audio context as a run reads it. The heard time never steps back while one context
  * lasts: a latency estimate that grows mid-run holds the notes still rather than pulling them up
  * the screen. A context replaced starts over, since its clock does.
+ *
+ * The guard also orders readings taken at different moments. A frame reads at its own timestamp,
+ * which is when the frame began, so a press handled in that frame before its callback ran has
+ * already read a LATER moment (presses read "now"); the frame then draws at the press's reading
+ * rather than a little before it. That is a fraction of a frame, and no worse than reading the
+ * clock at the callback, as frames did before they passed their time.
  */
 export function contextRunAudioSource(getContext: () => AudioContext): RunAudioSource {
   let context: AudioContext | null = null;
   let last = -Infinity;
   return {
     now: () => getContext().currentTime,
-    heardNow() {
+    heardNow(atMs?: number) {
       const current = getContext();
       if (current !== context) {
         context = current;
         last = -Infinity;
       }
-      last = Math.max(last, heardTimeOf(current, performance.now()));
+      last = Math.max(last, heardTimeOf(current, atMs ?? performance.now()));
       return last;
     },
   };
@@ -158,11 +168,12 @@ export class AudioRunClock {
   }
 
   /**
-   * Where the run is as it is heard: what the notes are drawn at and the presses judged against.
-   * Before its start is heard it stands at its start.
+   * Where the run is as it is heard at `atMs` on the performance.now() timeline (now when left
+   * out): what the notes are drawn at, a frame passing its own time, and the presses judged
+   * against, read at the press. Before its start is heard it stands at its start.
    */
-  positionMs(): number {
+  positionMs(atMs?: number): number {
     if (!this.running) return this.stoppedAtMs;
-    return Math.max(this.startMs, this.msAt(this.source.heardNow()));
+    return Math.max(this.startMs, this.msAt(this.source.heardNow(atMs)));
   }
 }

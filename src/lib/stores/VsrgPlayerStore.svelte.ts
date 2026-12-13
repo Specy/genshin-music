@@ -105,10 +105,10 @@ class VsrgPlayerStore {
   // Deliberately a plain array, not $state: it is never read from a template/$derived/$effect -
   // it only exists to be pushed/filtered/iterated imperatively by the keyboard-listener trio.
   //
-  // The general event bus that used to sit beside it carried exactly one event, 'fpsChange',
-  // which pushed a settings value at VsrgPlayerRenderer one flush before the same value
-  // arrived as a prop - so the renderer re-read the previous one. The renderer diffs its own
-  // props now (see its update()), and the bus is gone with it.
+  // The general event bus that used to sit beside it carried exactly one event, which pushed a
+  // settings value at VsrgPlayerRenderer one flush before the same value arrived as a prop - so
+  // the renderer re-read the previous one. The renderer diffs its own props (see its update()),
+  // and the bus is gone; so is that setting, a frame-rate cap (ADR-0028).
   private keyboardListeners: VsrcPlayerKeyboardCallback[] = [];
 
   //assigns rather than splicing the live array: under `$state.raw` an in-place edit publishes

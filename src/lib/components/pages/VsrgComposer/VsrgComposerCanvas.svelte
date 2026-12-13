@@ -25,7 +25,6 @@
     selectedHitObject: VsrgHitObject | null;
     audioSong: RecordedSong | null;
     scaling: number;
-    maxFps: number;
     renderableNotes: RecordedNote[];
     onKeyDown: (key: number) => void;
     onKeyUp: (key: number) => void;
@@ -33,7 +32,8 @@
     onRemoveTime: () => void;
     onTimestampChange: (timestamp: number) => void;
     onSeek: (timestamp: number) => void;
-    runPositionMs: () => number;
+    /** Where playback is, in ms, as it is heard (VsrgRunAudio); a frame passes its own time. */
+    runPositionMs: (frameTimeMs?: number) => number;
     onSnapPointSelect: (timestamp: number, key: number, clickType?: ClickType) => void;
     dragHitObject: (timestamp: number, key?: number) => void;
     releaseHitObject: () => void;
@@ -50,7 +50,6 @@
     selectedHitObject,
     audioSong,
     scaling,
-    maxFps,
     renderableNotes,
     onKeyDown,
     onKeyUp,
@@ -86,7 +85,6 @@
           selectedHitObject,
           audioSong,
           scaling,
-          maxFps,
           renderableNotes,
         },
         {
@@ -161,7 +159,6 @@
       selectedHitObject,
       audioSong,
       scaling,
-      maxFps,
       renderableNotes,
     });
   });
