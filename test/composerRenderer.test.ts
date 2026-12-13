@@ -174,10 +174,11 @@ const isRowBandWidth = (width: number) =>
  * HOW MUCH was repainted, AND WHICH COLUMNS, is observed indirectly, because everything the
  * renderer decides is private. Each counter of Repainted rides on something the class does in one
  * place:
- *  - painting a column clears that view's tail Graphics; the timeline viewport is the other
- *    Graphics this class clears, and it is subtracted by identity, so `columnPaints` follows column
- *    paints rather than clears in general. `paintedColumns` reads the SAME clears per view instead
- *    of globally, and push() asserts the two agree, so neither reading can narrow on its own;
+ *  - painting a column writes that view's background texture once, which nothing else does (a
+ *    paint no longer has to clear the view's tail Graphics: one that held nothing and gets nothing
+ *    is left alone, see ColumnView.tails). `columnPaints` and `paintedColumns` both read those
+ *    writes over EVERY view of the pool, parked ones included, which an update never destroys, and
+ *    push() asserts that each view counted was painted once and draws;
  *  - rebuilding the timeline content removeChildren()s the timeline content container, which
  *    nothing else in the class calls;
  *  - the class constructs plain Containers in two places - its persistent scene containers, in
@@ -215,8 +216,15 @@ const counters = vi.hoisted(() => ({
      */
     watched: null as unknown,
     structure: {added: 0, removed: 0, swapped: 0, visibleFlips: 0},
+    /**
+     * Calls under `watched` that change a Graphics' shapes (a clear, a rect, a fill): pixi rebuilds
+     * the render group's instructions for any change to a batchable Graphics, so these count as
+     * much as a change of structure does (GraphicsPipe.validateRenderable).
+     */
+    graphicsRedrawn: 0,
     reset() {
         this.watched = null
+        this.graphicsRedrawn = 0
         this.structure.added = 0
         this.structure.removed = 0
         this.structure.swapped = 0
@@ -307,7 +315,7 @@ const pixi = vi.hoisted(() => {
         }
 
         /** Whether this node is `watched` or below it - see counters.structure. */
-        private watched(): boolean {
+        protected watched(): boolean {
             for (let node: FakeContainer | null = this; node; node = node.parent) {
                 if (node === counters.watched) return true
             }
@@ -420,6 +428,7 @@ const pixi = vi.hoisted(() => {
 
         clear() {
             counters.graphicsClears++
+            if (this.watched()) counters.graphicsRedrawn++
             this.clears++
             //a NEW array, so a snapshot taken before this call keeps the ops it saw
             this.ops = []
@@ -427,6 +436,7 @@ const pixi = vi.hoisted(() => {
         }
 
         rect(x: number, y: number, width: number, height: number) {
+            if (this.watched()) counters.graphicsRedrawn++
             this.ops.push(['rect', x, y, width, height])
             return this
         }
@@ -483,6 +493,7 @@ const pixi = vi.hoisted(() => {
         }
 
         fill(style: unknown) {
+            if (this.watched()) counters.graphicsRedrawn++
             this.ops.push(['fill', style])
             return this
         }
@@ -495,7 +506,13 @@ const pixi = vi.hoisted(() => {
 
     class FakeSprite extends FakeContainer {
         override readonly kind = 'sprites' as const
-        texture: FakeTexture | undefined
+        private shownTexture: FakeTexture | undefined
+        /**
+         * How many times `texture` has been WRITTEN since construction, changed or not. A column
+         * view's paint writes its background's texture exactly once, so this is how the harness
+         * tells which views a push painted (see push()).
+         */
+        textureWrites = 0
         readonly anchor = {set: () => {}}
         //written by the carried note's paint (drawCarriedNote), which no scene description reads
         readonly scale = {set: () => {}}
@@ -504,7 +521,17 @@ const pixi = vi.hoisted(() => {
             super()
             counters.constructed.containers--
             counters.constructed.sprites++
-            this.texture = texture
+            //the constructor's texture is not a write: a view made during a push is painted by it
+            this.shownTexture = texture
+        }
+
+        get texture(): FakeTexture | undefined {
+            return this.shownTexture
+        }
+
+        set texture(texture: FakeTexture | undefined) {
+            this.shownTexture = texture
+            this.textureWrites++
         }
     }
 
@@ -1265,9 +1292,9 @@ interface Repainted {
      * WHICH columns' content was repainted, ascending. The count above cannot see a repaint set
      * that is the right SIZE and the wrong SET, which is exactly the mistake a per-column skip
      * makes: an off-by-one on the touched range, a tail range dropped, the wrong side of a window
-     * shift. Both readings come off the same channel (a paint clears that column's tail Graphics)
-     * and push() asserts they agree, so a per-view reading that misses a paint fails instead of
-     * quietly narrowing what the rows below compare against.
+     * shift. Both readings come off the same channel (a paint writes that view's background
+     * texture once) walked over every view of the pool, and push() asserts that each view it
+     * counts was painted once and draws.
      */
     paintedColumns: number[]
     /** timeline content container rebuilds */
@@ -1291,6 +1318,8 @@ interface SceneNode {
     clears: number
     ops?: unknown[]
     texture?: {textureId: number}
+    /** a Sprite's count of `texture` writes (FakeSprite) */
+    textureWrites?: number
     /** what pixi would stencil this node against, set by production code and never by the fakes */
     mask?: unknown
     emit: (event: string, payload: {globalX: number}) => void
@@ -1944,18 +1973,6 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
 
     const measure = () => ({
         renders: app.renders,
-        graphicsClears: counters.graphicsClears,
-        viewportClears: viewport.clears,
-        //the third Graphics outside the pool, subtracted by identity for the same reason the
-        //viewport is: only a resize redraws it, and a resize is a row of the table below
-        playheadClears: playhead.clears,
-        //...and the add-page button's card and plus, the last two: they are redrawn when the page
-        //they stand for changes size (a resize, or a beat-marks change, since a page is a whole
-        //number of bars), which no column paint accounts for
-        addPageClears: [...addPage.children, ...addPagePlus.children].reduce(
-            (sum, child) => sum + child.clears,
-            0
-        ),
         timelineClears: timelineContent.clears,
         containersCreated: counters.constructed.containers,
         containersDestroyed: counters.destroyed.containers,
@@ -1963,16 +1980,22 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
 
     const columnIndex = (column: SceneNode) => Math.round(column.x / geometry().columnWidth)
 
-    /** A view's tail Graphics - the fixed slot ColumnView gives every view, asserted as such. */
-    const tailGraphicsOf = (column: SceneNode): SceneNode => {
-        const tails = column.children[3]
-        expect(tails.kind).toBe('graphics')
-        return tails
+    /**
+     * A view's background sprite - the first of the fixed slots ColumnView gives every view,
+     * asserted as such - and how many times its texture has been written: once per paint of the
+     * view (ColumnView.paint writes it unconditionally, and nothing else does).
+     */
+    const paintsOf = (column: SceneNode): {background: SceneNode, paints: number} => {
+        const background = column.children[0]
+        expect(background.kind).toBe('sprites')
+        const paints = background.textureWrites
+        if (paints === undefined) throw new Error('a column background without a texture count')
+        return {background, paints}
     }
 
     /**
-     * How many times each view's tail Graphics had been cleared - i.e. how many times that VIEW had
-     * been painted - as of the start of the last push.
+     * How many times each view's background texture had been written - i.e. how many times that
+     * VIEW had been painted - as of the start of the last push.
      *
      * Keyed by the Graphics OBJECT and not by column index, because a view outlives its index: it
      * is parked when its column leaves the window and handed to the column that takes its place in
@@ -1999,36 +2022,34 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
             //debounced timers this file drives forward), which would otherwise read as paints of the
             //update below
             for (const column of poolViews(notesColumns)) {
-                paintsPerView.set(tailGraphicsOf(column), tailGraphicsOf(column).clears)
+                const {background, paints} = paintsOf(column)
+                paintsPerView.set(background, paints)
             }
             renderer.update(state())
             deliverAskedFrame(frameLoop)
             const after = measure()
-            const columnPaints =
-                after.graphicsClears -
-                before.graphicsClears -
-                (after.viewportClears - before.viewportClears) -
-                (after.playheadClears - before.playheadClears) -
-                (after.addPageClears - before.addPageClears)
             const {columnWidth} = geometry()
             const paintedColumns: number[] = []
+            //HOW MANY paints, summed over every view of the pool, and WHICH columns they were. An
+            //update destroys no view (only the cache's rebuild does, which is not an update), so
+            //every paint it made is on a view the walk reaches - parked ones included.
+            let columnPaints = 0
             for (const column of poolViews(notesColumns)) {
-                const tails = tailGraphicsOf(column)
+                const {background, paints} = paintsOf(column)
                 //a view with no entry was not in the pool at the start of a push - it was
                 //constructed during this update, and its first paint is the one being measured
-                if (tails.clears > (paintsPerView.get(tails) ?? 0)) {
-                    //and every view this update painted draws: a paint that the same update then
-                    //parked is a paint of a column outside the window
-                    expect(draws(column)).toBe(true)
-                    paintedColumns.push(Math.round(column.x / columnWidth))
-                }
+                const painted = paints - (paintsPerView.get(background) ?? 0)
+                if (painted === 0) continue
+                //each view painted ONCE: a column painted twice in one update is a mistake the
+                //count alone would hide behind the right number of columns
+                expect(painted).toBe(1)
+                //and every view this update painted draws: a paint that the same update then
+                //parked is a paint of a column outside the window
+                expect(draws(column)).toBe(true)
+                paintedColumns.push(Math.round(column.x / columnWidth))
+                columnPaints += painted
             }
             paintedColumns.sort((a, b) => a - b)
-            //the two readings of one thing, cross-checked: the global clear count says HOW MANY
-            //columns were painted, the per-view walk says WHICH. They disagree on a paint this walk
-            //cannot attribute - a column painted twice in one update, or a view painted and then
-            //destroyed before the walk sees it.
-            expect(paintedColumns).toHaveLength(columnPaints)
             return {
                 renders: after.renders - before.renders,
                 columnPaints,
@@ -4464,6 +4485,74 @@ describe('the column pool kept by index', () => {
             for (const made of steady) expect(made).toEqual(made.map(() => 0))
             //...and what the frame answers in is the one object every frame writes
             expect(renderer['drawnWindow']).toBe(window)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('leaves the tail Graphics of a view alone when neither its column nor the last one has a tail', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        //no held note anywhere: makeSong's spans every eighth column, taken back to one column
+        const song = context.song
+        for (let column = 0; column < song.columns.length; column += 8) {
+            song.setNoteSpan(column, 0, numberOf(column % 7, 0), 1)
+        }
+        const harness = await mount(context)
+        try {
+            harness.push()
+            const props = harness.context.props
+            //the ring warmed as in the glide row above, so no view grows a note sprite
+            for (let step = 0; step < 26; step++) {
+                song.selected -= 1
+                harness.push()
+            }
+            for (let step = 0; step < 66; step++) {
+                song.selected += 1
+                harness.push()
+            }
+            song.selected = 30
+            harness.push()
+            const glide = async (columns: number) => {
+                for (let column = 0; column < columns; column++) {
+                    props.playbackColumnStartMs = performance.now()
+                    song.selected += 1
+                    harness.push()
+                    await vi.advanceTimersByTimeAsync(Math.round(60000 / BPM))
+                }
+            }
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE)
+            counters.watched = harness.notesGroup()
+            await glide(20)
+            //twenty columns entered and none touched a Graphics: no rebuild for any of them
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, visibleFlips: 0})
+            //...and a held note ahead of the window is drawn when its columns enter
+            song.addNoteAt(66, 0, numberOf(12, 0), 3)
+            harness.push()
+            expect(counters.graphicsRedrawn).toBe(0)
+            await glide(10)
+            expect(counters.graphicsRedrawn).toBeGreaterThan(0)
+            expectAscending(harness)
+            props.isPlaying = false
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+            await expectFreshMount(harness)
+            //...and cleared off the views it was drawn on when they are handed columns without one:
+            //66 to 68 share their places in the ring with the columns a ring's length below, which a
+            //jump back hands their views
+            const below = 66 - harness.poolSize()
+            song.selected = below + 2
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+            expect(harness.attachedColumns()).toEqual(expect.arrayContaining([below, below + 1, below + 2]))
+            await expectFreshMount(harness)
         } finally {
             harness.destroy()
         }

@@ -1743,9 +1743,9 @@ interface ScrollSegment {
  *
  * What it leaves alone: the child positions that are the same for every column (y 0 for the
  * overlay and the marker, which sit at the container's origin when shown), and the tail Graphics'
- * DRAWING - ComposerRenderer.paintTails clears and refills that immediately after every paint().
- * Nothing writes that Graphics' own placement or alpha, so it draws from the container's origin at
- * full opacity and the per-bar alpha lives in the fill ops.
+ * DRAWING - ComposerRenderer.paintTails redraws that immediately after every paint(), through
+ * tails() and closeTails() below. Nothing writes that Graphics' own placement or alpha, so it draws
+ * from the container's origin at full opacity and the per-bar alpha lives in the fill ops.
  *
  * test/composerRenderer.test.ts is what keeps those two paragraphs honest rather than aspirational:
  * it reads the placement, texture, position, alpha and visibility of every child off a pool that
@@ -1754,8 +1754,16 @@ interface ScrollSegment {
  */
 class ColumnView {
   readonly container = new Container();
-  /** Cleared and refilled by ComposerRenderer.paintTails - the view owns the object, not the drawing. */
+  /** Redrawn by ComposerRenderer.paintTails - the view owns the object, not the drawing. */
   readonly tailGraphics = new Graphics();
+  /**
+   * Whether tailGraphics holds any shape, as of the last paint's closeTails(); a new Graphics holds
+   * none. What lets a column with no tail and no row band, painted on a view whose last column had
+   * none either, leave the Graphics untouched (see tails()).
+   */
+  private tailsHeld = false;
+  /** Whether this paint has drawn into tailGraphics yet - see tails(). */
+  private tailsStarted = false;
   /**
    * What this view last painted, its `column` null for "there is nothing here to compare a column
    * against". Owned by ComposerRenderer rather than by paint(): it is written by paintColumn
@@ -1963,6 +1971,35 @@ class ColumnView {
     this.noteSprites.push(sprite);
     this.container.addChild(sprite);
     return sprite;
+  }
+
+  /** Opens a paint of the tail Graphics: nothing in it is cleared until tails() is first asked. */
+  openTails(): void {
+    this.tailsStarted = false;
+  }
+
+  /**
+   * THE TAIL GRAPHICS TO DRAW THE NEXT SHAPE INTO, cleared before the first shape of the paint if
+   * it held any. Asked for every shape rather than once per paint, so that a paint that draws
+   * nothing never clears a Graphics that is already empty: any change to a Graphics' shapes, a
+   * clear() of an empty one included, makes pixi rebuild the notes group's whole instruction set
+   * on the next render (GraphicsPipe.validateRenderable asks for a rebuild for every batchable
+   * Graphics that changed), and most columns of most songs draw no tail at all - so a column
+   * entering the window, painted on a view whose last column drew none either, changes nothing
+   * pixi has to redo. A column that draws a tail, or a view that held one, still does.
+   */
+  tails(): Graphics {
+    if (!this.tailsStarted) {
+      if (this.tailsHeld) this.tailGraphics.clear();
+      this.tailsStarted = true;
+    }
+    return this.tailGraphics;
+  }
+
+  /** Closes the paint: a Graphics that held shapes and was given none this time is cleared now. */
+  closeTails(): void {
+    if (!this.tailsStarted && this.tailsHeld) this.tailGraphics.clear();
+    this.tailsHeld = this.tailsStarted;
   }
 
   /**
@@ -4079,7 +4116,7 @@ export class ComposerRenderer {
    * rather than being ruled to the edge.
    */
   private paintProRowBands(
-    graphics: Graphics,
+    view: ColumnView,
     index: number,
     sizes: { width: number; height: number },
     pro: ProPaintGeometry
@@ -4109,10 +4146,10 @@ export class ComposerRenderer {
     for (let row = first; row <= last; row++) {
       const number = numberForRow(axis, row);
       if (number < zone.min || number > zone.max || isAddable(zone, number)) continue;
-      graphics.rect(0, row * rowHeight - cameraY, sizes.width - lineWidth, rowHeight);
+      view.tails().rect(0, row * rowHeight - cameraY, sizes.width - lineWidth, rowHeight);
       inert = true;
     }
-    if (inert) graphics.fill(this.hatchFill(color, index * sizes.width, cameraY));
+    if (inert) view.tails().fill(this.hatchFill(color, index * sizes.width, cameraY));
   }
 
   /**
@@ -9364,7 +9401,7 @@ export class ComposerRenderer {
       params.pro = pro;
     }
     view.paint(params);
-    this.paintTails(view.tailGraphics, index, sizes, pro);
+    this.paintTails(view, index, sizes, pro);
     // Recorded with the pixels, in one place, rather than by whoever asked for the paint - and
     // written into the view's own key, which a paint does not replace (see ColumnPaintKey).
     view.paintKey.column = column;
@@ -9419,18 +9456,24 @@ export class ComposerRenderer {
    * A column's tails therefore do not depend on the window position at all: shifting the window
    * changes nothing inside a column that stays visible, which is what lets the fast path repaint
    * only the column that entered.
+   *
+   * EVERY SHAPE IS DRAWN INTO `view.tails()`, which clears the view's Graphics before the first one
+   * only if it held any, and `closeTails` clears one that held shapes and got none: a column with
+   * nothing to draw on a view that held nothing leaves the Graphics untouched, which is what keeps
+   * such a column entering the window from rebuilding the notes group's instructions (see
+   * ColumnView.tails).
    */
   private paintTails(
-    graphics: Graphics,
+    view: ColumnView,
     index: number,
     sizes: { width: number; height: number },
     pro: ProPaintGeometry | null
   ): void {
-    graphics.clear();
+    view.openTails();
     const { columns, instruments, currentLayer, songPitch } = this.state;
     //THE ROW BANDS RIDE ON THIS GRAPHICS, first, so they draw under the tails and under the notes -
     //see paintProRowBands for why this object is where they live
-    if (pro) this.paintProRowBands(graphics, index, sizes, pro);
+    if (pro) this.paintProRowBands(view, index, sizes, pro);
     const rowHeight = pro ? pro.rowHeight : sizes.height / NOTES_PER_COLUMN;
     const tailHeight = Math.max(2, rowHeight * 0.22);
     const accentColor = this.paintTailAccent;
@@ -9471,12 +9514,16 @@ export class ComposerRenderer {
           y = COMPOSER_NOTE_POSITIONS[row] * rowHeight + (rowHeight - tailHeight) / 2;
         }
         const x = index === start ? sizes.width * 0.55 : 0;
-        graphics.rect(x, y, sizes.width - x, tailHeight).fill({
-          color: isCurrentLayer ? accentColor : 0x888888,
-          alpha: isCurrentLayer ? 0.75 : 0.35,
-        });
+        view
+          .tails()
+          .rect(x, y, sizes.width - x, tailHeight)
+          .fill({
+            color: isCurrentLayer ? accentColor : 0x888888,
+            alpha: isCurrentLayer ? 0.75 : 0.35,
+          });
       }
     }
+    view.closeTails();
   }
 
   /**
