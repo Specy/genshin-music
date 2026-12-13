@@ -2212,7 +2212,15 @@ class ColumnView {
    * sampled. Only its place, size, tint and alpha change, never its texture, so pixi rebuilds
    * nothing for it.
    */
-  showTail(shown: number, x: number, y: number, width: number, height: number, color: number, alpha: number): void {
+  showTail(
+    shown: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    color: number,
+    alpha: number
+  ): void {
     if (shown >= this.tailSprites.length) this.growTails(shown + 1);
     const tail = this.tailSprites[shown];
     tail.x = x;
@@ -4471,12 +4479,18 @@ export class ComposerRenderer {
       for (let i = 0; i < rows.count; i++) {
         view.tails().rect(0, rows.tops[i], sizes.width - lineWidth, pro.rowHeight);
       }
-      if (rows.count > 0) view.tails().fill(this.hatchFill(color, index * sizes.width, pro.cameraY));
+      if (rows.count > 0)
+        view.tails().fill(this.hatchFill(color, index * sizes.width, pro.cameraY));
       return;
     }
     //the tile laid in the SONG's coordinates, as hatchFill lays it: the column's left edge is
     //`index * width` into the song, and the tile starts that much modulo its size left of it
-    view.paintBands(rows, color, sizes.width - lineWidth, (index * sizes.width) % GRID_HATCH_SPACING);
+    view.paintBands(
+      rows,
+      color,
+      sizes.width - lineWidth,
+      (index * sizes.width) % GRID_HATCH_SPACING
+    );
   }
 
   /**
