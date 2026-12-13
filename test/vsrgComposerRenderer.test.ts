@@ -362,6 +362,7 @@ vi.mock('fontfaceobserver', () => ({
 
 import {readFileSync} from 'node:fs'
 import {INSTRUMENTS, RecordedNote, VsrgSong} from './imports'
+import type {VsrgHitObject} from '$core/Songs/VsrgSong.svelte'
 import {i18n} from '$i18n/i18n'
 import {ThemeProvider} from '$core/theme/ThemeProvider.svelte'
 import {canvasPaint, rgbHex} from '$cmp/pages/VsrgComposer/canvasOpacity'
@@ -1102,6 +1103,169 @@ describe('VsrgComposerRenderer mixes its colours only where there is no backgrou
 
 /** A canvas the draws' windows are real in: 800 px of song across, at the default scaling. */
 const SIZED = {size: {width: 800, height: 440}}
+
+/**
+ * What a scene draws, in the order pixi draws it: every sprite and text under it that is neither
+ * hidden nor parked, nor under a container that is, with what decides its pixels.
+ */
+function picture(node: FakeNode): unknown[] {
+    const drawn: unknown[] = []
+    for (const child of node.children) {
+        if (!shown(child)) continue
+        if (child instanceof pixi.Sprite) {
+            drawn.push({x: child.x, y: child.y, width: child.width, height: child.height, texture: child.texture, anchor: child.anchor, angle: child.angle})
+        } else if (child instanceof pixi.Text) {
+            drawn.push({x: child.x, y: child.y, text: Reflect.get(child, 'text')})
+        }
+        drawn.push(...picture(child))
+    }
+    return drawn
+}
+
+/**
+ * The hit objects are kept on one view each by their place in their track's array, a pool per track
+ * in track order (OrdinalSlots): playback writes the views of the objects that come and go, and
+ * whatever else happens while it plays - an edit, a seek backwards, a drag out of order, a track
+ * added, a selection - the picture is exactly the one a fresh paint gives.
+ */
+describe('VsrgComposerRenderer keeps each hit object on its own view', () => {
+    for (const isHorizontal of [true, false]) {
+        it(`paints what a fresh paint does through edits during playback, ${isHorizontal ? 'horizontal' : 'vertical'}`, async () => {
+            const harness = await mount(SIZED)
+            try {
+                const song = harness.song
+                for (let i = 0, t = 0; t < 9500; i++, t += 150) {
+                    const hitObject = song.createHitObjectInTrack(0, t, i % 4)
+                    if (i % 5 === 0) song.setHeldHitObjectTail(0, hitObject, 300)
+                }
+                for (let i = 0, t = 40; t < 9500; i++, t += 230) song.createHitObjectInTrack(1, t, (i + 1) % 4)
+                harness.props.isHorizontal = isHorizontal
+                harness.props.snapPoints = Array.from({length: 80}, (_, i) => i * 125)
+                harness.props.isPlaying = true
+                harness.position.ms = 0
+                harness.push()
+                harness.display.frames(2)
+                const renderer = harness.renderer
+                const scenes = pixi.findScenes(harness.app.stage)
+                const hitObjects = scenes.tracks.children[2]
+
+                /** Each hit object drawn, with the view it is drawn with. */
+                const viewsNow = () => {
+                    const views = new Map<VsrgHitObject, unknown>()
+                    for (const slots of renderer['trackHitObjectSlots']) {
+                        for (const view of slots['items']) {
+                            if (view !== undefined && view.hitObject !== null) views.set(view.hitObject, view)
+                        }
+                    }
+                    return views
+                }
+                /**
+                 * THE ORDER the hit objects were painted in before they kept their views, worked
+                 * from the renderer's state: track by track, and within a track in array order,
+                 * every object in the window as drawTrack culls it.
+                 */
+                const paintOrder = () => {
+                    const cache = renderer['cache']
+                    if (!cache) throw new Error('no cache')
+                    const sizes = renderer['sizes']
+                    const scale = sizes.scaling
+                    const offset = renderer['playBarOffset']
+                    const timestamp = renderer['timestamp']
+                    const lowerBound = timestamp - offset / scale - cache.textures.sizes.hitObject
+                    const upperBound = timestamp + (isHorizontal ? sizes.width : sizes.height) / scale - offset + cache.textures.sizes.hitObject
+                    return song.tracks.flatMap(track => track.hitObjects.filter(object =>
+                        !(lowerBound > object.timestamp + object.holdDuration || object.timestamp > upperBound)))
+                }
+                /** The hit objects in the order their views are drawn in. */
+                const drawOrder = () => {
+                    const byContainer = new Map<unknown, VsrgHitObject | null>()
+                    for (const slots of renderer['trackHitObjectSlots']) {
+                        for (const view of slots['items']) if (view !== undefined) byContainer.set(view.container, view.hitObject)
+                    }
+                    return hitObjectViews(scenes.tracks).filter(shown).map(container => byContainer.get(container))
+                }
+                /** The picture now, then the picture a fresh paint of the same moment gives. */
+                const expectFreshPaint = (what: string) => {
+                    const incremental = picture(scenes.tracks)
+                    renderer['dropPools']()
+                    renderer['draw']()
+                    harness.display.frames(1)
+                    expect(picture(scenes.tracks), what).toEqual(incremental)
+                }
+
+                const events: Record<number, [string, () => void]> = {
+                    40: ['an object added in the window', () => {
+                        song.createHitObjectInTrack(0, harness.position.ms + 300, 2)
+                        harness.push()
+                    }],
+                    80: ['a seek backwards', () => {
+                        harness.position.ms -= 1700
+                    }],
+                    120: ['an object dragged out of order into the window', () => {
+                        song.moveHitObject(song.tracks[0].hitObjects[1], harness.position.ms + 250, 1)
+                        harness.push()
+                    }],
+                    160: ['a tap turned into a hold while playing', () => {
+                        const tap = [...viewsNow().keys()].find(object => !object.isHeld && song.tracks[1].hitObjects.includes(object))
+                        if (tap === undefined) throw new Error('no tap of track 1 drawn')
+                        song.extendHeldHitObject(tap, 500)
+                    }],
+                    200: ['a track added', () => {
+                        song.addTrack(INSTRUMENTS[0])
+                        for (let t = harness.position.ms; t < harness.position.ms + 2000; t += 170) song.createHitObjectInTrack(2, t, 3)
+                        harness.push()
+                    }],
+                    240: ['a hold selected', () => {
+                        harness.props.selectedHitObject = song.tracks[0].hitObjects.find(object => object.isHeld && object.timestamp > harness.position.ms) ?? null
+                        harness.push()
+                    }],
+                    280: ['the object dragged back in order and another deleted', () => {
+                        const track = song.tracks[0]
+                        song.moveHitObject(track.hitObjects[1], 150, 1)
+                        song.removeHitObjectInTrack(0, track.hitObjects[track.hitObjects.length - 3])
+                        harness.push()
+                    }],
+                }
+                let kept = 0
+                for (let frame = 0; frame < 320; frame++) {
+                    const event = events[frame]
+                    const before = viewsNow()
+                    const sprites = descendants(hitObjects)
+                    const changes = sprites.map(sprite => sprite.changes)
+                    const shownBefore = new Set(hitObjectViews(scenes.tracks).filter(shown))
+                    event?.[1]()
+                    harness.position.ms += 11
+                    harness.display.frames(1)
+                    //by identity: each object as its track and place in it
+                    const names = new Map(song.tracks.flatMap((track, t) => track.hitObjects.map((object, i) => [object, `${t}:${i}`] as const)))
+                    expect(drawOrder().map(object => object && names.get(object))).toEqual(paintOrder().map(object => names.get(object)))
+                    if (event) {
+                        expectFreshPaint(`${event[0]} (${isHorizontal ? 'horizontal' : 'vertical'})`)
+                        continue
+                    }
+                    //a hit object drawn in two frames in a row is drawn with the same view
+                    for (const [hitObject, view] of viewsNow()) {
+                        if (!before.has(hitObject)) continue
+                        expect(view).toBe(before.get(hitObject))
+                        kept++
+                    }
+                    //and only the views of what came or went were written
+                    const shownAfter = new Set(hitObjectViews(scenes.tracks).filter(shown))
+                    const moved = [...shownAfter].filter(view => !shownBefore.has(view))
+                        .concat([...shownBefore].filter(view => !shownAfter.has(view)))
+                    const allowed = new Set(moved.flatMap(view => [view, ...descendants(view)]))
+                    sprites.forEach((sprite, i) => {
+                        if (sprite.changes !== changes[i]) expect(allowed.has(sprite)).toBe(true)
+                    })
+                    if (frame % 37 === 0) expectFreshPaint(`frame ${frame}`)
+                }
+                expect(kept).toBeGreaterThan(500)
+            } finally {
+                harness.destroy()
+            }
+        })
+    }
+})
 
 /** The sprites under `node`, depth first: the order pixi draws them in. */
 function spritesUnder(node: FakeNode): FakeNode[] {

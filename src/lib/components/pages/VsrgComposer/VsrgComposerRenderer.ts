@@ -17,7 +17,7 @@ import {
   type Texture,
 } from 'pixi.js';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
-import { OrdinalSlots, park, spriteKind, SpriteSlots } from '$cmp/pixiSpriteSlots';
+import { OrdinalSlots, park, spriteKind, SpriteSlots, type SlotKind } from '$cmp/pixiSpriteSlots';
 import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroups';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
@@ -268,47 +268,6 @@ class HitObjectView {
   }
 }
 
-/** SpriteSlots' counterpart for hit objects; see that class for the rules both follow. */
-class HitObjectSlots {
-  private readonly views: HitObjectView[] = [];
-  private painted = 0;
-  private shown = 0;
-
-  constructor(
-    private readonly layer: Container,
-    private readonly onCreate: (view: HitObjectView) => void
-  ) {}
-
-  begin(): void {
-    this.painted = 0;
-  }
-
-  next(): HitObjectView {
-    let view = this.views[this.painted];
-    if (view === undefined) {
-      view = new HitObjectView();
-      this.views.push(view);
-      this.layer.addChild(view.container);
-      this.onCreate(view);
-    }
-    this.painted++;
-    return view;
-  }
-
-  end(): void {
-    for (let i = this.painted; i < this.shown; i++) this.views[i].park();
-    this.shown = this.painted;
-  }
-
-  destroy(): void {
-    for (const view of this.views) view.destroy();
-    this.views.length = 0;
-    this.painted = 0;
-    this.shown = 0;
-    this.layer.removeChildren();
-  }
-}
-
 /**
  * The "click to add/remove time" button at the end of the song: a sprite and a label that only
  * exist within one screen of the song's end, kept rather than rebuilt for the same reason as
@@ -475,12 +434,33 @@ export class VsrgComposerRenderer {
     }, 'static')
   );
   private readonly emptySnapPointSlots = new SpriteSlots(this.emptySnapPointLayer);
-  private readonly hitObjectSlots = new HitObjectSlots(this.hitObjectsLayer, (view) => {
-    view.container.on('pointerdown', (e: FederatedPointerEvent) => {
-      if (view.hitObject === null) return;
-      this.selectHitObject(view.hitObject, view.trackIndex, parseMouseClick(e.button));
-    });
-  });
+  /**
+   * THE HIT OBJECTS, A POOL PER TRACK (OrdinalSlots), each in its own container under
+   * hitObjectsLayer in track order, so that a later track's notes draw over an earlier one's, as
+   * one pool painted track 0's objects and then track 1's did. Within a track an object is kept on
+   * one view by its place in the track's array, which is the order a track is painted in, for as
+   * long as it is in the window: playback writes the views of the objects that come and go, and an
+   * edit that moves objects to other places in the array (adding one sorts the track) hands them
+   * other views once. Made as tracks first need one, and dropped with the rest (dropPools).
+   */
+  private readonly trackHitObjectSlots: OrdinalSlots<HitObjectView>[] = [];
+  private readonly hitObjectKind: SlotKind<HitObjectView> = {
+    create: () => {
+      const view = new HitObjectView();
+      view.container.on('pointerdown', (e: FederatedPointerEvent) => {
+        if (view.hitObject === null) return;
+        this.selectHitObject(view.hitObject, view.trackIndex, parseMouseClick(e.button));
+      });
+      return view;
+    },
+    node: (view) => view.container,
+    park: (view) => view.park(),
+    // the paint that shows it again brings it back (HitObjectView.paint)
+    unpark: () => {},
+    destroy: (view) => view.destroy(),
+  };
+  /** The places in a track's array that drawTrack found in the window; reused, never shrunk. */
+  private readonly inWindow: number[] = [];
   private readonly timelineSquareSlots = new SpriteSlots(this.timelineSquareLayer);
   private readonly timelineNoteSlots = new OrdinalSlots(
     this.timelineNotesLayer,
@@ -1206,7 +1186,9 @@ export class VsrgComposerRenderer {
   private dropPools(): void {
     this.snapPointSlots.destroy();
     this.emptySnapPointSlots.destroy();
-    this.hitObjectSlots.destroy();
+    for (const slots of this.trackHitObjectSlots) slots.destroy();
+    this.trackHitObjectSlots.length = 0;
+    for (const child of this.hitObjectsLayer.removeChildren()) child.destroy({ children: true });
     this.timelineSquareSlots.destroy();
     this.timelineNoteSlots.destroy();
     this.timelineBreakpointSlots.destroy();
@@ -1412,14 +1394,16 @@ export class VsrgComposerRenderer {
     }
     this.emptySnapPointSlots.end();
 
-    // ONE pool across every track, opened here and closed after the loop, because the slots are
-    // handed out in draw order and the draw order is track 0's objects, then track 1's - which is
-    // also what keeps a later track's notes drawing over an earlier one's.
-    this.hitObjectSlots.begin();
+    // a pool per track, in track order (see trackHitObjectSlots); those of tracks deleted since
+    // draw nothing
     for (let index = 0; index < tracks.length; index++) {
       this.drawTrack(tracks[index], index, cache, selectedHitObject);
     }
-    this.hitObjectSlots.end();
+    for (let index = tracks.length; index < this.trackHitObjectSlots.length; index++) {
+      const slots = this.trackHitObjectSlots[index];
+      slots.begin(0, -1);
+      slots.end();
+    }
 
     if (timestamp >= duration - (isHorizontal ? sizes.width : sizes.height) / scale) {
       const buttons = cache.textures.buttons;
@@ -1496,8 +1480,11 @@ export class VsrgComposerRenderer {
     // does not re-sort after a drag (its own comment says so, and names what that already costs
     // tickPlayback), so a windowed search would make the object being dragged disappear from the
     // canvas. A plain `for` costs an index read per object and allocates nothing, which is what
-    // this pass was actually about.
+    // this pass was actually about. It notes where the objects in the window are, so that their
+    // pool can be opened for the range of them before they are painted.
     const hitObjects = track.hitObjects;
+    const inWindow = this.inWindow;
+    let count = 0;
     for (let i = 0; i < hitObjects.length; i++) {
       const hitObject = hitObjects[i];
       if (
@@ -1505,14 +1492,36 @@ export class VsrgComposerRenderer {
         hitObject.timestamp > upperBound
       )
         continue;
+      inWindow[count++] = i;
+    }
+
+    let slots = this.trackHitObjectSlots[trackIndex];
+    if (slots === undefined) {
+      const layer = new Container();
+      this.hitObjectsLayer.addChild(layer);
+      slots = new OrdinalSlots(layer, 32, this.hitObjectKind);
+      this.trackHitObjectSlots[trackIndex] = slots;
+    }
+    // Kept by place in the track, unless the places in the window are far apart for how few
+    // objects there are: an object dragged out of order sits far from the rest of the array, and a
+    // ring as wide as the gap would make a view for every place in it. Then they are numbered by
+    // their order in the window instead, which is still the order they are painted in, and each
+    // keeps its view only while the window's objects stay the same.
+    const first = count > 0 ? inWindow[0] : 0;
+    const last = count > 0 ? inWindow[count - 1] : -1;
+    const byWindow = last - first >= 2 * count + 32;
+    slots.begin(byWindow ? 0 : first, byWindow ? count - 1 : last);
+    for (let k = 0; k < count; k++) {
+      const i = inWindow[k];
+      const hitObject = hitObjects[i];
       const x = isHorizontal
         ? hitObject.timestamp * scale
         : positionSizeVertical * hitObject.index + positionSizeVertical / 2;
       const y = isHorizontal
         ? positionSizeHorizontal * hitObject.index + positionSizeHorizontal / 2
         : -(hitObject.timestamp * scale - sizes.height);
-      this.hitObjectSlots
-        .next()
+      slots
+        .show(byWindow ? k : i)
         .paint(
           hitObject,
           trackIndex,
@@ -1525,6 +1534,7 @@ export class VsrgComposerRenderer {
           y
         );
     }
+    slots.end();
   }
 
   private drawTimeline(): void {
