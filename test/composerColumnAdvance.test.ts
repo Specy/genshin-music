@@ -5,13 +5,22 @@
  * against a copy of the old code - and bounds what one advance costs:
  *  - the time readout reads two running sums instead of walking the song (songLengthPrefix);
  *  - the tools' range is widened off its two ends instead of spread whole (extendColumnRange);
- *  - the layer panel's "used here" marks keep their Set while the layers stay the same.
+ *  - the layer panel's "used here" marks keep their Set while the layers stay the same;
+ *  - the keyboard's keys re-ask nothing that did not change (ComposerKeyboard's field deriveds);
+ *  - the tempo changers rebuild no button style for an unchanged changer.
  */
 import {readFileSync} from 'node:fs'
-import {describe, expect, it} from 'vite-plus/test'
-import {NoteColumn, TEMPO_CHANGERS} from './imports'
+import {flushSync, mount, unmount, type ComponentProps} from 'svelte'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
+import {ComposedSong, ComposerSettings, INSTRUMENTS, INSTRUMENTS_DATA, NoteColumn, TEMPO_CHANGERS} from './imports'
+import {reactiveProps} from './signals.svelte'
+import {Instrument} from '$lib/audio/Instrument.svelte'
+import {numberToButton} from '$core/Songs/noteIds'
+import {ThemeProvider} from '$core/theme/ThemeProvider.svelte'
 import {calculateSongLength, songLengthAt, songLengthPrefix} from '$core/utils/Utilities'
 import {extendColumnRange} from '../src/lib/components/pages/Composer/toolsRange'
+import ComposerKeyboard from '../src/lib/components/pages/Composer/ComposerKeyboard.svelte'
+import ComposerTempoChangers from '../src/lib/components/pages/Composer/ComposerTempoChangers.svelte'
 
 const COMPOSER = readFileSync('src/lib/components/pages/Composer/Composer.svelte', 'utf8')
 
@@ -154,5 +163,170 @@ describe('the layer panel\'s "used here" marks', () => {
         expect(body).toContain('const used = usedLayersMemo.start();')
         expect(body).toContain('for (const note of song.selectedColumn?.notes ?? []) used.add(note.trackIndex);')
         expect(body).toContain('return usedLayersMemo.finish();')
+    })
+})
+
+const INSTRUMENT = INSTRUMENTS[0]
+const NOTES = INSTRUMENTS_DATA[INSTRUMENT as keyof typeof INSTRUMENTS_DATA].notes
+
+/** A Set that counts how often it is asked, which is how often a key re-read its held mark. */
+class CountingSet extends Set<number> {
+    asked = 0
+    override has(value: number): boolean {
+        this.asked++
+        return super.has(value)
+    }
+}
+
+describe('the keyboard over a run of column advances', () => {
+    let targets: HTMLDivElement[] = []
+    let mounted: ReturnType<typeof mount>[] = []
+
+    beforeEach(() => {
+        targets = []
+        mounted = []
+    })
+
+    afterEach(() => {
+        mounted.forEach(component => unmount(component))
+        targets.forEach(target => target.remove())
+    })
+
+    /** A song whose columns hold: a note, a note on the other layer, nothing, nothing, a chord. */
+    function makeSong() {
+        const song = new ComposedSong('advances', [INSTRUMENT, INSTRUMENT])
+        song.addNoteAt(0, 0, NOTES[3].sounding)
+        song.addNoteAt(1, 1, NOTES[5].sounding)
+        song.addNoteAt(4, 0, NOTES[3].sounding)
+        song.addNoteAt(4, 1, NOTES[6].sounding)
+        song.addNoteAt(5, 0, NOTES[3].sounding)
+        song.addNoteAt(5, 1, NOTES[6].sounding)
+        return song
+    }
+
+    function dataFor(
+        song: ComposedSong,
+        keyboard: Instrument,
+        column: number,
+        proView: boolean,
+        heldButtons: ReadonlySet<number>
+    ): ComponentProps<typeof ComposerKeyboard>['data'] {
+        return {
+            keyboard,
+            instruments: song.instruments,
+            currentLayer: 0,
+            currentColumn: song.columns[column],
+            pitch: 'C',
+            songPitch: 'C',
+            settings: ComposerSettings.data,
+            isPlaying: true,
+            noteNameType: ComposerSettings.data.noteNameType.value,
+            heldButtons,
+            proView,
+            noteStatesCleared: false,
+        }
+    }
+
+    const functions: ComponentProps<typeof ComposerKeyboard>['functions'] = {
+        handleClick: () => {},
+        handleNoteRelease: () => {},
+        handleNoteLongPress: () => {},
+        handleNoteDrag: () => {},
+        registerNoteElement: () => {},
+        selectColumnFromDirection: () => {},
+        handleTempoChanger: () => {},
+    }
+
+    function mountKeyboard(data: ComponentProps<typeof ComposerKeyboard>['data']) {
+        const target = document.createElement('div')
+        document.body.append(target)
+        targets.push(target)
+        const props = reactiveProps({data, functions})
+        mounted.push(mount(ComposerKeyboard, {target, props}))
+        flushSync()
+        return {target, props}
+    }
+
+    for (const proView of [false, true]) {
+        it(`shows each column as a fresh keyboard would, and re-asks only what changed (${proView ? 'Pro' : 'Compressed'} View)`, () => {
+            const song = makeSong()
+            const keyboard = new Instrument(INSTRUMENT)
+            let labels = 0
+            const getNoteText = keyboard.getNoteText
+            keyboard.getNoteText = (...args) => {
+                labels++
+                return getNoteText(...args)
+            }
+            const held = new CountingSet([numberToButton(INSTRUMENT, 'C', NOTES[3].sounding)])
+            const live = mountKeyboard(dataFor(song, keyboard, 0, proView, held))
+            expect(labels).toBeGreaterThan(0)
+            labels = 0
+            held.asked = 0
+            for (const column of [1, 2, 3, 4, 5, 0]) {
+                //the page's own shape: a NEW data object per advance, the column changed and every
+                //other field carried across as the same value
+                live.props.data = {...live.props.data, currentColumn: song.columns[column]}
+                flushSync()
+                const fresh = mountKeyboard(dataFor(song, new Instrument(INSTRUMENT), column, proView, held))
+                expect(live.target.innerHTML, `column ${column}`).toBe(fresh.target.innerHTML)
+                held.asked = 0
+            }
+            //no key's label or held mark was asked again: none of them changed
+            expect(labels).toBe(0)
+            //...and a changed held set still reaches every key
+            live.props.data = {...live.props.data, heldButtons: new Set<number>()}
+            flushSync()
+            expect(live.target.querySelectorAll('[style*="var(--accent)"]')).toHaveLength(0)
+        })
+    }
+
+    it('asks the held set nothing when an advance hands over the same one', () => {
+        const song = makeSong()
+        const held = new CountingSet()
+        const live = mountKeyboard(dataFor(song, new Instrument(INSTRUMENT), 0, true, held))
+        held.asked = 0
+        for (const column of [1, 2, 3, 4, 5]) {
+            live.props.data = {...live.props.data, currentColumn: song.columns[column]}
+            flushSync()
+        }
+        expect(held.asked).toBe(0)
+    })
+})
+
+describe('the tempo changers over a run of column advances', () => {
+    let target: HTMLDivElement
+    let component: ReturnType<typeof mount> | null = null
+
+    beforeEach(() => {
+        target = document.createElement('div')
+        document.body.append(target)
+    })
+
+    afterEach(() => {
+        if (component) unmount(component)
+        component = null
+        target.remove()
+        vi.restoreAllMocks()
+    })
+
+    it('outlines the column\'s changer, and rebuilds no style while it stays the same', () => {
+        const columns = Array.from({length: 4}, () => new NoteColumn())
+        const other = TEMPO_CHANGERS[1]
+        columns[3].tempoChanger = other.id
+        const props = reactiveProps({currentColumn: columns[0], handleTempoChanger: () => {}})
+        component = mount(ComposerTempoChangers, {target, props})
+        flushSync()
+        const outlined = () =>
+            [...target.querySelectorAll('button')].findIndex(button => button.style.outline.includes('3px'))
+        expect(outlined()).toBe(TEMPO_CHANGERS.findIndex(changer => changer.id === columns[0].tempoChanger))
+        const themeReads = vi.spyOn(ThemeProvider, 'get')
+        for (const column of [1, 2]) {
+            props.currentColumn = columns[column]
+            flushSync()
+        }
+        expect(themeReads).not.toHaveBeenCalled()
+        props.currentColumn = columns[3]
+        flushSync()
+        expect(outlined()).toBe(TEMPO_CHANGERS.indexOf(other))
     })
 })

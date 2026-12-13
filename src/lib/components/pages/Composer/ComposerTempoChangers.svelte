@@ -30,6 +30,11 @@
     handleTempoChanger: (tempoChanger: (typeof game.composer.tempoChangers)[number]) => void;
     songLocked?: boolean;
   } = $props();
+  // THE ONE THING THE BUTTONS READ OFF THE COLUMN, as a derived of its own: `currentColumn` is the
+  // selected column, a different object on every column advance, and a button style that read it
+  // directly would rebuild every button's colours (theme lookups included) on each one to draw the
+  // same outline. The derived hands on only a changer that changed.
+  const currentChanger = $derived(currentColumn.tempoChanger);
 </script>
 
 <div class="tempo-changers-wrapper">
@@ -42,7 +47,7 @@
       onclick={() => handleTempoChanger(tempoChanger)}
       style="{tempoChanger.changer === 1
         ? `background-color:${ThemeProvider.get('primary').toString()};color:${ThemeProvider.getText('primary').toString()}`
-        : `background-color:#${tempoChanger.color.toString(16)}`};outline:{currentColumn.tempoChanger ===
+        : `background-color:#${tempoChanger.color.toString(16)}`};outline:{currentChanger ===
       tempoChanger.id
         ? `3px ${ThemeProvider.get('composer_accent').toString()} solid`
         : 'unset'};outline-offset:-3px"
