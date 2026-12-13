@@ -17,7 +17,7 @@ import {
   type Texture,
 } from 'pixi.js';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
-import { SpriteSlots } from '$cmp/pixiSpriteSlots';
+import { park, SpriteSlots } from '$cmp/pixiSpriteSlots';
 import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroups';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
@@ -119,7 +119,9 @@ export interface VsrgComposerRendererState extends VsrgSongRenderState {
 /**
  * One drawn hit object: the tap sprite, the held note's trail and its two caps, and the selection
  * ring - all of them present for the whole life of the slot, with the half this occupant does not
- * use hidden rather than removed.
+ * use PARKED off the canvas (PARKED_X in pixiSpriteSlots.ts) rather than removed or hidden: hiding
+ * a sprite rebuilds the scrolling render group's instructions, and a slot can change between a tap
+ * and a hold, selected and not, from one frame to the next.
  *
  * CHILD ORDER IS DRAW ORDER (pixi renders a container's children in array order and `zIndex`
  * decides nothing unless the parent sets sortableChildren, which nothing here does), and it is the
@@ -127,30 +129,31 @@ export interface VsrgComposerRendererState extends VsrgSongRenderState {
  * held note drew its ring as the last child of its own container, AFTER both caps. That is why
  * there are two ring slots rather than one moved between two depths - a slot pool's child order
  * has to be fixed for the pool to be free, and `isHeld` flips per frame. One of the two is always
- * hidden, and the rings are drawn strictly larger than either hit-object texture
+ * parked, and the rings are drawn strictly larger than either hit-object texture
  * (VsrgCanvasCache.generateSelectionRings), so the pair is the same pixels either way.
  *
  * EVENT SHAPE, also reproduced rather than simplified: the container is the interactive one and
  * carries the only handler, so `event.target` is stable no matter which half is showing.
  *
- * EVERY CHILD STAYS `passive`, rings included, and 'none' is the wrong mode for any of them. A
- * passive sprite is still hit-tested (pixi only prunes a passive container that ALSO has
- * `interactiveChildren` off) and resolves the hit to its nearest interactive ancestor, which is
- * this container - so the whole footprint of a slot, ring annulus and all, lands on the handler
- * above. 'none' prunes the sprite outright, and since a base Container has no `containsPoint` the
- * hit then falls PAST this view to the snap-point layer, whose sprites tile the canvas edge to
- * edge: because the rings are drawn larger than the hit-object texture and both are anchored at
- * the object's timestamp, that annulus's leading half sits in the PREVIOUS snap point's column, so
- * a click on the selected note's own ring created a note one column back (or, right-clicked,
- * deleted whatever was there). The pre-pool code had a tap's ring as a sibling of the scroll
- * container, where passive meant "absorbed, and the container has no handler"; there is no depth
- * left here that absorbs without acting, so re-selecting the already-selected note is the
- * deliberate resting state.
+ * EVERY CHILD SHOWN IS `passive`, rings included, and 'none' is the wrong mode for any of them. (A
+ * parked child is 'none', which prunes it from hit testing where hiding it did, and so does a
+ * parked view: see PARKED_X.) A passive sprite is still hit-tested (pixi only prunes a passive
+ * container that ALSO has `interactiveChildren` off) and resolves the hit to its nearest
+ * interactive ancestor, which is this container - so the whole footprint of a slot, ring annulus
+ * and all, lands on the handler above. 'none' prunes the sprite outright, and since a base
+ * Container has no `containsPoint` the hit then falls PAST this view to the snap-point layer, whose
+ * sprites tile the canvas edge to edge: because the rings are drawn larger than the hit-object
+ * texture and both are anchored at the object's timestamp, that annulus's leading half sits in the
+ * PREVIOUS snap point's column, so a click on the selected note's own ring created a note one
+ * column back (or, right-clicked, deleted whatever was there). The pre-pool code had a tap's ring
+ * as a sibling of the scroll container, where passive meant "absorbed, and the container has no
+ * handler"; there is no depth left here that absorbs without acting, so re-selecting the
+ * already-selected note is the deliberate resting state.
  */
 class HitObjectView {
   readonly container = new Container();
   /**
-   * What this slot is showing, or null while it is hidden. The pointer handler reads it off the
+   * What this slot is showing, or null while it is parked. The pointer handler reads it off the
    * VIEW rather than closing over a hit object, which is what a pooled slot needs: a per-draw
    * closure would be an allocation per visible object per frame, and a closure captured once would
    * name the object the slot held when it was created.
@@ -180,9 +183,10 @@ class HitObjectView {
   }
 
   /**
-   * Writes everything the visible half of this slot needs. The hidden half is left carrying the
-   * previous occupant's values deliberately - it is invisible AND pruned from hit testing while
-   * hidden, and the paint that reveals it writes it in the same call.
+   * Writes everything the shown half of this slot needs, and parks the rest. The parked half is
+   * left carrying the previous occupant's values deliberately - it is off the canvas AND pruned from
+   * hit testing while parked, and the paint that shows it writes it in the same call, its place
+   * included.
    *
    * POSITIONAL, not an object of named values: it runs for every visible hit object on every frame
    * of playback, and an object built per call is garbage at that rate.
@@ -200,15 +204,15 @@ class HitObjectView {
   ): void {
     this.hitObject = hitObject;
     this.trackIndex = trackIndex;
-    this.container.visible = true;
+    // where park() put it, if it did: the parts are placed in the container's own space
+    this.container.x = 0;
+    this.container.eventMode = 'static';
     const isHeld = hitObject.isHeld;
-    this.trail.visible = isHeld;
-    this.startCap.visible = isHeld;
-    this.endCap.visible = isHeld;
-    this.tap.visible = !isHeld;
-    this.ringUnder.visible = isSelected && !isHeld;
-    this.ringOver.visible = isSelected && isHeld;
     if (isHeld) {
+      park(this.tap);
+      this.trail.eventMode = 'passive';
+      this.startCap.eventMode = 'passive';
+      this.endCap.eventMode = 'passive';
       const trail = this.trail;
       trail.texture = cache.getHeldTrailCache(color);
       if (isHorizontal) {
@@ -232,20 +236,30 @@ class HitObjectView {
       this.endCap.x = isHorizontal ? (hitObject.timestamp + hitObject.holdDuration) * scale : x;
       this.endCap.y = isHorizontal ? y : y - hitObject.holdDuration * scale;
     } else {
+      park(this.trail);
+      park(this.startCap);
+      park(this.endCap);
+      this.tap.eventMode = 'passive';
       this.tap.texture = cache.getHitObjectCache(color);
       this.tap.anchor = 0.5;
       this.tap.x = x;
       this.tap.y = y;
     }
+    park(isHeld ? this.ringUnder : this.ringOver);
     const ring = isHeld ? this.ringOver : this.ringUnder;
+    if (!isSelected) {
+      park(ring);
+      return;
+    }
+    ring.eventMode = 'passive';
     ring.texture = cache.getSelectionRingsCache(color);
     ring.anchor = 0.5;
     ring.x = x;
     ring.y = y;
   }
 
-  hide(): void {
-    this.container.visible = false;
+  park(): void {
+    park(this.container);
     this.hitObject = null;
   }
 
@@ -282,7 +296,7 @@ class HitObjectSlots {
   }
 
   end(): void {
-    for (let i = this.painted; i < this.shown; i++) this.views[i].hide();
+    for (let i = this.painted; i < this.shown; i++) this.views[i].park();
     this.shown = this.painted;
   }
 
@@ -314,7 +328,7 @@ class TimeButtonView {
   }
 
   paint(texture: Texture, text: string, x: number, y: number, width: number, height: number): void {
-    this.container.visible = true;
+    this.container.eventMode = 'static';
     this.container.x = x;
     this.container.y = y;
     this.sprite.texture = texture;
@@ -325,8 +339,9 @@ class TimeButtonView {
     this.label.y = height / 2;
   }
 
-  hide(): void {
-    this.container.visible = false;
+  /** Parked rather than hidden, as a hit object's view is (see HitObjectView). */
+  park(): void {
+    park(this.container);
   }
 
   destroy(): void {
@@ -429,14 +444,17 @@ export class VsrgComposerRenderer {
   private readonly timelineBreakpointsLayer = new Container();
   private readonly timelineMarkersLayer = new Container();
 
-  private readonly snapPointSlots = new SpriteSlots(this.snapPointsLayer, (sprite) => {
-    sprite.eventMode = 'static';
-    // ONE handler per sprite, bound when the pool grows rather than per draw. It reads the sprite
-    // and the live sizes/orientation off `this` instead of the values the drawing loop had in
-    // scope, which is the same answer: every one of them is a field the next draw would have
-    // recomputed anyway.
-    sprite.on('pointertap', this.handleSnapPointClick);
-  });
+  private readonly snapPointSlots = new SpriteSlots(
+    this.snapPointsLayer,
+    (sprite) => {
+      // ONE handler per sprite, bound when the pool grows rather than per draw. It reads the
+      // sprite and the live sizes/orientation off `this` instead of the values the drawing loop
+      // had in scope, which is the same answer: every one of them is a field the next draw would
+      // have recomputed anyway.
+      sprite.on('pointertap', this.handleSnapPointClick);
+    },
+    'static'
+  );
   private readonly emptySnapPointSlots = new SpriteSlots(this.emptySnapPointLayer);
   private readonly hitObjectSlots = new HitObjectSlots(this.hitObjectsLayer, (view) => {
     view.container.on('pointerdown', (e: FederatedPointerEvent) => {
@@ -1404,8 +1422,8 @@ export class VsrgComposerRenderer {
         buttons.height
       );
     } else {
-      this.addTimeButton?.hide();
-      this.removeTimeButton?.hide();
+      this.addTimeButton?.park();
+      this.removeTimeButton?.park();
     }
   }
 
@@ -1505,7 +1523,9 @@ export class VsrgComposerRenderer {
     const relativeTimestampPosition = timestamp / duration;
 
     this.timelineSquareSlots.begin();
-    this.timelineSquareSlots.next(cache.textures.timeline.square!);
+    const square = this.timelineSquareSlots.next(cache.textures.timeline.square!);
+    square.x = 0;
+    square.y = 0;
     this.timelineSquareSlots.end();
 
     this.timelineNotesLayer.x = -timestamp * sizes.scaling + PLAY_BAR_OFFSET;

@@ -38,16 +38,17 @@ export function isParked(node: Container): boolean {
  * happens to occupy it. What scrolls past in numbers belongs in {@link OrdinalSlots} instead, which
  * keeps an object on one sprite for as long as it is drawn.
  *
- * A draw paints slot 0, 1, 2... in the order it walks its objects, and hides the slots past the
- * last one it painted. Within one pool, draw order is paint order. Across pools it is the order of
- * their layers, which the owner adds to its scene once, so an owner that splits one kind of object
- * over several pools has chosen how they stack.
+ * A draw paints slot 0, 1, 2... in the order it walks its objects, and parks the slots past the
+ * last one it painted (PARKED_X): hiding them would rebuild the render group's instructions
+ * whenever the count of what it draws changed. Within one pool, draw order is paint order. Across
+ * pools it is the order of their layers, which the owner adds to its scene once, so an owner that
+ * splits one kind of object over several pools has chosen how they stack.
  *
  * THE PAINT RULE IS ColumnView'S (ComposerRenderer): a slot can hold a different occupant from one
  * paint to the next, so every property that varies from occupant to occupant is written on every
- * paint. "Set it only if it changed" is how a slot ends up showing the previous occupant's texture
- * or place. pixi's setters return at once on an unchanged value, so a paint that changes nothing
- * hands pixi nothing to do.
+ * paint, `x` included, which is also what brings a parked slot back. "Set it only if it changed" is
+ * how a slot ends up showing the previous occupant's texture or place. pixi's setters return at
+ * once on an unchanged value, so a paint that changes nothing hands pixi nothing to do.
  *
  * Slots grow on demand and are never shrunk. What DOES destroy them is the owner's texture cache
  * being replaced: every sprite here borrows a texture the cache owns, so the pool is dropped with
@@ -56,13 +57,15 @@ export function isParked(node: Container): boolean {
 export class SpriteSlots {
   private readonly sprites: Sprite[] = [];
   private painted = 0;
-  /** How many slots are currently visible; the rest are hidden, not removed. */
+  /** How many slots are shown; the rest are parked, not removed. */
   private shown = 0;
 
   constructor(
     private readonly layer: Container,
     /** Runs once per sprite, when the pool grows - never per paint. Only for what never varies. */
-    private readonly onCreate?: (sprite: Sprite) => void
+    private readonly onCreate?: (sprite: Sprite) => void,
+    /** What a shown sprite takes pointer events as; a parked one takes none (PARKED_X). */
+    private readonly eventMode: 'passive' | 'static' = 'passive'
   ) {}
 
   begin(): void {
@@ -73,18 +76,21 @@ export class SpriteSlots {
     let sprite = this.sprites[this.painted];
     if (sprite === undefined) {
       sprite = new Sprite(texture);
+      sprite.eventMode = this.eventMode;
       this.sprites.push(sprite);
       this.layer.addChild(sprite);
       this.onCreate?.(sprite);
+    } else if (this.painted >= this.shown) {
+      // parked: the caller's paint writes its place
+      sprite.eventMode = this.eventMode;
     }
     this.painted++;
     sprite.texture = texture;
-    sprite.visible = true;
     return sprite;
   }
 
   end(): void {
-    for (let i = this.painted; i < this.shown; i++) this.sprites[i].visible = false;
+    for (let i = this.painted; i < this.shown; i++) park(this.sprites[i]);
     this.shown = this.painted;
   }
 

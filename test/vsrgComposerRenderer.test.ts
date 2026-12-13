@@ -77,9 +77,12 @@ import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 const counters = vi.hoisted(() => ({
     constructed: {containers: 0, sprites: 0, texts: 0, graphics: 0},
     destroyed: {containers: 0, sprites: 0, texts: 0, graphics: 0},
+    /** How many times a container's `visible` was flipped: each one rebuilds a render group. */
+    visibilityFlips: 0,
     reset() {
         this.constructed = {containers: 0, sprites: 0, texts: 0, graphics: 0}
         this.destroyed = {containers: 0, sprites: 0, texts: 0, graphics: 0}
+        this.visibilityFlips = 0
     },
 }))
 
@@ -97,7 +100,7 @@ const pixi = vi.hoisted(() => {
         //pruned and lets the click reach whatever is behind it
         eventMode = 'passive'
         hitArea: unknown
-        visible = true
+        private shownFlag = true
         x = 0
         y = 0
         width = 0
@@ -120,6 +123,15 @@ const pixi = vi.hoisted(() => {
 
         constructor() {
             counters.constructed.containers++
+        }
+
+        get visible(): boolean {
+            return this.shownFlag
+        }
+
+        set visible(value: boolean) {
+            if (value !== this.shownFlag) counters.visibilityFlips++
+            this.shownFlag = value
         }
 
         get isRenderGroup(): boolean {
@@ -310,6 +322,7 @@ import {canvasPaint, rgbHex} from '$cmp/pages/VsrgComposer/canvasOpacity'
 import {assertNoLiveAliasing} from './noAliasing'
 import {captureVsrgSongState} from '$cmp/pages/VsrgComposer/vsrgSongRenderState'
 import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
+import {PARKED_X} from '$cmp/pixiSpriteSlots'
 import {vsrgComposerStore} from '$stores/VsrgComposerStore.svelte'
 import {
     VsrgComposerRenderer,
@@ -425,6 +438,11 @@ function descendants(node: FakeNode): FakeNode[] {
 /** The pooled hit objects in a scene: the only thing in one that carries a `pointerdown`. */
 function hitObjectViews(scene: FakeNode): FakeNode[] {
     return descendants(scene).filter(child => child.listeners.includes('pointerdown'))
+}
+
+/** Whether a pooled object is drawn: neither hidden nor parked off the canvas (PARKED_X). */
+function shown(node: FakeNode): boolean {
+    return node.visible && node.x !== PARKED_X
 }
 
 /**
@@ -811,12 +829,42 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
     })
 
     /**
+     * Hiding a pooled object, and showing it again, rebuilds its render group's instructions, so
+     * whatever a draw stops drawing is parked off the canvas instead (PARKED_X): over a window moving
+     * through notes, the snap grid, the start of the song and its end, with a hit object selected
+     * and one turned from a tap into a hold, no `visible` is flipped.
+     */
+    it('parks what it stops drawing instead of hiding it', async () => {
+        const harness = await mount(SIZED)
+        try {
+            for (let i = 0; i < 40; i++) harness.song.createHitObjectInTrack(i % 2, 200 + i * 230, i % 4)
+            harness.props.selectedHitObject = harness.song.tracks[0].hitObjects[3]
+            harness.push()
+            harness.display.frames(1)
+            counters.reset()
+            for (let timestamp = 0; timestamp <= 10000; timestamp += 37) {
+                if (timestamp === 2072) {
+                    const hitObject = harness.song.tracks[1].hitObjects[5]
+                    harness.song.extendHeldHitObject(hitObject, 400)
+                }
+                harness.seek(timestamp)
+            }
+            for (let timestamp = 10000; timestamp >= 0; timestamp -= 411) harness.seek(timestamp)
+            expect(counters.visibilityFlips).toBe(0)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    /**
      * The pooled hit object is ONE interactive container over six sprites, so every pixel it draws
      * has to resolve to that container. A sprite set to 'none' is pruned from hit testing instead of
      * absorbed, and since the container itself has no hitArea the click then falls past the whole
      * view to the snap-point layer beneath - whose sprites tile the canvas - so a click on the
      * selection ring's visible edge (drawn wider than the note, and so overhanging into the previous
-     * column) edited the song at a timestamp the user never pointed at.
+     * column) edited the song at a timestamp the user never pointed at. What a view does not draw
+     * is parked, and 'none' is right for that: pruned from hit testing exactly where a hidden part
+     * was, and nowhere a click can land.
      */
     it('keeps every part of a hit object hit-testable, so no click falls through to the grid', async () => {
         const harness = await mount()
@@ -829,13 +877,16 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
             let painted = 0
             for (let timestamp = 1000; timestamp <= 1400; timestamp += 25) {
                 harness.seek(timestamp)
-                painted += hitObjectViews(tracks).filter(view => view.visible).length
+                painted += hitObjectViews(tracks).filter(shown).length
+                for (const view of hitObjectViews(tracks)) {
+                    expect(view.children.length).toBeGreaterThan(0)
+                    expect(view.eventMode).toBe(shown(view) ? 'static' : 'none')
+                    if (!shown(view)) continue
+                    for (const part of descendants(view)) expect(part.eventMode).toBe(shown(part) ? 'passive' : 'none')
+                    expect(descendants(view).filter(shown).length).toBeGreaterThan(0)
+                }
             }
             expect(painted).toBeGreaterThan(0)
-            for (const view of hitObjectViews(tracks)) {
-                expect(view.children.length).toBeGreaterThan(0)
-                for (const part of descendants(view)) expect(part.eventMode).not.toBe('none')
-            }
         } finally {
             harness.destroy()
         }
@@ -1074,7 +1125,7 @@ describe('VsrgComposerRenderer makes nothing in a steady frame', () => {
             //not vacuous: every one of those frames was drawn, with hit objects and both buttons on
             //screen, each button labelled
             expect(harness.app.render.mock.calls.length).toBe(renders + 40)
-            expect(hitObjectViews(scenes.tracks).filter(view => view.visible).length).toBeGreaterThan(0)
+            expect(hitObjectViews(scenes.tracks).filter(shown).length).toBeGreaterThan(0)
             const labels = timeLabels(scenes.tracks)
             expect(labels.length).toBe(2)
             for (const label of labels) expect(Reflect.get(label, 'text')).not.toBe('')
