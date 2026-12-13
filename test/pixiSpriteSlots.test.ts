@@ -240,6 +240,56 @@ describe('OrdinalSlots', () => {
         }
     })
 
+    it('says which object an ordinal is still drawn with, for an owner that repaints only what changed', () => {
+        const h = harness(8)
+        //before any paint, and for an ordinal it cannot hold
+        expect(h.pool.holding(0)).toBeUndefined()
+        expect(h.pool.holding(-1)).toBeUndefined()
+        h.paint(0, 4, range(0, 4))
+        for (const n of range(0, 4)) expect(h.pool.holding(n)).toBe(h.spriteOf(n))
+        expect(h.pool.holding(5)).toBeUndefined()
+        //16 shares its place with 0 (2C apart) and is not held by 0's sprite
+        expect(h.pool.holding(16)).toBeUndefined()
+        //a paint that keeps what it holds - writes nothing to it, shows it - and paints the rest
+        work.changes = work.structure = 0
+        h.pool.begin(2, 7)
+        let kept = 0
+        for (const n of range(2, 7)) {
+            const held = h.pool.holding(n)
+            if (held !== undefined) kept++
+            const sprite = h.pool.show(n)
+            if (held === undefined) sprite.x = n
+            else expect(sprite).toBe(held)
+        }
+        h.pool.end()
+        expect(kept).toBe(3)
+        expect(h.onScreen()).toEqual(range(2, 7))
+        //5, 6 and 7 placed, 0 and 1 parked: what a paint that wrote every ordinal would have changed
+        expect(work).toMatchObject({changes: 5, structure: 0})
+        //...and what end() parked is held no more
+        expect(h.pool.holding(0)).toBeUndefined()
+        expect(h.pool.holding(1)).toBeUndefined()
+        expect(h.pool.holding(7)).toBe(h.pool.show(7))
+    })
+
+    it('holds nothing after a begin that grew it, so that an owner keeping what it holds paints every ordinal again', () => {
+        const h = harness(4)
+        h.paint(0, 3, range(0, 3))
+        h.pool.begin(0, 9)
+        for (const n of range(0, 9)) expect(h.pool.holding(n)).toBeUndefined()
+        for (const n of range(0, 9)) h.pool.show(n).x = n
+        h.pool.end()
+        expect(h.onScreen()).toEqual(range(0, 9))
+        for (const n of range(0, 9)) expect(h.pool.holding(n)).toBeDefined()
+    })
+
+    it('holds nothing after it is destroyed', () => {
+        const h = harness(4)
+        h.paint(0, 3, range(0, 3))
+        h.pool.destroy()
+        for (const n of range(0, 3)) expect(h.pool.holding(n)).toBeUndefined()
+    })
+
     it('destroys its sprites and keeps its two containers', () => {
         const h = harness(4)
         h.paint(0, 3, range(0, 3))

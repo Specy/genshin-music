@@ -141,6 +141,9 @@ export interface SlotKind<T> {
  * every object drawn, `x` included. pixi's setters return at once on an unchanged value, and an
  * object now receives the same values frame after frame, so a steady paint hands pixi nothing.
  * After the paint, `end` parks every object that was drawn by the last paint and not by this one.
+ * An owner whose objects are costly to paint and keep their picture while their ordinal stays (the
+ * Composer's columns) may instead ask `holding` and leave an object it finds as it is: what it must
+ * still do is `show` every ordinal it draws, or `end` parks it.
  *
  * THE WHOLE RING IS MADE AT ITS FIRST USE, parked, each container's children in slot order, and
  * kept until the pool is destroyed, which its owner does with the texture cache they borrow from.
@@ -211,6 +214,23 @@ export class OrdinalSlots<T> {
       this.layer.swapChildren(this.halves[0], this.halves[1]);
       this.top = top;
     }
+  }
+
+  /**
+   * The object ordinal `n` is still drawn with, or undefined when it has none: for an owner that
+   * repaints only what changed, which keeps an object it finds here as it is (and still hands `n`
+   * to `show`, to keep it drawn) and paints one it does not. Every object the last paint showed
+   * holds its ordinal until the next paint's `end`, so between paints this is what is on screen.
+   *
+   * ASKED AFTER `begin` IT ANSWERS FOR THE NEW PAINT, which is the order an owner asks in: a begin
+   * that had to grow the pool has parked every object and taken it off the ring, so nothing is held
+   * and everything is painted afresh. An ordinal sharing its place with one the last paint drew
+   * (they are 2C apart) is not held either, and `show` hands that object over without parking it.
+   */
+  holding(n: number): T | undefined {
+    if (n < 0) return undefined;
+    const place = n % (2 * this.capacity);
+    return this.owner[place] === n ? this.items[place] : undefined;
   }
 
   /** The object that draws ordinal `n` in this paint; the caller writes all of it, `x` included. */
