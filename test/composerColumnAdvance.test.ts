@@ -4,7 +4,8 @@
  * and everything that reads it re-runs. Each fix below keeps the old answer exactly - compared here
  * against a copy of the old code - and bounds what one advance costs:
  *  - the time readout reads two running sums instead of walking the song (songLengthPrefix);
- *  - the tools' range is widened off its two ends instead of spread whole (extendColumnRange).
+ *  - the tools' range is widened off its two ends instead of spread whole (extendColumnRange);
+ *  - the layer panel's "used here" marks keep their Set while the layers stay the same.
  */
 import {readFileSync} from 'node:fs'
 import {describe, expect, it} from 'vite-plus/test'
@@ -139,5 +140,19 @@ describe('the tools\' range', () => {
             ]).toContain(write)
         }
         expect(code).not.toContain('...selectedColumns')
+    })
+})
+
+describe('the layer panel\'s "used here" marks', () => {
+    it('fill a memo from the selected column\'s notes, which keeps the Set while the layers stay', () => {
+        //NumberSetMemo itself is pinned in test/composerHeldButtons.test.ts; what the page fills it
+        //with is the old `new Set(notes.map(note => note.trackIndex))`, member for member
+        expect(COMPOSER).toContain('const usedLayersMemo = new NumberSetMemo(NO_USED_LAYERS);')
+        const from = COMPOSER.indexOf('const usedLayersInSelectedColumn = $derived.by(() => {')
+        expect(from).toBeGreaterThan(-1)
+        const body = COMPOSER.slice(from, COMPOSER.indexOf('\n  });', from))
+        expect(body).toContain('const used = usedLayersMemo.start();')
+        expect(body).toContain('for (const note of song.selectedColumn?.notes ?? []) used.add(note.trackIndex);')
+        expect(body).toContain('return usedLayersMemo.finish();')
     })
 })

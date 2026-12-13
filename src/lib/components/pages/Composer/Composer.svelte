@@ -11,6 +11,11 @@
    */
   const NO_HELD_BUTTONS: ReadonlySet<number> = new Set<number>();
   /**
+   * InstrumentControls' "used in the selected column" marks when the column has no note: one Set,
+   * for the reason NO_HELD_BUTTONS is one (see `usedLayersInSelectedColumn`). Never written.
+   */
+  const NO_USED_LAYERS: ReadonlySet<number> = new Set<number>();
+  /**
    * The canvas' cut band while no cut is pending (`cutColumnIndexes`): ONE array, for the reason
    * NO_HELD_BUTTONS is one Set - the renderer compares the band by identity and repaints its whole
    * window when it moves, so an empty band must stay the same empty array. Never written.
@@ -113,7 +118,7 @@
     type ComposerPopoverAnchor,
     type ScreenRect,
   } from './composerInput';
-  import { HeldButtonsReader, longestSpansByTrack } from './heldButtons';
+  import { HeldButtonsReader, longestSpansByTrack, NumberSetMemo } from './heldButtons';
   import { extendColumnRange } from './toolsRange';
   import {
     HeldNoteRegistry,
@@ -508,10 +513,17 @@
    */
   const songLengthSums = $derived(songLengthPrefix(song.columns, settings.bpm.value));
   const songLength = $derived(songLengthAt(songLengthSums, song.selected));
+  /**
+   * Rebuilt whenever the song graph or the selected column changes; the instrument panel only
+   * needs membership checks, not a reactive collection of its own. Through a NumberSetMemo, so a
+   * column that uses the same layers as the one before - most of a playback's advances - hands the
+   * panel the same Set and none of its rows re-asks (an empty column, NO_USED_LAYERS).
+   */
+  const usedLayersMemo = new NumberSetMemo(NO_USED_LAYERS);
   const usedLayersInSelectedColumn = $derived.by(() => {
-    // Rebuilt as one immutable value whenever the song graph or selected column changes; the
-    // instrument panel only needs membership checks, not a reactive collection of its own.
-    return new Set(song.selectedColumn?.notes.map((note) => note.trackIndex) ?? []);
+    const used = usedLayersMemo.start();
+    for (const note of song.selectedColumn?.notes ?? []) used.add(note.trackIndex);
+    return usedLayersMemo.finish();
   });
 
   // No refreshSong() any more (2026-08-06 reactive-model plan, phase 1). ComposedSong publishes
