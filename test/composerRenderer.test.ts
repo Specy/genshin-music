@@ -96,9 +96,10 @@ const isRowBandWidth = (width: number) =>
  * outside the pixi scene graph that blank the canvas on their own: what the Application clears to
  * behind the columns, and the canvas ELEMENT's whole inline style.
  *
- * Deliberate omissions, each of them somewhere a defect can sit unseen. What a hidden object still
- * holds: a hidden sprite reads as absent, which is what lets a pooled view keep more note sprites
- * than its column needs. (The TIMELINE canvas' clear colour used to be one of these and is now
+ * Deliberate omissions, each of them somewhere a defect can sit unseen. What a hidden or parked
+ * object still holds: a sprite that is hidden or at PARKED_X reads as absent (draws()), which is
+ * what lets a pooled view keep more note sprites than its column needs, and the pool keep views
+ * for columns that left the window. (The TIMELINE canvas' clear colour used to be one of these and is now
  * COVERED rather than dropped: there is one canvas and one clear colour, stated above, and the
  * strip's own background op states the rest.) Pixels: nothing rasterises, so two textures differ by the cache slot they came
  * from rather than by what they look like. And whatever the fakes below do not model at all - the
@@ -1348,9 +1349,9 @@ interface PaintedSpriteData {
 }
 
 /**
- * A sprite slot of a column view. A hidden sprite draws nothing and reads as null - which is what
- * lets a pooled view keep a hidden overlay, or more note sprites than its current column needs,
- * without that being part of the scene.
+ * A sprite slot of a column view. A hidden or parked sprite draws nothing and reads as null - which
+ * is what lets a pooled view keep a parked overlay, or more note sprites than its current column
+ * needs, without that being part of the scene.
  */
 type PaintedSprite = PaintedSpriteData | null
 
@@ -3207,7 +3208,7 @@ describe('ComposerRenderer repaints from a diff of two moments, on one stable so
  * An earlier version of this part produced its reference by toggling isRecordingAudio on the SAME
  * renderer, which hides the stage without releasing or destroying the pool - so the "rebuild"
  * repainted through the very views the incremental path had just left behind, and every stale
- * property compared equal to itself. Measured: with ColumnView.paint no longer hiding the note
+ * property compared equal to itself. Measured: with ColumnView.paint no longer parking the note
  * sprites a shorter column does not need, that version passed every test in this file.
  */
 describe('every repaint leaves the scene a freshly mounted renderer paints in one go', () => {
@@ -3953,7 +3954,7 @@ describe('the pooled column views', () => {
             harness.push()
             for (const kinds of harness.columnChildKinds()) {
                 //background, selection overlay and breakpoint marker, then one tail Graphics, then
-                //the note sprites - hidden ones included, which is what separates this from the
+                //the note sprites - parked ones included, which is what separates this from the
                 //same destructuring in describeColumn. `zIndex` decides nothing here: pixi only
                 //sorts a container's children when the PARENT sets sortableChildren, and nothing in
                 //this renderer does.
@@ -4263,20 +4264,33 @@ describe('the column pool kept by index', () => {
         const context = makeContext()
         context.props.smoothScroll = true
         context.props.isPlaying = false
+        //WHAT A VIEW HANDS FROM ONE COLUMN TO THE NEXT, varied on purpose, so that every child a
+        //view parks and shows again is exercised: breakpoint markers on some columns, the tools
+        //band's overlay on two, a third note on every fifth, a cut band on one
+        const song = context.song
+        song.breakpoints = [0, 42, 61, 74]
+        for (let column = 0; column < song.columns.length; column += 5) {
+            song.addNoteAt(column, 1, numberOf(12, 1))
+        }
+        context.props.selectedColumns = [66, 67]
+        context.props.cutColumns = [83]
         const harness = await mount(context)
         try {
             harness.push()
-            const song = harness.context.song
             const props = harness.context.props
-            //every view of the ring painted once, so none still grows a note sprite
+            //every column the glide will draw painted once on the view it will be drawn on, so that
+            //no view still grows a note sprite (a view is the place `index mod ring`, whatever came
+            //before) - and then back to where the glide starts
             for (let step = 0; step < 26; step++) {
                 song.selected -= 1
                 harness.push()
             }
-            for (let step = 0; step < 26; step++) {
+            for (let step = 0; step < 66; step++) {
                 song.selected += 1
                 harness.push()
             }
+            song.selected = 40
+            harness.push()
             const WHOLE = Math.round(60000 / BPM)
             props.playbackAnchorGeneration += 1
             props.playbackColumnStartMs = performance.now()
@@ -4300,8 +4314,14 @@ describe('the column pool kept by index', () => {
             //the newest generation's half goes on top once every `capacity` columns
             const swaps = Math.floor(lastAfter / capacity) - Math.floor(lastBefore / capacity)
             expect(swaps).toBeGreaterThan(0)
-            expect({added: counters.structure.added, removed: counters.structure.removed, swapped: counters.structure.swapped})
-                .toEqual({added: 0, removed: 0, swapped: swaps})
+            expect(counters.structure).toEqual({added: 0, removed: 0, swapped: swaps, visibleFlips: 0})
+            //...and the picture the views were handed is the right one
+            expectAscending(harness)
+            const scene = harness.paintedScene().notes.columns
+            expect(scene.filter(column => column.breakpoint !== null).map(column => column.index))
+                .toEqual([61, 74].filter(index => drawnAfter.includes(index)))
+            expect(scene.filter(column => column.overlay !== null).map(column => column.index))
+                .toEqual([66, 67, 83].filter(index => drawnAfter.includes(index)))
         } finally {
             harness.destroy()
         }
@@ -5181,7 +5201,7 @@ describe('the entry condition is the structure version, not the per-column count
 /**
  * The drawn columns carrying the SELECTED overlay: overlay slot 2 at alpha 0.8, which is what
  * ColumnView.paintSelection draws for a selected column and never for a tools-only one (slot 3 at
- * 0.4). A hidden overlay reads as null, which is what an unselected column has.
+ * 0.4). A parked overlay reads as null, which is what an unselected column has.
  *
  * Returned as a LIST rather than as the one column, because "no column carries it" is the correct
  * state with smooth scrolling on and has to be assertable rather than a thrown error.

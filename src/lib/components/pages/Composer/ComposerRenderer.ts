@@ -1718,20 +1718,31 @@ interface ScrollSegment {
  * produced by nesting the overlay and the breakpoint marker inside the background Sprite and adding
  * the rest as siblings.
  *
- * paint() writes the view's own placement and presentation (the container's x, y, alpha and
- * visible) and every property of a child that varies from column to column - the background's
- * texture, the overlay's texture, alpha and visibility, the marker's texture and visibility, and
- * each note sprite's texture, row and alpha - whether or not THIS column uses it: an unused overlay
- * is hidden, a surplus note sprite is hidden. Writing them without first checking what the view
- * already holds is what makes a reused view safe; a "set it only if it changed" paint is how a pool
- * ends up showing the previous occupant's texture, alpha or row.
+ * paint() writes the view's own placement and presentation (the container's x, y and alpha) and
+ * every property of a child that varies from column to column - the background's texture, the
+ * overlay's texture, alpha and place, the marker's texture and place, and each note sprite's
+ * texture, row, alpha and place - whether or not THIS column uses it: an unused overlay is parked,
+ * a surplus note sprite is parked. Writing them without first checking what the view already holds
+ * is what makes a reused view safe; a "set it only if it changed" paint is how a pool ends up
+ * showing the previous occupant's texture, alpha or row.
  *
- * What it leaves alone: the child positions that are the same for every column (the background, the
- * overlay and the marker sit at the container's origin, and a note sprite's x does too, so those
- * are the constructor's zeroes), and the tail Graphics' DRAWING - ComposerRenderer.paintTails
- * clears and refills that immediately after every paint(). Nothing writes that Graphics' own
- * placement or alpha, so it draws from the container's origin at full opacity and the per-bar alpha
- * lives in the fill ops.
+ * PARKED, NEVER HIDDEN, the pool's own rule one level down (PARKED_X): a child this column does not
+ * use is moved to PARKED_X and one it uses is put back at the container's origin, x 0. Flipping its
+ * `visible` (or `renderable`) instead marks the notes group's structure as changed, and pixi then
+ * rebuilds the group's whole instruction set on the next render - a column entering the window
+ * with a breakpoint, a different count of notes or an overlay the column before it on that view
+ * did not have would rebuild it once per column crossed. A moved sprite costs pixi its own transform
+ * and four vertices repacked into the batch it is already in, and a parked one is still drawn, off
+ * the canvas, which the GPU clips. `alpha` 0 would keep the structure too, and would make the GPU
+ * blend a whole transparent column of pixels for an unused overlay; nothing in a view is hit-tested
+ * (the notes group's `interactiveChildren` is false), so a parked child's pointer state is left
+ * alone.
+ *
+ * What it leaves alone: the child positions that are the same for every column (y 0 for the
+ * overlay and the marker, which sit at the container's origin when shown), and the tail Graphics'
+ * DRAWING - ComposerRenderer.paintTails clears and refills that immediately after every paint().
+ * Nothing writes that Graphics' own placement or alpha, so it draws from the container's origin at
+ * full opacity and the per-bar alpha lives in the fill ops.
  *
  * test/composerRenderer.test.ts is what keeps those two paragraphs honest rather than aspirational:
  * it reads the placement, texture, position, alpha and visibility of every child off a pool that
@@ -1771,7 +1782,7 @@ class ColumnView {
   private readonly overlay: Sprite;
   private readonly breakpointMarker: Sprite;
   private readonly noteSprites: Sprite[] = [];
-  /** How many of noteSprites are currently shown; the rest are hidden, not removed. */
+  /** How many of noteSprites are currently shown; the rest are parked, not hidden or removed. */
   private paintedNotes = 0;
 
   /**
@@ -1782,9 +1793,9 @@ class ColumnView {
   constructor(cache: ComposerCacheData | undefined) {
     this.background = new Sprite(cache?.standard[0]);
     this.overlay = new Sprite(cache?.standard[2]);
-    this.overlay.visible = false;
+    this.overlay.x = PARKED_X;
     this.breakpointMarker = new Sprite(cache?.breakpoints[1]);
-    this.breakpointMarker.visible = false;
+    this.breakpointMarker.x = PARKED_X;
     this.container.addChild(this.background);
     this.container.addChild(this.overlay);
     this.container.addChild(this.breakpointMarker);
@@ -1794,14 +1805,16 @@ class ColumnView {
   paint(params: ColumnPaintParams): void {
     const { cache, notes, instruments, currentLayer, songPitch, sizes } = params;
     this.container.x = sizes.width * params.index;
-    // The other three of the container's own presentation properties, written for the same reason
+    // The other two of the container's own presentation properties, written for the same reason
     // the child properties below are: this object outlives the column it is painting for, and the
     // pool is keyed on it. Nothing in this class writes them elsewhere today, so these are writes
-    // of the values they already hold - which is the point: a park that starts hiding or fading a
-    // view does not need a matching restore added somewhere else to be safe.
+    // of the values they already hold - which is the point: a park that starts fading a view does
+    // not need a matching restore added somewhere else to be safe. Its `visible` is not one of
+    // them: the pool parks a view by its `x` (park()) and nothing ever hides one, and a write of it
+    // here could only ever flip it, which is a change of the group's structure (see PARKED, NEVER
+    // HIDDEN above).
     this.container.y = 0;
     this.container.alpha = 1;
-    this.container.visible = true;
     this.background.texture = params.background;
     //The Pro background has no baked horizontal rules (ComposerCache receives `columnLines: []`),
     //so extending it vertically is a plain colour continuation rather than a stretched grid. It
@@ -1813,7 +1826,7 @@ class ColumnView {
     this.background.height = sizes.height + topBleed;
     this.paintSelection(cache, params.isSelected, params.isToolsSelected, params.cutEdges);
     this.breakpointMarker.texture = cache.breakpoints[1];
-    this.breakpointMarker.visible = params.isBreakpoint;
+    this.breakpointMarker.x = params.isBreakpoint ? 0 : PARKED_X;
     if (params.pro) return this.paintProNotes(params, params.pro);
     //`row` is the note's CANONICAL Song-Grid slot, not any instrument's button (ADR-0004),
     //resolved for the note's OWN track at its own Basepoint (ADR-0007) — which is what puts a
@@ -1839,10 +1852,11 @@ class ColumnView {
       sprite.y = (COMPOSER_NOTE_POSITIONS[row] * sizes.height) / NOTES_PER_COLUMN;
       //stranded notes (no button on their own instrument at its Basepoint) are visibly dimmed
       sprite.alpha = mark === undefined ? 1 : 0.45;
-      sprite.visible = true;
+      //the place, which is what brings back a sprite the last paint parked
+      sprite.x = 0;
       painted++;
     }
-    for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].visible = false;
+    for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].x = PARKED_X;
     this.paintedNotes = painted;
   }
 
@@ -1896,10 +1910,11 @@ class ColumnView {
       //the Compressed View's own dimming, on the Pro View's own definition of stranded: no button on
       //the note's OWN track's instrument at that track's Basepoint
       sprite.alpha = mark === undefined ? 1 : 0.45;
-      sprite.visible = true;
+      //the place, which is what brings back a sprite the last paint parked
+      sprite.x = 0;
       painted++;
     }
-    for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].visible = false;
+    for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].x = PARKED_X;
     this.paintedNotes = painted;
   }
 
@@ -1929,13 +1944,14 @@ class ColumnView {
     if (cutEdges !== null && !isSelected && !isToolsSelected) {
       this.overlay.texture = cache.cut[cutEdges];
       this.overlay.alpha = 1;
-      this.overlay.visible = true;
+      this.overlay.x = 0;
       return;
     }
     const toolsOnly = isToolsSelected && !isSelected;
     this.overlay.texture = toolsOnly ? cache.standard[3] : cache.standard[2];
     this.overlay.alpha = toolsOnly ? 0.4 : 0.8;
-    this.overlay.visible = isSelected || isToolsSelected;
+    //parked rather than hidden, as every child here (see the class)
+    this.overlay.x = isSelected || isToolsSelected ? 0 : PARKED_X;
   }
 
   private noteSpriteAt(index: number, texture: Texture): Sprite {
