@@ -157,10 +157,13 @@ export class OrdinalSlots<T> {
   private capacity: number;
   /** The object at each place of the ring, `n mod 2C`. */
   private items: (T | undefined)[] = [];
-  /** The ordinal each place shows, or -1 while it is parked. */
-  private owner = new Float64Array(0);
-  /** The paint each place was last shown by. */
-  private shownBy = new Float64Array(0);
+  /**
+   * The ordinal each place shows, or -1 while it is parked. Int32, as `shownBy`: an integer read
+   * out of a typed array of floats is a number V8 may box, on every read of every paint.
+   */
+  private owner = new Int32Array(0);
+  /** The paint each place was last shown by: `paint`, which wraps as an Int32 does. */
+  private shownBy = new Int32Array(0);
   private readonly halves: [Container, Container] = [new Container(), new Container()];
   /** Which of `halves` is on top: the layer's second child. The first generation's, to start. */
   private top = 0;
@@ -203,7 +206,7 @@ export class OrdinalSlots<T> {
    * is below `low`). Every ordinal handed to `show` before `end` must be in that range.
    */
   begin(low: number, high: number): void {
-    this.paint++;
+    this.paint = (this.paint + 1) | 0;
     this.low = low;
     this.high = high;
     if (high < low) return;
@@ -256,8 +259,8 @@ export class OrdinalSlots<T> {
   private allocate(): void {
     const ring = 2 * this.capacity;
     this.items = new Array<T | undefined>(ring).fill(undefined);
-    this.owner = new Float64Array(ring).fill(-1);
-    this.shownBy = new Float64Array(ring);
+    this.owner = new Int32Array(ring).fill(-1);
+    this.shownBy = new Int32Array(ring);
     this.shownLow = 0;
     this.shownHigh = -1;
   }
