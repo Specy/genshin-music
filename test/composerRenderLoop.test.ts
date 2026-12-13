@@ -305,7 +305,10 @@ describe('ComposerRenderer rendering', () => {
         const renderCounts = () =>
             pixi.applications.map(application => application.render.mock.calls.length)
 
-        //init + update paint the scene exactly once
+        //init + update paint the scene, and ask for ONE frame to render it (ADR-0029): nothing
+        //renders before that frame, and it renders exactly once
+        expect(renderCounts()).toEqual([0])
+        await vi.advanceTimersByTimeAsync(16)
         expect(renderCounts()).toEqual([1])
 
         //Time alone repaints nothing: no ticker, no self-driving loop. Measured strictly BEFORE
@@ -334,8 +337,9 @@ describe('ComposerRenderer rendering', () => {
         await vi.advanceTimersByTimeAsync(settleMs)
         expect(renderCounts()).toEqual([2])
 
-        //...and an invalidating update repaints exactly once more
+        //...and an invalidating update repaints exactly once more, in the next frame
         renderer.update({...initialState, selected: 1})
+        await vi.advanceTimersByTimeAsync(16)
         expect(renderCounts()).toEqual([3])
 
         renderer.destroy()
@@ -348,8 +352,11 @@ describe('ComposerRenderer rendering', () => {
         const renderer = mount(initialState)
         await renderer.init()
         await vi.advanceTimersByTimeAsync(50)
-
+        //A CHANGE ASKED FOR A FRAME, AND THE CONTEXT IS LOST BEFORE IT RUNS: the guard is read when
+        //the render happens, so that frame renders nothing either
         const [app] = pixi.applications
+        renderer.update(initialState)
+        renderer.update({...initialState, selected: 2})
         const rendersBeforeLoss = app.render.mock.calls.length
         const texturesBeforeLoss = app.renderer.generateTexture.mock.calls.length
         const lost = new Event('webglcontextlost', {cancelable: true})
@@ -357,11 +364,14 @@ describe('ComposerRenderer rendering', () => {
 
         expect(lost.defaultPrevented).toBe(true)
         renderer.update({...initialState, selected: 1})
+        //a frame comes and goes, and renders nothing into the lost context
+        await vi.advanceTimersByTimeAsync(16)
         expect(app.render).toHaveBeenCalledTimes(rendersBeforeLoss)
         expect(app.renderer.generateTexture).toHaveBeenCalledTimes(texturesBeforeLoss)
 
         app.canvas.dispatchEvent(new Event('webglcontextrestored'))
-        await vi.advanceTimersByTimeAsync(50)
+        //the rebuild's 50ms debounce, and the frame its repaint asks for
+        await vi.advanceTimersByTimeAsync(50 + 16)
         expect(app.renderer.resize).toHaveBeenCalled()
         expect(app.renderer.generateTexture.mock.calls.length).toBeGreaterThan(texturesBeforeLoss)
         expect(app.render.mock.calls.length).toBeGreaterThan(rendersBeforeLoss)

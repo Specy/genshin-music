@@ -1957,17 +1957,23 @@ export class ComposerRenderer {
   private hasRestartedWebGL = false;
   private destroyed = false;
   /**
-   * THE FRAME LOOP, the canvas' one source of frames (ADR-0028, and see the Motion type for the rule
-   * that says when it runs). Built in the constructor, since it is handed onMotionFrame, and kept for
-   * the renderer's life - across a replaced Application too, which reads nothing of the loop.
+   * THE FRAME LOOP, the canvas' one source of frames (ADR-0029, and see the Motion type for the rule
+   * that says when it runs) and, between motions, of the single frames a change asks for
+   * (requestRender). Built in the constructor, since it is handed onFrame, and kept for the
+   * renderer's life - across a replaced Application too, which reads nothing of the loop.
    *
    * It does NOT step while the page is hidden (`stepWhileHidden: false`). Playback advances on the
    * transport's own worker-timer ticks, which go on appending scroll segments in a background tab
    * (see ScrollSegment), and a frame only draws where they put the playhead: a step no one can see
    * would only render unseen. A running loop waits on its animation frame instead, and the first
-   * frame after the page is shown reads the schedule at its own time and lands where the song is.
+   * frame after the page is shown reads the schedule at its own time and lands where the song is. A
+   * render asked for while the page is hidden waits for that frame the same way: it is not lost.
    */
   private readonly frameLoop: FrameLoop;
+  /** Something changed the scene since the last render: the next frame renders it (requestRender). */
+  private needsRender = false;
+  /** Inside onFrame, before its render: a render asked for now is the render about to happen. */
+  private inFrame = false;
   /** The one-shot idle settle reset by every direct wheel delta. */
   private wheelSettleTimeout: Timer = 0;
   private cache: ComposerCache | null = null;
@@ -2807,7 +2813,7 @@ export class ComposerRenderer {
     private readonly callbacks: ComposerRendererCallbacks
   ) {
     this.state = initialState;
-    this.frameLoop = new FrameLoop(this.onMotionFrame, { stepWhileHidden: false });
+    this.frameLoop = new FrameLoop(this.onFrame, { stepWhileHidden: false });
     this.proViewLocked = initialState.viewLocked;
     this.timelineMinimapWasPlaying = initialState.isPlaying;
     this.scrollPosition = initialState.selected;
@@ -3755,7 +3761,8 @@ export class ComposerRenderer {
    * instead would fix the first half and not the second - and it would put the notes region's own
    * hitarea (`0..height` in container space, testStageHitarea) somewhere the pointer is not. So the
    * drawn window is repainted, which costs what one note edit costs and happens only while a camera
-   * ease is running.
+   * ease is running - and renders once in the frame, however many camera moves a pinch or a wheel
+   * delivers before it (requestRender).
    */
   private applyCameraY(cameraY: number): void {
     this.cameraY = cameraY;
@@ -3778,7 +3785,7 @@ export class ComposerRenderer {
     //grip's note out from under the mouse
     if (this.rightPress?.moved) this.syncCarry();
     else if (this.hoverGrip) this.setHoverGrip(null);
-    this.notesApp.render();
+    this.requestRender();
   }
 
   /**
@@ -4715,8 +4722,8 @@ export class ComposerRenderer {
    * identity are in needsUnconditionalRepaint; `structureVersion` takes the narrowed repaint; the
    * ink arrives through recalculateCacheAndSizes. This closes the eighth.
    *
-   * IT RENDERS ITSELF for the reason syncPlayheadVariant does: nothing else in the update is
-   * guaranteed to, and a tempo the band only shows once the user next scrolls is not a tempo edit
+   * IT ASKS FOR ITS OWN RENDER for the reason syncPlayheadVariant does: nothing else in the update
+   * is guaranteed to, and a tempo the band only shows once the user next scrolls is not a tempo edit
    * they can see. Which is also why THE BAND'S OWN KEY IS THE DECIDER and not the `previous`
    * comparison above it - that comparison is a cheap pre-filter for the thousands of updates that
    * carry an unchanged tempo, and it cannot answer the FIRST update, where `previousUpdate` is null
@@ -4740,8 +4747,7 @@ export class ComposerRenderer {
     //the grid is three of columnRulerKey's own fields, so re-running the sync IS the notice - and it
     //is the same call the frame path makes, so there is no second way for the band to be filled
     if (!this.syncColumnRuler()) return;
-    if (this.contextLost || this.replacingLostRenderer) return;
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   /**
@@ -5024,18 +5030,17 @@ export class ComposerRenderer {
    * no-op for the whole of playback and for every update that did not move the transport, in both
    * views.
    *
-   * IT RENDERS ITSELF when the mark is on screen, because nothing else in the update is guaranteed
-   * to. The graphics is a sibling of the columns rather than a child, so a play press that finds
-   * the scroll position already where the transport wants it reaches update()'s resting tail and
-   * returns without a render, and a swap the user only sees when something else next moves the
-   * canvas is not a swap on the flip. When the playhead is hidden - snap mode, or a recording -
-   * there is nothing to show yet, and whatever makes it visible again renders then.
+   * IT ASKS FOR ITS OWN RENDER when the mark is on screen, because nothing else in the update is
+   * guaranteed to. The graphics is a sibling of the columns rather than a child, so a play press
+   * that finds the scroll position already where the transport wants it reaches update()'s resting
+   * tail and returns without asking, and a swap the user only sees when something else next moves
+   * the canvas is not a swap on the flip. When the playhead is hidden - snap mode, or a recording -
+   * there is nothing to show yet, and whatever makes it visible again asks then.
    */
   private syncPlayheadVariant(state: ComposerRendererState): void {
     if (this.playheadVariant(state) === this.drawnPlayheadVariant) return;
     this.drawPlayhead();
-    if (this.contextLost || this.replacingLostRenderer) return;
-    if (this.playheadIsVisible(state)) this.notesApp?.render();
+    if (this.playheadIsVisible(state)) this.requestRender();
   }
 
   /**
@@ -5404,9 +5409,12 @@ export class ComposerRenderer {
     this.syncTimelineMinimapSpriteSize();
     this.timelineBackground?.addChild(sprite);
     this.timelineMinimapPending = false;
-    // Completion happens while stopped/resting, outside the normal update path. One explicit render
-    // makes the atomic texture swap visible; playback never pays this render or its generation.
-    app.render();
+    // Completion happens while stopped/resting, outside the normal update path. One render, asked
+    // for here and made in the next frame, makes the atomic texture swap visible: the sprite is
+    // swapped in now and the old one is already out of the scene before its texture is destroyed
+    // above, so that frame can only show the new one. Playback never pays this render or its
+    // generation.
+    this.requestRender();
   }
 
   private syncTimelineMinimapState(next: ComposerRendererState): void {
@@ -5672,8 +5680,8 @@ export class ComposerRenderer {
     //
     // What it does NOT stop is the once-per-tick repaint: `isRecordingAudio` is on
     // needsUnconditionalRepaint, so every transport tick still reaches draw(), which hides the
-    // columns, rebuilds the timeline content and renders the canvas once - measured at one render
-    // per tick, back when that was one render of each of two Applications. That is the rate the
+    // columns, rebuilds the timeline content and asks for one render of the canvas - measured at
+    // one render per tick, back when that was one render of each of two Applications. That is the rate the
     // composer ran at before any of the smooth-scroll
     // work existed, and the timeline strip stays visible during a recording, so it is also the only
     // sign the recording is progressing.
@@ -5921,7 +5929,7 @@ export class ComposerRenderer {
     const motion = this.motion;
     switch (motion.kind) {
       case 'resting':
-        //unreachable while the rule at Motion holds: the frames are stopped at rest
+        //the scroll is not moving: reached only on a frame a camera ease keeps the loop running for
         return null;
       case 'playback':
         return this.scrollPositionAt(nowMs);
@@ -5953,9 +5961,75 @@ export class ComposerRenderer {
   }
 
   /**
-   * THE FRAME: `frameLoop`'s callback, and the only per-frame work this class does - see Motion for
-   * when the loop runs. It is handed the frame's own time (the requestAnimationFrame timestamp, on
-   * the performance.now() timeline), and that is the instant everything it positions is read at:
+   * THE FRAME: `frameLoop`'s callback, and the ONLY place this canvas renders (ADR-0029). It steps
+   * the motion when the frame is one of the frame rule's (onMotionFrame), and then renders once if
+   * anything asked since the last render - whatever asked, and however many times.
+   *
+   * A frame that is not the frame rule's is a single one some change asked for (requestRender), and
+   * it steps nothing: with nothing moving there is nothing to step, and a creep or an ease that
+   * began since is a motion, which starts the loop and makes this frame one of its own.
+   *
+   * `finally`, so that a frame that throws does not leave every later requestRender believing a
+   * render is about to happen.
+   */
+  private onFrame = (frameTimeMs: number): void => {
+    this.inFrame = true;
+    try {
+      if (this.frameLoop.isRunning) this.onMotionFrame(frameTimeMs);
+      if (this.needsRender) {
+        this.needsRender = false;
+        this.renderScene();
+      }
+    } finally {
+      this.inFrame = false;
+    }
+  };
+
+  /**
+   * ASK FOR THE SCENE TO BE RENDERED: it renders once, in the next frame (onFrame), however many
+   * changes asked before that frame - a playback tick's update, a pointer or wheel move, an edit, a
+   * frame's own move of the position - where each of them used to render on its own, and a tick
+   * and a frame, or an edit and a frame, rendered the canvas twice in one frame. While the loop
+   * runs that frame comes anyway; otherwise one is requested (FrameLoop.requestFrame), and every
+   * request before it runs is that same frame. Asked inside a frame, before its render, it is that
+   * render.
+   *
+   * IT ADDS NO LATENCY. The canvas reaches the screen only when the browser next paints, and a frame
+   * requested from an event handler, a timer or a microtask runs in the rendering step before that
+   * paint - so an edit shows in the frame it was made in, as it did when every change rendered at
+   * once.
+   *
+   * WHAT A DEFERRED RENDER MUST NOT BREAK. Only the render waits: everything that changes the scene
+   * still paints it at once (the pool, the offsets, the Graphics, the baseline update() diffs
+   * against), so the frame renders whatever is current when it runs and never a half-updated
+   * scene, and the Svelte callbacks a repaint makes (notifyGeometry, notifyProScroll) are made from
+   * the paint as before. A rebuilt cache has dropped and repainted the pool before the old one's
+   * delayed destroy, so the frame finds no texture of the old cache however late it comes (a hidden
+   * page). The context guards are read in renderScene, when the render happens. A frame asked for
+   * while the page is hidden waits for the page to be shown (FrameLoop), and destroy() cancels one
+   * still pending.
+   */
+  private requestRender(): void {
+    this.needsRender = true;
+    if (!this.inFrame) this.frameLoop.requestFrame();
+  }
+
+  /**
+   * The one render, from onFrame alone. The guards are evaluated HERE, at the render, rather than
+   * when it was asked for: a context lost or a renderer destroyed in between renders nothing, and
+   * the restore or the replacement repaints the whole scene and asks again.
+   */
+  private renderScene(): void {
+    const app = this.notesApp;
+    if (!app || this.destroyed || this.contextLost || this.replacingLostRenderer) return;
+    app.render();
+  }
+
+  /**
+   * THE MOTION'S HALF OF A FRAME (onFrame calls it on every frame of the frame rule), and the only
+   * per-frame work this class does - see Motion for when the loop runs. It is handed the frame's own
+   * time (the requestAnimationFrame timestamp, on the performance.now() timeline), and that is the
+   * instant everything it positions is read at:
    * the camera ease, the two edge creeps and the motion's position, which for playback is the scroll
    * schedule's anchors mapped from the audio clock. Reading performance.now() here instead would
    * place each frame at whatever moment in the frame the callback happened to run, which moves with
@@ -5972,8 +6046,9 @@ export class ComposerRenderer {
    *
    * One applyScrollPosition per frame at most, for playback, drag, wheel, ease and Coast alike, and
    * none at all on a frame where the position did not move: a pointer or wheel stream faster than
-   * the frame rate coalesces here, and a schedule stalled on a late tick costs this call and nothing
-   * else.
+   * the frame rate coalesces here, and a schedule stalled on a late tick costs this call and no
+   * render at all. The render itself is onFrame's, after this returns, so a frame that moved the
+   * position and a change that landed in the same frame render once between them.
    *
    * TWO MOTIONS PUBLISH FROM THEIR OWN FRAMES, and they are the two that have no other writer: the
    * Coast, below, and a Ruler Scrub's edge creep, which runs at the top of this method and reaches
@@ -6069,7 +6144,7 @@ export class ComposerRenderer {
     //the next move asks again.
     if (this.rightPress?.moved) this.syncCarry();
     else if (this.hoverGrip) this.setHoverGrip(null);
-    this.notesApp.render();
+    this.requestRender();
   }
 
   /**
@@ -6107,8 +6182,8 @@ export class ComposerRenderer {
    * has moved by a whole pixel leaves the batcher clean and the buffer alone.
    *
    * Before the two canvases were merged this gated a second Application's render() instead. What it
-   * must NOT gate now is `notesApp.render()`, which is shared with the columns: those move several
-   * whole pixels on exactly the frames this skips.
+   * must NOT gate now is the render (requestRender), which is shared with the columns: those move
+   * several whole pixels on exactly the frames this skips.
    *
    * HOW FAR THE OUTLINE CAN TRAIL THE CANVAS: just under a whole pixel, not half of one. The gate
    * compares ROUNDED positions, so two x values that round to the same integer are held to be the
@@ -7002,7 +7077,7 @@ export class ComposerRenderer {
     this.addPageContainer.alpha = alpha;
     this.addPagePlusLayer.alpha = alpha;
     this.syncStageCursor();
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   /** The mouse left the stage, past the button's right edge (the canvas') included. */
@@ -7055,7 +7130,7 @@ export class ComposerRenderer {
     //a right drag owns the layer while it runs, and draws its own grip
     if (this.rightPress?.moved) return;
     this.drawCarry();
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   // ── the right press (CONTEXT.md: Carried Note, End Drag) ──────────────────────────────────────
@@ -7235,7 +7310,7 @@ export class ComposerRenderer {
     this.liftCarry(press);
     this.engageCarryCreep(press);
     this.syncCarry();
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   /**
@@ -7312,7 +7387,7 @@ export class ComposerRenderer {
     }
     this.engageCarryCreep(press);
     this.syncCarry();
-    this.notesApp?.render();
+    this.requestRender();
   };
 
   /** The pressing pointer came up, wherever it is. */
@@ -7754,7 +7829,7 @@ export class ComposerRenderer {
     if (hidden) this.repaintColumnRange(hidden.column, hidden.column + hidden.span, true);
     if (press.moved) this.repaintColumnRange(press.column, press.column + press.span, true);
     this.syncStageCursor();
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   /** A tap landed on the button: append a page, and drop the next taps for a moment. */
@@ -8302,8 +8377,8 @@ export class ComposerRenderer {
     motion.position = snapped;
     //THE COLUMN AGAINST THE POSITION THIS FRAME IS ABOUT TO PAINT, not the one it is painting from -
     //see columnAtCanvasX. The repaint is the frame's own: onMotionFrame applies `snapped` right
-    //after this returns and applyScrollPosition moves the flag and renders, so publishing here and
-    //painting there is one frame's worth of work rather than two.
+    //after this returns, applyScrollPosition moves the flag, and the frame renders once after it,
+    //so publishing here and painting there is one frame's worth of work rather than two.
     this.crossRulerColumn(pointer, this.rulerColumnAt(pointer.lastX, snapped));
   }
 
@@ -8356,7 +8431,8 @@ export class ComposerRenderer {
 
   /**
    * THE FLAG, MOVED UNDER THE POINTER - called when hover, scrub or release changes its transient
-   * position/visibility, and the one repaint in this class that a motion does not pay for.
+   * position/visibility, and the one repaint in this class that a motion does not pay for. It asks
+   * for a render (requestRender), which the frame makes once with whatever else landed in it.
    *
    * WHY IT CANNOT RIDE ON A FRAME. The frames are running (the scrub is a `dragging` motion, and the
    * frame rule at Motion follows from that), but for a finger anywhere but the two edge bands every
@@ -8382,8 +8458,7 @@ export class ComposerRenderer {
    */
   private syncRulerCursorMark(): void {
     this.syncColumnRuler();
-    if (this.contextLost || this.replacingLostRenderer) return;
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   // Called by ComposerCanvas.svelte's prev/next-breakpoint buttons and its own
@@ -8739,13 +8814,13 @@ export class ComposerRenderer {
   //    exists - during playback the structure does not change, so the diff has nothing to report
   //    and the tick costs O(window) rather than O(song). It is ALSO the jump that re-anchors a
   //    running glide, which is why it is tested before the motion branch rather than after: that
-  //    update moves the position WHILE a motion runs, and making it wait for the next frame is a
-  //    jump the user sees a frame late;
+  //    update moves the position WHILE a motion runs, and applied here the scene agrees with it at
+  //    once, whatever the next frame's motion step then finds;
   //  - a MOTION is running and this update did not move the position: the frame owns the offset,
   //    the window and the overlay from here, and this records the baseline and returns. That is
   //    the steady playback tick with smooth scrolling on, and every update that lands mid-gesture
   //    whose overlay did not move either;
-  //  - neither: return without rendering. A state differing from the last painted one only in
+  //  - neither: return without asking for a render. A state differing from the last painted one only in
   //    fields needsUnconditionalRepaint does not compare lands here; that method's closing
   //    paragraph says what each of those is doing on the state object.
   update(state: ComposerRendererState): void {
@@ -8800,7 +8875,7 @@ export class ComposerRenderer {
         //standing over a blanked canvas is a band of dimmed nothing. draw() turns them back on with
         //the columns (see the visibleTimeline gate there).
         this.setProLayersVisible(false);
-        this.notesApp?.render();
+        this.requestRender();
         this.paintedState = null;
       }
       return;
@@ -8836,8 +8911,9 @@ export class ComposerRenderer {
     }
     // DID THIS UPDATE MOVE THE POSITION ITSELF? That is the question, and not whether a motion is
     // running - the two are independent, and syncScrollSchedule's discontinuity branch is where
-    // they come apart: it re-anchors a glide on a new column AND leaves the frames running, and a
-    // jump that waited for the next frame is a jump the user sees a frame late.
+    // they come apart: it re-anchors a glide on a new column AND leaves the frames running. Applied
+    // here, the scene and the baseline below agree with this update at once, and the next frame
+    // renders it whether or not its own motion step moves anything.
     //
     // The SCROLL POSITION rather than `selected`, which are the same test while both are snapped and
     // different in the one case that matters: playback STOPPING mid-glide moves the position from
@@ -9269,7 +9345,8 @@ export class ComposerRenderer {
    * call sites. Everything else here runs identically either way: the container offset, the
    * release/acquire pass, the whole timeline rebuild, the render and the baseline record.
    *
-   * The render here is unconditional, and drawTimelineStage has just written the outline's EXACT x -
+   * The render it asks for is unconditional (requestRender: made in the next frame, with whatever
+   * else lands in it), and drawTimelineStage has just written the outline's EXACT x -
    * syncTimelineViewport's per-frame gate does not apply, because this rebuilt the timeline's whole
    * content container.
    */
@@ -9289,7 +9366,7 @@ export class ComposerRenderer {
     if (visibleTimeline) {
       this.drawTimelineStage(relativeColumnWidth, viewport.width, viewport.x);
     }
-    this.notesApp.render();
+    this.requestRender();
     //the gate's baseline moves with the exact x drawTimelineStage just wrote, or the next frame
     //would compare against a position two repaints old and skip a write the outline needs
     this.writtenViewportX = Math.round(viewport.x);

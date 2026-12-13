@@ -184,7 +184,9 @@ const isRowBandWidth = (width: number) =>
  *    A Sprite and a Graphics each un-count themselves in their own constructor.
  *  - Application.render() is the "did this update do anything at all" channel, and the rows where
  *    it is 0 are what make the rest mean something. ONE number: the composer has one Application
- *    since the mini-timeline moved onto the notes canvas.
+ *    since the mini-timeline moved onto the notes canvas. The canvas renders only in a frame
+ *    (ADR-0029): an update paints at once and asks for one frame, which push() delivers before it
+ *    counts (deliverAskedFrame), so a row's count is still the update's own.
  *  - and, for the parts that drive a MOTION rather than an update, the renderer's FrameLoop, watched
  *    through `frameLoops`: whether it is running and how many frames have called it back. Those
  *    are what "the idle case does no per-frame work" is stated in, since a loop that runs and paints
@@ -627,14 +629,17 @@ vi.mock('pixi.js', () => pixi)
 /**
  * THE RENDERER'S FRAME LOOP, observed. The real FrameLoop is used - its frames come off the fake
  * clock's requestAnimationFrame, which vi.useFakeTimers fires every 16ms with performance.now() -
- * and only its construction and its callback are watched: each loop is recorded with how many
- * frames have called it back and the time the last one was handed, which is what the harness's
- * frameLoop() and msSinceLastFrame() read. `loop.isRunning` is the frame rule's own state.
+ * and only its construction and its callback are watched. Each loop is recorded with the frames
+ * that called it back, in two kinds: `frames`, those of the RUNNING loop - the frame rule's, which
+ * step a motion - with the time the last one was handed, and `singleFrames`, the single frames a
+ * change asked for while it was not running, which only render (ADR-0029). That is what the
+ * harness's frameLoop() and msSinceLastFrame() read; `loop.isRunning` is the frame rule's state.
  */
 interface RecordedFrameLoop {
     /** null only inside the loop's own constructor, before super() has returned it */
     loop: FrameLoop | null
     frames: number
+    singleFrames: number
     lastFrameMs: number
 }
 
@@ -644,10 +649,19 @@ vi.mock('$core/FrameLoop', async importOriginal => {
     const actual = await importOriginal<typeof import('$core/FrameLoop')>()
     class RecordingFrameLoop extends actual.FrameLoop {
         constructor(...[callback, options]: ConstructorParameters<typeof actual.FrameLoop>) {
-            const record: RecordedFrameLoop = {loop: null, frames: 0, lastFrameMs: Number.NaN}
+            const record: RecordedFrameLoop = {
+                loop: null,
+                frames: 0,
+                singleFrames: 0,
+                lastFrameMs: Number.NaN,
+            }
             super(frameTimeMs => {
-                record.frames++
-                record.lastFrameMs = frameTimeMs
+                if (record.loop?.isRunning) {
+                    record.frames++
+                    record.lastFrameMs = frameTimeMs
+                } else {
+                    record.singleFrames++
+                }
                 callback(frameTimeMs)
             }, options)
             record.loop = this
@@ -715,6 +729,19 @@ function installHideablePage() {
         scheduled.delete(id)
         page.held.delete(id)
     })
+}
+
+/**
+ * THE FRAME A CHANGE ASKED FOR, delivered now. The renderer renders only in a frame (ADR-0029): a
+ * change paints the scene at once and asks for one frame to render it, which in a browser runs
+ * before the next paint. A harness's push() stands for an update AND the paint after it, so it
+ * delivers that frame at once - and so does any test that wants to read what a handler rendered.
+ * While the loop runs it delivers nothing: the loop's own next frame, on the clock's 16ms grid, is
+ * the one that renders, exactly as in a browser, and delivering it early would add a frame the
+ * glide rows below do not expect.
+ */
+function deliverAskedFrame(record: RecordedFrameLoop | undefined) {
+    if (!record?.loop?.isRunning) page.runFrame(performance.now())
 }
 
 /**
@@ -1430,18 +1457,24 @@ interface Harness {
     renderedX(): number[]
     /**
      * The renderer's frame loop (see `frameLoops`): whether it is running - the Motion type's frame
-     * rule - and how many frames have called it back. This is the whole of what "no per-frame work"
-     * is stated in.
+     * rule - how many of its frames have called it back, and how many single frames changes asked
+     * for between motions. This is the whole of what "no per-frame work" is stated in.
      */
-    frameLoop(): {started: boolean, frames: number}
+    frameLoop(): {started: boolean, frames: number, singleFrames: number}
     /** The Application's own pixi ticker, which the renderer must leave inert (see FakeTicker). */
     pixiTicker(): {started: boolean, listeners: number, framesRequested: number}
     /**
-     * HOW STALE THE SCROLL POSITION IS: milliseconds since the frame time the last frame was handed.
+     * HOW STALE THE SCROLL POSITION IS: milliseconds since the frame time the running loop's last
+     * frame was handed (a single frame steps no motion, so it moves no position).
      * The position can only be where that frame put it, so this is exactly the interval an
      * expectation stated at the current instant has to allow, whatever the spacing of the frames.
      */
     msSinceLastFrame(): number
+    /**
+     * renderer.update() with the current state and NOTHING ELSE: the frame it asks for is left to
+     * the clock, where push() delivers it at once. What the rows about coalescing drive.
+     */
+    updateWithoutAFrame(): void
     /** Whether the renderer asked for the column container to be its own render group. */
     columnsAreARenderGroup(): boolean
     /**
@@ -1884,6 +1917,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
                 paintsPerView.set(tailGraphicsOf(column), tailGraphicsOf(column).clears)
             }
             renderer.update(state())
+            deliverAskedFrame(frameLoop)
             const after = measure()
             const columnPaints =
                 after.graphicsClears -
@@ -1918,6 +1952,9 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
             }
         },
         drawnColumns,
+        updateWithoutAFrame() {
+            renderer.update(state())
+        },
         windowSize() {
             return drawnColumns().length
         },
@@ -1995,6 +2032,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
         frameLoop: () => ({
             started: frameLoop.loop?.isRunning ?? false,
             frames: frameLoop.frames,
+            singleFrames: frameLoop.singleFrames,
         }),
         pixiTicker: () => ({
             started: app.ticker.started,
@@ -5652,7 +5690,10 @@ describe('the static timeline minimap', () => {
 //    no frame of it comes from pixi's ticker;
 //  - the loop STOPPING at the end of every kind of motion, not only at destroy();
 //  - ONE render per frame that moved and NONE on a frame that did not - pixi's own render listener
-//    would render on every frame regardless;
+//    would render on every frame regardless - and one render a frame whatever ASKED for it: an
+//    update, an edit and a frame's own move landing in one frame render once, a stopped composer
+//    asks for one frame per change and no more, and a frame asked for while the page is hidden or
+//    after the renderer is gone renders nothing unseen;
 //  - the TIMELINE staying off the per-frame path while still following the canvas.
 describe('the frame loop', () => {
     const columnMs = (changer: number) => Math.round((60000 / BPM) * changer)
@@ -5821,6 +5862,108 @@ describe('the frame loop', () => {
             expect(stallEnd.loop.frames).toBeGreaterThan(stallStart.loop.frames)
             expect(stallEnd.renders).toBe(stallStart.renders)
         } finally {
+            harness.destroy()
+        }
+    })
+
+    /**
+     * ONE RENDER A FRAME, WHATEVER ASKED (ADR-0029). A change paints the scene at once and asks for
+     * a frame; the canvas renders once, in that frame, however many changes asked before it - and a
+     * frame in which nothing asked renders nothing, so a stopped composer goes back to taking no
+     * frames at all.
+     */
+    it('renders changes on the next frame, once however many asked before it, and then asks for no more', async () => {
+        const context = makeContext()
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        try {
+            harness.push()
+            await vi.advanceTimersByTimeAsync(200)
+            const before = {renders: harness.renders(), singleFrames: harness.frameLoop().singleFrames}
+            //THREE CHANGES before any frame: the selection, the tools selection and a breakpoint.
+            //(Not a note edit, which would also rebuild the mini-timeline's bitmap on idle time and
+            //swap it in with a render of its own - see 'the static timeline minimap'.)
+            harness.context.song.selected += 1
+            harness.updateWithoutAFrame()
+            harness.context.props.selectedColumns = [SELECTED + 3]
+            harness.updateWithoutAFrame()
+            harness.context.song.toggleBreakpoint(SELECTED + 5)
+            harness.updateWithoutAFrame()
+            //nothing rendered yet - but the scene is painted already, so the frame renders all three
+            expect(harness.renders()).toBe(before.renders)
+            expect(selectedColumnOf(harness)).toBe(SELECTED + 1)
+            await vi.advanceTimersByTimeAsync(16)
+            expect(harness.renders() - before.renders).toBe(1)
+            expect(harness.frameLoop().singleFrames - before.singleFrames).toBe(1)
+            //...and asks for nothing more: a second of a stopped composer is no frame and no render
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(harness.renders() - before.renders).toBe(1)
+            expect(harness.frameLoop().singleFrames - before.singleFrames).toBe(1)
+            expect(harness.frameLoop().started).toBe(false)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('renders an edit that lands in a frame the glide moves once, not once for each', async () => {
+        const harness = await mountGliding()
+        try {
+            harness.context.props.playbackColumnStartMs = performance.now()
+            harness.context.props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE / 4)
+            const before = {renders: harness.renders(), frames: harness.frameLoop().frames}
+            //an edit mid-glide - note entry is not gated on isPlaying - paints its column at once
+            harness.context.song.addNoteAt(SELECTED + 3, 0, numberOf(11, 0))
+            expect(harness.push().columnPaints).toBeGreaterThan(0)
+            //...and does not render: the glide's next frame is coming anyway
+            expect(harness.renders()).toBe(before.renders)
+            await vi.advanceTimersByTimeAsync(16)
+            //ONE frame, which moved the position AND carries the edit: one render, where the edit
+            //and the frame each rendered before
+            expect(harness.frameLoop().frames - before.frames).toBe(1)
+            expect(harness.renders() - before.renders).toBe(1)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('renders nothing for a frame still pending when the renderer is destroyed', async () => {
+        const context = makeContext()
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        harness.push()
+        await vi.advanceTimersByTimeAsync(200)
+        const before = harness.renders()
+        harness.context.song.selected += 1
+        harness.updateWithoutAFrame()
+        harness.destroy()
+        //the frame the update asked for was cancelled with the loop, and nothing asks again
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(harness.renders()).toBe(before)
+    })
+
+    it('keeps a render asked for while the page is hidden until the page is shown, rather than losing it', async () => {
+        const context = makeContext()
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        try {
+            harness.push()
+            await vi.advanceTimersByTimeAsync(200)
+            const before = harness.renders()
+            page.hidden = true
+            harness.context.song.selected += 1
+            harness.updateWithoutAFrame()
+            //a hidden page is given no animation frame, so nothing renders unseen
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(harness.renders()).toBe(before)
+            //...and the first frame after the page comes back renders the change
+            page.show()
+            await vi.advanceTimersByTimeAsync(16)
+            expect(harness.renders() - before).toBe(1)
+            expect(selectedColumnOf(harness)).toBe(SELECTED + 1)
+        } finally {
+            page.show()
             harness.destroy()
         }
     })
@@ -8088,6 +8231,7 @@ describe('the Pro View pointer', () => {
             bpm: BPM,
         })
         const appsBefore = pixi.applications.length
+        const loopsBefore = frameLoops.length
         const renderer = new ComposerRenderer(canvasEl, state(), {
             selectColumn: index => selectColumnCalls.push(index),
             toggleBreakpoint: () => {},
@@ -8310,6 +8454,7 @@ describe('the Pro View pointer', () => {
             },
             push() {
                 renderer.update(state())
+                deliverAskedFrame(frameLoops[loopsBefore])
             },
             press(x: number, y: number, pointerId = PRIMARY_POINTER) {
                 notesColumns.emit('pointerdown', {globalX: x, globalY: y, pointerId})
@@ -9504,6 +9649,7 @@ describe('the Column Ruler', () => {
             bpm,
         })
         const appsBefore = pixi.applications.length
+        const loopsBefore = frameLoops.length
         const renderer = new ComposerRenderer(canvasEl, state(), {
             selectColumn: () => {},
             toggleBreakpoint: () => {},
@@ -9714,6 +9860,7 @@ describe('the Column Ruler', () => {
             },
             push() {
                 renderer.update(state())
+                deliverAskedFrame(frameLoops[loopsBefore])
             },
             destroy() {
                 renderer.destroy()
@@ -10274,6 +10421,7 @@ describe('the Ruler Scrub', () => {
             bpm: BPM,
         })
         const appsBefore = pixi.applications.length
+        const loopsBefore = frameLoops.length
         const renderer = new ComposerRenderer(canvasEl, state(), {
             //COMPOSER.SVELTE'S OWN ORDER: the selection is written whatever `ignoreAudio` says - that
             //flag decides only whether the column is PREVIEWED, which happens downstream of the
@@ -10431,6 +10579,7 @@ describe('the Ruler Scrub', () => {
             },
             push() {
                 renderer.update(state())
+                deliverAskedFrame(frameLoops[loopsBefore])
             },
             destroy() {
                 renderer.destroy()
@@ -10692,17 +10841,23 @@ describe('the Ruler Scrub', () => {
                 harness.startOfColumn(SELECTED + 2) - harness.playheadX(),
                 6
             )
+            //...and RENDERED BY THE NEXT FRAME, which the crossing asked for itself (ADR-0029: a
+            //change renders in a frame, once): the scrub's frames move nothing, and no update would
+            //ask in this mode. The scene above was written by the move, BEFORE the round-trip, which
+            //is the point of it being the crossing's own - a mark pinned to a fingertip cannot wait
+            //a microtask for Svelte - and the frame runs before the browser next paints.
+            await vi.advanceTimersByTimeAsync(16)
             expect(harness.renders()).toBeGreaterThan(before)
-            //...and it is drawn BEFORE the round-trip, which is the point of it being the crossing's
-            //own: a mark pinned to a fingertip cannot wait a microtask for Svelte
             expect(harness.selectColumnCalls.at(-1)?.index).toBe(SELECTED + 2)
             harness.push()
             expect(harness.flagX()).toBeCloseTo(harness.startOfColumn(SELECTED + 2), 6)
             //A MOVE INSIDE ONE COLUMN REPAINTS NOTHING: the flag is column-addressed, so it moves
             //once per crossing and never per event (CONTEXT.md: Column Ruler - "no press lands
             //between two columns")
+            await vi.advanceTimersByTimeAsync(16)
             const settled = harness.renders()
             harness.move(harness.xOfColumn(SELECTED + 2) + 2)
+            await vi.advanceTimersByTimeAsync(16)
             expect(harness.renders()).toBe(settled)
             expect(harness.selectColumnCalls.at(-1)?.index).toBe(SELECTED + 2)
         } finally {
