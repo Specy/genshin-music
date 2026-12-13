@@ -17,7 +17,7 @@ import {
   type Texture,
 } from 'pixi.js';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
-import { park, SpriteSlots } from '$cmp/pixiSpriteSlots';
+import { OrdinalSlots, park, spriteKind, SpriteSlots } from '$cmp/pixiSpriteSlots';
 import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroups';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
@@ -366,6 +366,18 @@ function firstAtOrAfter<T>(items: readonly T[], bound: number, key: (item: T) =>
   return low;
 }
 
+/** First index of an ASCENDING array whose value is past `bound`, or `items.length` when none is. */
+function firstAfter<T>(items: readonly T[], bound: number, key: (item: T) => number): number {
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (key(items[middle]) <= bound) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 const snapPointValue = (snapPoint: number) => snapPoint;
 const noteTime = (note: RecordedNote) => note.time;
 
@@ -444,16 +456,23 @@ export class VsrgComposerRenderer {
   private readonly timelineBreakpointsLayer = new Container();
   private readonly timelineMarkersLayer = new Container();
 
-  private readonly snapPointSlots = new SpriteSlots(
+  /**
+   * THE SNAP POINTS AND THE TIMELINE'S NOTES ARE KEPT BY THEIR INDEX in the grid and in the
+   * background song (OrdinalSlots): one stays on its sprite for as long as it is in the window, so
+   * that playback moving the window past them writes only the sprites of those that come and go,
+   * where a pool by draw slot moved every one of them to the next sprite whenever the first left.
+   * Both arrays are ascending, so their index order is the order they were painted in.
+   */
+  private readonly snapPointSlots = new OrdinalSlots(
     this.snapPointsLayer,
-    (sprite) => {
+    64,
+    spriteKind((sprite) => {
       // ONE handler per sprite, bound when the pool grows rather than per draw. It reads the
       // sprite and the live sizes/orientation off `this` instead of the values the drawing loop
       // had in scope, which is the same answer: every one of them is a field the next draw would
       // have recomputed anyway.
       sprite.on('pointertap', this.handleSnapPointClick);
-    },
-    'static'
+    }, 'static')
   );
   private readonly emptySnapPointSlots = new SpriteSlots(this.emptySnapPointLayer);
   private readonly hitObjectSlots = new HitObjectSlots(this.hitObjectsLayer, (view) => {
@@ -463,9 +482,13 @@ export class VsrgComposerRenderer {
     });
   });
   private readonly timelineSquareSlots = new SpriteSlots(this.timelineSquareLayer);
-  private readonly timelineNoteSlots = new SpriteSlots(this.timelineNotesLayer, (sprite) => {
-    sprite.anchor = PIXI_VERTICAL_ALIGN;
-  });
+  private readonly timelineNoteSlots = new OrdinalSlots(
+    this.timelineNotesLayer,
+    64,
+    spriteKind((sprite) => {
+      sprite.anchor = PIXI_VERTICAL_ALIGN;
+    })
+  );
   private readonly timelineBreakpointSlots = new SpriteSlots(this.timelineBreakpointsLayer);
   private readonly timelineMarkerSlots = new SpriteSlots(this.timelineMarkersLayer);
   private addTimeButton: TimeButtonView | null = null;
@@ -1365,19 +1388,17 @@ export class VsrgComposerRenderer {
     const upperBound =
       timestamp + ((isHorizontal ? sizes.width : sizes.height) - PLAY_BAR_OFFSET) / scale;
 
-    // WINDOWED rather than scanned-and-culled: the grid is ascending, so the first drawn index is
-    // a search instead of a walk over every entry before it.
+    // WINDOWED rather than scanned-and-culled: the grid is ascending, so the first and the last
+    // drawn index are searches instead of a walk over every entry before them.
     const smallTexture = cache.textures.snapPoints.small!;
     const largeTexture = cache.textures.snapPoints.large!;
-    this.snapPointSlots.begin();
-    for (
-      let i = firstAtOrAfter(snapPoints, lowerBound, snapPointValue);
-      i < snapPoints.length;
-      i++
-    ) {
+    const firstSnapPoint = firstAtOrAfter(snapPoints, lowerBound, snapPointValue);
+    const snapPointsEnd = firstAfter(snapPoints, upperBound, snapPointValue);
+    this.snapPointSlots.begin(firstSnapPoint, snapPointsEnd - 1);
+    for (let i = firstSnapPoint; i < snapPointsEnd; i++) {
       const sp = snapPoints[i];
-      if (sp > upperBound) break;
-      const sprite = this.snapPointSlots.next(i % snapPoint ? smallTexture : largeTexture);
+      const sprite = this.snapPointSlots.show(i);
+      sprite.texture = i % snapPoint ? smallTexture : largeTexture;
       sprite.x = isHorizontal ? sp * scale : 0;
       sprite.y = isHorizontal ? 0 : -(sp * scale - sizes.height + snapPointSize);
     }
@@ -1531,14 +1552,16 @@ export class VsrgComposerRenderer {
     this.timelineNotesLayer.x = -timestamp * sizes.scaling + PLAY_BAR_OFFSET;
     this.timelineNotesLayer.y = 0;
     // WINDOWED: the background song's notes are time-ascending (a recorded song keeps them so, and
-    // getRenderableNotes only filters), so the whole song no longer has to be
-    // read to draw the handful of ticks under the timeline.
+    // getRenderableNotes only filters), so the whole song no longer has to be read to draw the
+    // handful of ticks under the timeline, and a tick's index is its place in the paint order.
     const noteTexture = cache.textures.timeline.note!;
-    this.timelineNoteSlots.begin();
-    for (let i = firstAtOrAfter(notes, lowerBound, noteTime); i < notes.length; i++) {
-      const note = notes[i];
-      if (note.time > upperBound) break;
-      this.timelineNoteSlots.next(noteTexture).x = note.time * sizes.scaling;
+    const firstNote = firstAtOrAfter(notes, lowerBound, noteTime);
+    const notesEnd = firstAfter(notes, upperBound, noteTime);
+    this.timelineNoteSlots.begin(firstNote, notesEnd - 1);
+    for (let i = firstNote; i < notesEnd; i++) {
+      const tick = this.timelineNoteSlots.show(i);
+      tick.texture = noteTexture;
+      tick.x = notes[i].time * sizes.scaling;
     }
     this.timelineNoteSlots.end();
 

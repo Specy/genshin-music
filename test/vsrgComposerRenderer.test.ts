@@ -79,10 +79,13 @@ const counters = vi.hoisted(() => ({
     destroyed: {containers: 0, sprites: 0, texts: 0, graphics: 0},
     /** How many times a container's `visible` was flipped: each one rebuilds a render group. */
     visibilityFlips: 0,
+    /** Children added, removed or reordered: each one rebuilds a render group too. */
+    structure: 0,
     reset() {
         this.constructed = {containers: 0, sprites: 0, texts: 0, graphics: 0}
         this.destroyed = {containers: 0, sprites: 0, texts: 0, graphics: 0}
         this.visibilityFlips = 0
+        this.structure = 0
     },
 }))
 
@@ -100,11 +103,15 @@ const pixi = vi.hoisted(() => {
         //pruned and lets the click reach whatever is behind it
         eventMode = 'passive'
         hitArea: unknown
+        parent: FakeContainer | null = null
         private shownFlag = true
-        x = 0
-        y = 0
-        width = 0
-        height = 0
+        /**
+         * How many NEW values this container's place, size or texture was handed: pixi's setters
+         * return at once on an unchanged value, so a write of the same value is no work for pixi.
+         */
+        changes = 0
+        private values: {x: number, y: number, width: number, height: number, texture: unknown} =
+            {x: 0, y: 0, width: 0, height: 0, texture: undefined}
         angle = 0
         //assigned, not called: the vsrg renderer writes `sprite.anchor = 0.5` and
         //`trail.anchor = {x: 0, y: 0.5}`, so this has to be a plain writable field
@@ -125,6 +132,23 @@ const pixi = vi.hoisted(() => {
             counters.constructed.containers++
         }
 
+        private write(key: 'x' | 'y' | 'width' | 'height' | 'texture', value: unknown) {
+            if (this.values[key] === value) return
+            Reflect.set(this.values, key, value)
+            this.changes++
+        }
+
+        get x(): number { return this.values.x }
+        set x(value: number) { this.write('x', value) }
+        get y(): number { return this.values.y }
+        set y(value: number) { this.write('y', value) }
+        get width(): number { return this.values.width }
+        set width(value: number) { this.write('width', value) }
+        get height(): number { return this.values.height }
+        set height(value: number) { this.write('height', value) }
+        get texture(): unknown { return this.values.texture }
+        set texture(value: unknown) { this.write('texture', value) }
+
         get visible(): boolean {
             return this.shownFlag
         }
@@ -144,13 +168,33 @@ const pixi = vi.hoisted(() => {
         }
 
         addChild<T extends FakeContainer>(...children: T[]): T {
-            this.children.push(...children)
+            for (const child of children) this.addChildAt(child, this.children.length)
             return children[0]
+        }
+
+        addChildAt<T extends FakeContainer>(child: T, index: number): T {
+            if (child.parent) child.parent.removeChild(child)
+            this.children.splice(index, 0, child)
+            child.parent = this
+            counters.structure++
+            return child
+        }
+
+        swapChildren(child: FakeContainer, child2: FakeContainer) {
+            const index = this.children.indexOf(child)
+            const index2 = this.children.indexOf(child2)
+            this.children[index] = child2
+            this.children[index2] = child
+            counters.structure++
         }
 
         removeChild<T extends FakeContainer>(child: T): T {
             const index = this.children.indexOf(child)
-            if (index !== -1) this.children.splice(index, 1)
+            if (index !== -1) {
+                this.children.splice(index, 1)
+                child.parent = null
+                counters.structure++
+            }
             return child
         }
 
@@ -158,6 +202,8 @@ const pixi = vi.hoisted(() => {
             this.clears++
             const children = this.children
             this.children = []
+            for (const child of children) child.parent = null
+            if (children.length > 0) counters.structure++
             return children
         }
 
@@ -315,7 +361,7 @@ vi.mock('fontfaceobserver', () => ({
 }))
 
 import {readFileSync} from 'node:fs'
-import {INSTRUMENTS, VsrgSong} from './imports'
+import {INSTRUMENTS, RecordedNote, VsrgSong} from './imports'
 import {i18n} from '$i18n/i18n'
 import {ThemeProvider} from '$core/theme/ThemeProvider.svelte'
 import {canvasPaint, rgbHex} from '$cmp/pages/VsrgComposer/canvasOpacity'
@@ -342,6 +388,7 @@ function makeSong(): VsrgSong {
 
 /** The non-song half of the renderer's state: this page's own props, mutated by a case. */
 function makeProps() {
+    const renderableNotes: RecordedNote[] = []
     return {
         isHorizontal: true,
         isPlaying: false,
@@ -351,7 +398,7 @@ function makeProps() {
         selectedHitObject: null,
         audioSong: null,
         scaling: 60,
-        renderableNotes: [],
+        renderableNotes,
         hasBackgroundImage: true,
     }
 }
@@ -1055,6 +1102,73 @@ describe('VsrgComposerRenderer mixes its colours only where there is no backgrou
 
 /** A canvas the draws' windows are real in: 800 px of song across, at the default scaling. */
 const SIZED = {size: {width: 800, height: 440}}
+
+/** The sprites under `node`, depth first: the order pixi draws them in. */
+function spritesUnder(node: FakeNode): FakeNode[] {
+    return node.children.flatMap(child => child instanceof pixi.Sprite ? [child] : spritesUnder(child))
+}
+
+/**
+ * The snap points and the timeline's notes are kept on one sprite each while they are in the window
+ * (OrdinalSlots): playback moving the window writes the sprites of those that come and go and no
+ * other, and a frame in which none comes or goes writes nothing and changes no structure.
+ */
+describe('VsrgComposerRenderer keeps each snap point and timeline note on its own sprite', () => {
+    it('writes only the sprites of what comes into the window or leaves it, frame after frame', async () => {
+        for (const isHorizontal of [true, false]) {
+            const harness = await mount(SIZED)
+            try {
+                harness.props.isHorizontal = isHorizontal
+                //no hit object: what this counts is the grid's and the timeline's
+                harness.song.removeHitObjectInTrack(0, harness.song.tracks[0].hitObjects[0])
+                harness.props.snapPoints = Array.from({length: 80}, (_, i) => i * 125)
+                harness.props.snapPoint = 4
+                for (let time = 0; time < 10000; time += 90) harness.props.renderableNotes.push(new RecordedNote(60, time))
+                harness.props.isPlaying = true
+                harness.position.ms = 0
+                harness.push()
+                harness.display.frames(2)
+                const scenes = pixi.findScenes(harness.app.stage)
+                const layers = [scenes.tracks.children[0], scenes.timeline.children[1]]
+                let comings = 0
+                let steady = 0
+                for (let frame = 0; frame < 600; frame++) {
+                    const sprites = layers.flatMap(spritesUnder)
+                    const before = sprites.map(sprite => sprite.changes)
+                    const shownBefore = new Set(sprites.filter(shown))
+                    const structure = counters.structure
+                    harness.position.ms += 7
+                    harness.display.frames(1)
+                    const shownAfter = new Set(layers.flatMap(spritesUnder).filter(shown))
+                    //drawn in index order, which is time order: as they were painted
+                    for (const layer of layers) {
+                        const along = spritesUnder(layer).filter(shown).map(sprite =>
+                            layer === layers[0] && !isHorizontal ? -sprite.y : sprite.x)
+                        expect(along).toEqual([...along].sort((a, b) => a - b))
+                    }
+                    const moved = new Set([
+                        ...[...shownAfter].filter(sprite => !shownBefore.has(sprite)),
+                        ...[...shownBefore].filter(sprite => !shownAfter.has(sprite)),
+                    ])
+                    const touched = sprites.filter((sprite, i) => sprite.changes !== before[i])
+                    //a sprite made this frame is new to the pool: it is one of what came
+                    for (const sprite of touched) expect(moved.has(sprite)).toBe(true)
+                    comings += moved.size
+                    if (moved.size === 0) {
+                        steady++
+                        expect(touched).toEqual([])
+                        expect(counters.structure).toBe(structure)
+                    }
+                }
+                //not vacuous: things came and went, and most frames were steady
+                expect(comings).toBeGreaterThan(20)
+                expect(steady).toBeGreaterThan(300)
+            } finally {
+                harness.destroy()
+            }
+        }
+    })
+})
 
 /** The end-of-song buttons' labels, add then remove: the Text of each view in the buttons' layer. */
 function timeLabels(tracks: FakeNode): FakeNode[] {
