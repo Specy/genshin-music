@@ -14,6 +14,7 @@ import { Application, Container, Graphics, type RendererPreference } from 'pixi.
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
 import { SpriteSlots } from '$cmp/pixiSpriteSlots';
+import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroups';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
 import type { Theme } from '$core/theme/ThemeProvider.svelte';
 import { keyBinds } from '$stores/KeybindsStore.svelte';
@@ -193,6 +194,10 @@ export class VsrgPlayerRenderer {
 
   // Persistent scene container, created once per renderer instance and added to the stage once in
   // init(). It scrolls with the run; what it holds is the layers below, painted from their pools.
+  // It is its own RENDER GROUP (init(), makeScrollingRenderGroup): a frame of a run moves it and
+  // nothing else that a note is drawn with, and its sprites sit at the same place in its space
+  // from frame to frame, so the move is a uniform on the GPU rather than every sprite's vertices
+  // computed and uploaded again.
   private readonly hitObjectsContainer = new Container();
   /**
    * The hit objects' LAYERS, one per pool, added to hitObjectsContainer once in init(): that
@@ -306,6 +311,7 @@ export class VsrgPlayerRenderer {
     this.app = await this.createApplication(PIXI_RENDERER_PREFERENCE);
     this.container.appendChild(this.app.canvas);
     this.observeContext(this.app.canvas);
+    makeScrollingRenderGroup(this.hitObjectsContainer);
     this.app.stage.addChild(this.fieldContainer);
     this.app.stage.addChild(this.hitObjectsContainer);
     this.hitObjectsContainer.addChild(
@@ -405,6 +411,8 @@ export class VsrgPlayerRenderer {
     this.dropPools();
 
     this.app = replacement;
+    // off every stage here: its group is made afresh, so the new renderer builds what it draws
+    renewRenderGroup(this.hitObjectsContainer);
     replacement.stage.addChild(this.fieldContainer);
     replacement.stage.addChild(this.hitObjectsContainer);
     if (oldApp.canvas.parentNode) oldApp.canvas.replaceWith(replacement.canvas);

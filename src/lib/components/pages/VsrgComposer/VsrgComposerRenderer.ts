@@ -17,6 +17,7 @@ import {
 } from 'pixi.js';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
 import { SpriteSlots } from '$cmp/pixiSpriteSlots';
+import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroups';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
 import type { Theme } from '$core/theme/ThemeProvider.svelte';
@@ -387,6 +388,13 @@ export class VsrgComposerRenderer {
   // Ordering requirement: added to the stage in THIS exact order in init() - scrollable tracks,
   // then keys, then timeline. That's the visual stacking z-order; reordering the addChild calls
   // changes what draws on top of what.
+  //
+  // The scrollable tracks, and the timeline's notes layer below, are RENDER GROUPS (init(),
+  // makeScrollingRenderGroup): they are what a frame of playback, a drag or a wheel move moves,
+  // and what they hold is painted at the same place in their own space from frame to frame, so the
+  // move is a uniform on the GPU rather than every pooled sprite's vertices computed and uploaded
+  // again. The snap-point taps, the hit objects' drags and the end-of-song buttons under it are hit
+  // tested through the group's transform as they were through the stage's.
   private readonly scrollableTrackContainer = new Container();
   private readonly keysContainer = new Container();
   private readonly timelineContainer = new Container();
@@ -529,6 +537,8 @@ export class VsrgComposerRenderer {
     this.container.appendChild(this.app.canvas);
     this.observeContext(this.app.canvas);
 
+    makeScrollingRenderGroup(this.scrollableTrackContainer);
+    makeScrollingRenderGroup(this.timelineNotesLayer);
     this.app.stage.addChild(
       this.scrollableTrackContainer,
       this.keysContainer,
@@ -681,6 +691,10 @@ export class VsrgComposerRenderer {
     this.paintedKeys = null;
 
     this.app = replacement;
+    // off every stage here (the notes layer with the timeline): their groups are made afresh, so
+    // the new renderer builds what they draw
+    renewRenderGroup(this.scrollableTrackContainer);
+    renewRenderGroup(this.timelineNotesLayer);
     replacement.stage.addChild(
       this.scrollableTrackContainer,
       this.keysContainer,

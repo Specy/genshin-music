@@ -113,9 +113,22 @@ const pixi = vi.hoisted(() => {
         //every event this container was subscribed to; the harness reads it off the stage's own
         //children to tell the three scene containers apart without depending on their order
         readonly listeners: string[] = []
+        //pixi's `isRenderGroup`, and how many groups were made for this container: turning it on
+        //makes one, as pixi's enableRenderGroup does
+        renderGroupsMade = 0
+        private renderGroup = false
 
         constructor() {
             counters.constructed.containers++
+        }
+
+        get isRenderGroup(): boolean {
+            return this.renderGroup
+        }
+
+        set isRenderGroup(value: boolean) {
+            if (value && !this.renderGroup) this.renderGroupsMade++
+            this.renderGroup = value
         }
 
         addChild<T extends FakeContainer>(...children: T[]): T {
@@ -672,6 +685,67 @@ describe('VsrgComposerRenderer context recovery', () => {
             const fallback = pixi.applications[pixi.applications.length - 1]
             expect(fallback).not.toBe(restarted)
             expect(fallback.initOptions?.preference).toBe('canvas')
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
+/**
+ * What a frame of playback, a drag or a wheel move moves - the scrollable tracks and the timeline's
+ * notes layer - is its own render group, so pixi moves each with one matrix on the GPU rather than
+ * recomputing and re-uploading every pooled sprite under it (src/lib/components/pixiRenderGroups.ts).
+ * Nothing else is one. A replacement renderer gets groups made afresh, with nothing the lost
+ * renderer built in them.
+ */
+describe('VsrgComposerRenderer scrolls render groups', () => {
+    /** Every container below the stage, with whether it is a render group. */
+    function groups(stage: FakeNode): FakeNode[] {
+        return descendants(stage).filter(node => node.isRenderGroup)
+    }
+
+    it('makes the scrollable tracks and the timeline\'s notes layer render groups, and nothing else', async () => {
+        const harness = await mount()
+        try {
+            //drawn over a window, so the pools have grown and their sprites are among what is checked
+            for (const timestamp of [0, 500, 1000, 1500]) harness.seek(timestamp)
+            const scenes = pixi.findScenes(harness.app.stage)
+            //the timeline's layers in their z-order: square, notes, breakpoints, markers
+            const notesLayer = scenes.timeline.children[1]
+            expect(scenes.tracks.isRenderGroup).toBe(true)
+            expect(notesLayer.isRenderGroup).toBe(true)
+            expect(groups(harness.app.stage)).toEqual([scenes.tracks, notesLayer])
+            expect(scenes.tracks.renderGroupsMade).toBe(1)
+            expect(notesLayer.renderGroupsMade).toBe(1)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('moves both groups to a replacement renderer\'s stage with groups made afresh', async () => {
+        vi.useFakeTimers()
+        const harness = await mount()
+        try {
+            const scenes = pixi.findScenes(harness.app.stage)
+            const notesLayer = scenes.timeline.children[1]
+            harness.app.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
+            await vi.advanceTimersByTimeAsync(WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS)
+            const replacement = pixi.applications[pixi.applications.length - 1]
+            expect(replacement).not.toBe(harness.app)
+
+            const moved = pixi.findScenes(replacement.stage)
+            expect(moved.tracks).toBe(scenes.tracks)
+            expect(moved.timeline.children[1]).toBe(notesLayer)
+            expect(groups(replacement.stage)).toEqual([scenes.tracks, notesLayer])
+            expect(scenes.tracks.renderGroupsMade).toBe(2)
+            expect(notesLayer.renderGroupsMade).toBe(2)
+            //and they still scroll there
+            harness.seek(0)
+            const before = {tracks: scenes.tracks.x, notes: notesLayer.x}
+            harness.seek(2000)
+            expect(replacement.render).toHaveBeenCalled()
+            expect(scenes.tracks.x).not.toBe(before.tracks)
+            expect(notesLayer.x).not.toBe(before.notes)
         } finally {
             harness.destroy()
         }

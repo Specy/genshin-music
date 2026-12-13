@@ -40,6 +40,19 @@ const pixi = vi.hoisted(() => {
         //assigned, not called: the renderer writes `sprite.anchor = 0.5` and
         //`sprite.anchor = PIXI_CENTER_X_END_Y`, so this has to be a plain writable field
         anchor: unknown = 0
+        //pixi's `isRenderGroup`, and how many groups were made for this container: turning it on
+        //makes one, as pixi's enableRenderGroup does
+        renderGroupsMade = 0
+        private renderGroup = false
+
+        get isRenderGroup(): boolean {
+            return this.renderGroup
+        }
+
+        set isRenderGroup(value: boolean) {
+            if (value && !this.renderGroup) this.renderGroupsMade++
+            this.renderGroup = value
+        }
 
         addChild<T extends FakeContainer>(...children: T[]): T {
             this.children.push(...children)
@@ -722,6 +735,65 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             await vi.advanceTimersByTimeAsync(100)
             expect(replacement.render.mock.calls.length).toBeGreaterThan(rendered)
             expect(layers.flatMap(visible).length).toBe(painted.length)
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
+/**
+ * The scrolling container is what a frame of a run moves, so it is its own render group: pixi then
+ * moves it with one matrix on the GPU rather than recomputing and re-uploading every sprite under
+ * it (src/lib/components/pixiRenderGroups.ts). The field beside it never moves and stays in the
+ * stage's group. A replacement renderer gets a group made afresh, with nothing the lost renderer
+ * built in it.
+ */
+describe('VsrgPlayerRenderer scrolls a render group', () => {
+    function scrolling(stage: FakeNode): FakeNode {
+        const found = stage.children.filter(child => child.children.length === 5)
+        if (found.length !== 1) throw new Error('the stage no longer holds one container of five layers')
+        return found[0]
+    }
+
+    it('makes the scrolling container, and only it, a render group', async () => {
+        const harness = await mount()
+        try {
+            const container = scrolling(harness.app.stage)
+            expect(container.isRenderGroup).toBe(true)
+            expect(container.renderGroupsMade).toBe(1)
+            for (const child of harness.app.stage.children) {
+                if (child !== container) expect(child.isRenderGroup).toBe(false)
+            }
+            for (const layer of container.children) expect(layer.isRenderGroup).toBe(false)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('moves the render group to a replacement renderer\'s stage with a group made afresh', async () => {
+        vi.useFakeTimers()
+        const harness = await mount()
+        try {
+            harness.play(chordSong())
+            harness.position.ms = 600
+            harness.setPlaying(true)
+            await vi.advanceTimersByTimeAsync(100)
+            const container = scrolling(harness.app.stage)
+
+            harness.app.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
+            await vi.advanceTimersByTimeAsync(WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS)
+            const replacement = pixi.applications[pixi.applications.length - 1]
+            expect(replacement).not.toBe(harness.app)
+
+            expect(harness.app.stage.children).not.toContain(container)
+            expect(scrolling(replacement.stage)).toBe(container)
+            expect(container.isRenderGroup).toBe(true)
+            expect(container.renderGroupsMade).toBe(2)
+            //and it still scrolls: the run playing on moves it on the new stage
+            const before = container.y
+            harness.position.ms = 700
+            await vi.advanceTimersByTimeAsync(50)
+            expect(container.y).not.toBe(before)
         } finally {
             harness.destroy()
         }
