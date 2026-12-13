@@ -184,6 +184,7 @@ import {
   ComposerTimelineMinimapBuilder,
 } from './composerTimelineMinimap';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
+import { FrameLoop } from '$core/FrameLoop';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
 import { composerUsage } from './composerUsage';
 
@@ -613,26 +614,6 @@ const COLUMN_RULER_FLAG_HOVER_ALPHA = 0.5;
  * gesture being rate-limited. Also rejected: no limit at all, which is where this started.
  */
 const RULER_SCRUB_AUDIO_MS = 50;
-
-/**
- * The cap put on the notes Application's Ticker while the song is playing. Stopped-song motion
- * (dragging, wheeling, easing and coasting) leaves pixi's maxFPS at 0, meaning uncapped, so direct
- * canvas interaction can follow the display's refresh rate.
- *
- * pixi's cap is a frame-SKIP gate rather than a clock of its own: `Ticker.update` computes
- * `delta = (now - lastFrame) | 0` and returns without emitting when that is below `1000 / maxFPS`
- * (node_modules/pixi.js/lib/ticker/Ticker.mjs, the maxFPS setter and update()'s early return). So
- * the executed frames are unevenly spaced on a display whose refresh rate is not a multiple of
- * this. This class derives every position from the wall clock rather than by integrating a delta,
- * so uneven gaps cost smoothness and never accumulate into drift - see motionPositionAt.
- *
- * At 48 on a 60Hz display the gaps alternate between one and two display frames. What the cap does
- * NOT reduce on any display is the number of times the browser wakes the page: pixi's `_tick` still
- * runs on every requestAnimationFrame and the gate only skips the listener body.
- *
- * Setting it ABOVE the display's refresh rate is a no-op, because the gate never fires.
- */
-const COMPOSER_MOTION_MAX_FPS = 48;
 
 /** A breakpoint remains legible even when a long song makes one timeline column sub-pixel wide. */
 const TIMELINE_BREAKPOINT_MIN_WIDTH = 3;
@@ -1500,11 +1481,13 @@ interface ColumnPaintKey {
  * ComposerRenderer.motion), which is what makes "two sources wrote the position in the same frame"
  * unrepresentable rather than merely unlikely.
  *
- * THE TICKER RULE, and the whole of R2's idle requirement in one line: the notes Application's
- * Ticker runs if and only if this is not `resting`. FOUR methods write the field - enterMotion,
- * rest, settleAt and destroy - and each pairs its write with the matching startMotionFrames /
- * stopMotionFrames call in the same statement pair, which is what keeps the two from drifting
- * apart. enterMotion is the only one that starts them; the other three all assign `resting`.
+ * THE FRAME RULE, and the whole of R2's idle requirement in one line: the renderer's frame loop
+ * (`frameLoop`, a FrameLoop) runs if and only if this is not `resting`. FOUR methods write the field
+ * - enterMotion, rest, settleAt and destroy - and each pairs its write with the matching
+ * startMotionFrames / stopMotionFrames call in the same statement pair, which is what keeps the two
+ * from drifting apart. enterMotion is the only one that starts them; the other three all assign
+ * `resting`. While it runs it calls back on every frame the display shows, at whatever rate that
+ * is: there is no cap (ADR-0028).
  *
  * THE RESTING INVARIANT: `resting` means the position is the whole column index this class last
  * asked `selectColumn` for, and every transition into it that anything can observe goes through
@@ -1591,7 +1574,7 @@ type Motion =
    * toward the song's start or end at a speed the band's depth sets, and a scrub anywhere else
    * writes nothing at all, ever. It is a frame writer BECAUSE a finger held motionless in the band
    * emits no pointer events - the creep is a state the hand holds, not a motion it makes - and the
-   * frames are already running for the whole of any drag by the Ticker rule above.
+   * frames are already running for the whole of any drag by the frame rule above.
    *
    * REJECTED: a fourth `kind` for it, or a `frozen` flag beside the position. Both would put a
    * second answer to "what is moving the canvas" in the union - and every branch that reasons about
@@ -1695,10 +1678,11 @@ interface RulerScrub {
  * holds the just-started segment - but the
  * previous one is consumed only as frames read past its end (scrollPositionAt drops expired
  * entries lazily), so around every boundary two segments are live at once, and the frames and the
- * ticks run on different cadences: a 1/8 column at 220bpm lasts 34ms against emitted frames up to
- * 32ms apart, and a backgrounded tab stops emitting frames entirely while the transport's
- * worker-timer ticks keep appending. What the queue guarantees is the CHAIN: each appended segment
- * begins, in position, exactly where the previous one's travel ends (`from` advances by one), so
+ * ticks run on different cadences: a 1/8 column at 220bpm lasts 34ms, two frames at 60Hz and less
+ * than one when a frame comes late, and a backgrounded tab takes no frames at all while the
+ * transport's worker-timer ticks keep appending. What the queue guarantees is the CHAIN: each
+ * appended segment begins, in position, exactly where the previous one's travel ends (`from`
+ * advances by one), so
  * however the two cadences interleave a frame reads one contiguous timeline rather than whatever
  * single segment survived.
  *
@@ -1972,6 +1956,18 @@ export class ComposerRenderer {
   /** A renderer instance gets one fresh WebGL context before its terminal Canvas fallback. */
   private hasRestartedWebGL = false;
   private destroyed = false;
+  /**
+   * THE FRAME LOOP, the canvas' one source of frames (ADR-0028, and see the Motion type for the rule
+   * that says when it runs). Built in the constructor, since it is handed onMotionFrame, and kept for
+   * the renderer's life - across a replaced Application too, which reads nothing of the loop.
+   *
+   * It does NOT step while the page is hidden (`stepWhileHidden: false`). Playback advances on the
+   * transport's own worker-timer ticks, which go on appending scroll segments in a background tab
+   * (see ScrollSegment), and a frame only draws where they put the playhead: a step no one can see
+   * would only render unseen. A running loop waits on its animation frame instead, and the first
+   * frame after the page is shown reads the schedule at its own time and lands where the song is.
+   */
+  private readonly frameLoop: FrameLoop;
   /** The one-shot idle settle reset by every direct wheel delta. */
   private wheelSettleTimeout: Timer = 0;
   private cache: ComposerCache | null = null;
@@ -2207,11 +2203,11 @@ export class ComposerRenderer {
   private cameraTarget = 0;
   /**
    * The running camera ease, or null. Its curve and duration are the scroll's (easeOutCubic over
-   * PRO_CAMERA_EASE_MS), read off the wall clock by the same frame - see advanceCameraEase.
+   * PRO_CAMERA_EASE_MS), read at the frame's own time by the same frame - see advanceCameraEase.
    *
-   * IT IS THE SECOND THING THAT CAN KEEP THE TICKER RUNNING, which is the one place it touches the
-   * Motion rule: the frames run while this is non-null even at scroll rest (stopMotionFrames defers
-   * to it). Null in the Compressed View at every instant, so that rule is unchanged there.
+   * IT IS THE SECOND THING THAT CAN KEEP THE FRAME LOOP RUNNING, which is the one place it touches
+   * the Motion rule: the frames run while this is non-null even at scroll rest (stopMotionFrames
+   * defers to it). Null in the Compressed View at every instant, so that rule is unchanged there.
    */
   private cameraEase: { from: number; to: number; startMs: number; durationMs: number } | null =
     null;
@@ -2445,7 +2441,7 @@ export class ComposerRenderer {
    * `lastX` IS WHERE THE FINGER IS STANDING, in canvas x, written at the press and by every move -
    * and it is here because the EDGE CREEP is driven by the frames rather than by the pointer stream.
    * A finger held motionless in an edge band emits no events at all, so the thing that has to keep
-   * asking "is it still pushing?" is advanceRulerCreep on the Ticker, and the only x it can ask
+   * asking "is it still pushing?" is advanceRulerCreep on the frame, and the only x it can ask
    * about is the last one an event reported. Canvas x and not band-local, because that is what
    * rulerColumnAt and rulerEdgeScrollAt both take.
    *
@@ -2620,7 +2616,7 @@ export class ComposerRenderer {
    * gliding and scrollPosition is wherever it was put.
    */
   private scrollSegments: ScrollSegment[] = [];
-  /** What is moving the scroll position, and with it whether the Ticker runs - see Motion. */
+  /** What is moving the scroll position, and with it whether the frame loop runs - see Motion. */
   private motion: Motion = { kind: 'resting' };
   /**
    * The rounded viewport x the outline was last MOVED to, or NaN for "it has never been moved". The
@@ -2811,6 +2807,7 @@ export class ComposerRenderer {
     private readonly callbacks: ComposerRendererCallbacks
   ) {
     this.state = initialState;
+    this.frameLoop = new FrameLoop(this.onMotionFrame, { stepWhileHidden: false });
     this.proViewLocked = initialState.viewLocked;
     this.timelineMinimapWasPlaying = initialState.isPlaying;
     this.scrollPosition = initialState.selected;
@@ -2967,27 +2964,10 @@ export class ComposerRenderer {
     //without ever being handed a state, through subscribeTheme below
     this.playheadGraphics.visible = this.playheadIsVisible(this.state);
 
-    /**
-     * THE FRAME LOOP, on the notes Application's own Ticker - see the Motion type for the rule that
-     * says when it runs, and startMotionFrames/stopMotionFrames for the only two callers of
-     * start/stop.
-     *
-     * pixi's TickerPlugin registers `app.render` on this ticker at UPDATE_PRIORITY.LOW during
-     * `Application.init`, regardless of `autoStart` - `autoStart` only decides whether `start()` is
-     * called (node_modules/pixi.js/lib/app/TickerPlugin.mjs). That listener is REMOVED here, so
-     * every render this class does is one it asked for: onMotionFrame renders only on a frame that
-     * actually moved the position, which is what makes a schedule stalled on a late tick cost no
-     * renders at all, and it leaves update()-driven repaints rendering synchronously rather than
-     * waiting up to a capped frame for the next tick.
-     *
-     * ONE TICKER FOR THE WHOLE CANVAS: the mini-timeline is a container on this same stage, so it
-     * rides on the render a frame already makes and never asks for one of its own. What the merge
-     * did NOT remove is a second requestAnimationFrame - `Ticker.autoStart` is false and the
-     * timeline Application's ticker was never started, so it had asked for none.
-     */
-    this.notesApp.ticker.remove(this.notesApp.render, this.notesApp);
-    this.syncMotionMaxFps(this.state.isPlaying);
-    this.notesApp.ticker.add(this.onMotionFrame, this);
+    //THE FRAMES COME FROM `frameLoop`, NOT FROM pixi'S TICKER - see disownTicker for what is left of
+    //that one. ONE LOOP FOR THE WHOLE CANVAS: the mini-timeline is a container on this same stage, so
+    //it rides on the render a frame already makes and never asks for one of its own.
+    this.disownTicker(this.notesApp);
 
     this.timelineContentContainer.eventMode = 'static';
     this.timelineContentContainer.interactiveChildren = false;
@@ -3027,7 +3007,7 @@ export class ComposerRenderer {
     // swipe or palm rejection ends the pointer stream with no event either handler can see. A drag
     // is a MOTION now rather than a boolean, and a `dragging` motion nothing ends freezes the whole
     // canvas: syncScrollSchedule returns at its first statement on every update after it, so the
-    // scene stops following `selected` while the song plays on, and the Ticker rule keeps the
+    // scene stops following `selected` while the song plays on, and the frame rule keeps the
     // frames running for the life of the renderer.
     window.addEventListener('pointercancel', this.resetPointerDown);
     window.addEventListener('blur', this.resetPointerDown);
@@ -3059,6 +3039,25 @@ export class ComposerRenderer {
       resolution: pixiResolution(),
     });
     return app;
+  }
+
+  /**
+   * THE APPLICATION'S OWN TICKER, LEFT INERT. pixi's TickerPlugin creates it during
+   * `Application.init` and registers `app.render` on it at UPDATE_PRIORITY.LOW whatever `autoStart`
+   * says - `autoStart: false` only decides that `start()` is not called
+   * (node_modules/pixi.js/lib/app/TickerPlugin.mjs). This class never starts it: its frames come
+   * from `frameLoop`, at the display's rate. The render listener is removed as well, so that the
+   * ticker holds no listener at all, and a pixi Ticker with no listener asks for no animation frame
+   * even when started (`_requestIfNeeded` tests `_head.next`): nothing that might call
+   * `app.start()` can bring back a second loop or a render this class did not ask for. The ticker
+   * itself is left in place rather than detached, because `app.start()`/`app.stop()` and the
+   * plugin's own destroy hook all read it; Application.destroy destroys it.
+   *
+   * Called for the first Application in init() and for a replacement after a lost context, which is
+   * the only other place an Application is made.
+   */
+  private disownTicker(app: Application): void {
+    app.ticker.remove(app.render, app);
   }
 
   private observeNotesContext(canvas: HTMLCanvasElement): void {
@@ -3128,7 +3127,6 @@ export class ComposerRenderer {
     this.contextRecoveryDispose?.();
     this.contextRecoveryDispose = null;
     oldCanvas.removeEventListener('wheel', this.handleWheel);
-    oldApp.ticker.remove(this.onMotionFrame, this);
     oldApp.stage.removeChild(this.notesColumnsContainer);
     oldApp.stage.removeChild(this.proZoneGraphics);
     oldApp.stage.removeChild(this.proArrowsGraphics);
@@ -3162,9 +3160,9 @@ export class ComposerRenderer {
     if (this.state.proView) replacement.stage.addChild(this.columnRulerStrip);
     if (this.state.proView) replacement.stage.addChild(this.proStripContainer);
     replacement.stage.addChild(this.timelineStrip);
-    replacement.ticker.remove(replacement.render, replacement);
-    replacement.ticker.add(this.onMotionFrame, this);
-    this.syncMotionMaxFps(this.state.isPlaying);
+    //...and its ticker as inert as the first one's. A motion running through the swap goes on: its
+    //frames come from `frameLoop`, which keeps running and reads `notesApp` afresh on every frame.
+    this.disownTicker(replacement);
 
     oldCanvas.replaceWith(replacement.canvas);
     replacement.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
@@ -3726,14 +3724,15 @@ export class ComposerRenderer {
   }
 
   /**
-   * ONE FRAME OF THE CAMERA EASE, off the wall clock and with the scroll's own easeOutCubic - see
+   * ONE FRAME OF THE CAMERA EASE, at the frame's time and with the scroll's own easeOutCubic - see
    * motionPositionAt for why every position in this class is read from the clock rather than
-   * integrated from a delta.
+   * integrated from a delta, and why the elapsed time is clamped at 0: the ease is stamped by a
+   * handler, which can run after the frame it is first read in began.
    */
   private advanceCameraEase(nowMs: number): void {
     const ease = this.cameraEase;
     if (!ease) return;
-    const elapsed = nowMs - ease.startMs;
+    const elapsed = Math.max(0, nowMs - ease.startMs);
     if (elapsed >= ease.durationMs) {
       //cleared BEFORE the apply, so the stop below is not declined by the ease it just finished
       this.cameraEase = null;
@@ -5534,16 +5533,28 @@ export class ComposerRenderer {
   }
 
   /**
-   * The scheduled position at a wall-clock instant, or null when nothing is scheduled.
+   * The scheduled position at an instant on the performance.now() timeline - a frame's own time -
+   * or null when nothing is scheduled.
    *
    * Expired segments are dropped as it goes, EXCEPT the last one, which is kept so a schedule that
    * has run out holds the playhead at the end of the column it reached rather than snapping back to
    * an integer or resetting to `selected`. That is what a late tick looks like: a brief stall at
    * the line, which reads as the music being late rather than as the canvas glitching.
+   *
+   * DROPPED IN ONE STEP, not one `shift()` at a time. A steady frame drops none or one, but the first
+   * frame after a hidden stretch finds every segment the transport appended meanwhile (the loop
+   * takes no frames while the page is hidden - see `frameLoop`), and shifting thousands one by one
+   * moves the rest of the array each time: measured in V8 at 3ms for 10,000 segments and 240ms for
+   * 54,000 (half an hour of 1/8 columns at 220bpm), a stall on the very frame the page comes back
+   * on, against under a millisecond for one splice. One expired segment still goes by shift(),
+   * which unlike splice() builds no array of what it removed, so a steady frame allocates nothing.
    */
   private scrollPositionAt(nowMs: number): number | null {
     const segments = this.scrollSegments;
-    while (segments.length > 1 && segments[0].endMs <= nowMs) segments.shift();
+    let expired = 0;
+    while (expired < segments.length - 1 && segments[expired].endMs <= nowMs) expired++;
+    if (expired === 1) segments.shift();
+    else if (expired > 1) segments.splice(0, expired);
     const segment = segments[0];
     if (!segment) return null;
     if (nowMs <= segment.startMs) return segment.from;
@@ -5652,11 +5663,12 @@ export class ComposerRenderer {
     // the user started with the same pointer.
     //
     // The transport runs the whole song while AudioRecorder captures it in real time, so every tick
-    // below would schedule a segment and keep the ticker emitting for the length of the recording.
+    // below would schedule a segment and keep the frame loop running for the length of the recording.
     // Nothing it computed would reach the screen - applyScrollPosition returns before touching the
     // scene while this flag is set, and drawNotesStage hides the columns - but the frames were still
-    // taken: measured at 62 rAF callbacks and 29 emits per second on a 60Hz clock, against a capture
-    // that dropouts if the main thread stalls. rest() is what makes both zero.
+    // taken: measured, when the loop was pixi's capped ticker, at 62 rAF callbacks a second on a
+    // 60Hz clock, against a capture that drops out if the main thread stalls; uncapped, it would be
+    // every frame the display shows. rest() is what makes it zero.
     //
     // What it does NOT stop is the once-per-tick repaint: `isRecordingAudio` is on
     // needsUnconditionalRepaint, so every transport tick still reaches draw(), which hides the
@@ -5785,14 +5797,18 @@ export class ComposerRenderer {
     this.rest();
   }
 
-  /** Wall clock, on the same timebase the frames read - see onMotionFrame. */
+  /**
+   * The clock an EVENT is stamped with: performance.now(), the same timeline a frame's own time is
+   * on (onMotionFrame). A frame reads its positions at the frame's time instead, and the stamps this
+   * returns can be LATER than that time - see onMotionFrame for where the two meet.
+   */
   private now(): number {
     return performance.now();
   }
 
   /**
    * ENTER A MOTION, and with it start the frames. The only writer that enters a NON-resting motion
-   * and the only caller of startMotionFrames, which is what keeps the Ticker's running state from
+   * and the only caller of startMotionFrames, which is what keeps the frame loop's running state from
    * drifting out of step with `motion` (rest, settleAt and destroy are the three that leave one,
    * and each stops the frames in the same statement pair).
    *
@@ -5867,12 +5883,13 @@ export class ComposerRenderer {
     });
   }
 
+  /** Starts the frame loop; a second start while it runs is the same loop (FrameLoop.start). */
   private startMotionFrames(): void {
-    this.notesApp?.ticker.start();
+    this.frameLoop.start();
   }
 
   /**
-   * THE CAMERA'S HALF OF THE TICKER RULE (see the Motion type): the frames run while `motion` is not
+   * THE CAMERA'S HALF OF THE FRAME RULE (see the Motion type): the frames run while `motion` is not
    * `resting` OR while the Pro View's camera is easing to a new Editable Zone. A scroll motion
    * ending must not stop a camera ease that is still mid-slide, so this defers to it.
    *
@@ -5881,26 +5898,24 @@ export class ComposerRenderer {
    */
   private stopMotionFrames(): void {
     if (this.cameraEase) return;
-    this.notesApp?.ticker.stop();
-  }
-
-  /** Pixi uses 0 for an uncapped ticker; only transport playback gets the 48 FPS ceiling. */
-  private syncMotionMaxFps(isPlaying: boolean): void {
-    const maxFps = isPlaying ? COMPOSER_MOTION_MAX_FPS : 0;
-    if (this.notesApp && this.notesApp.ticker.maxFPS !== maxFps) {
-      this.notesApp.ticker.maxFPS = maxFps;
-    }
+    this.frameLoop.stop();
   }
 
   /**
-   * WHERE THE CURRENT MOTION PUTS THE PLAYHEAD at a wall-clock instant, or null for "nowhere new".
+   * WHERE THE CURRENT MOTION PUTS THE PLAYHEAD at an instant on the performance.now() timeline - the
+   * frame's own time, from onMotionFrame - or null for "nowhere new".
    *
-   * Read off the WALL CLOCK rather than integrated from the ticker's delta, in every branch. pixi
-   * clamps `deltaMS` to `minFPS` (100ms by default), so a hidden tab's worth of missed frames comes
-   * back as one 100ms step and an integrating animation would silently lose the rest; and the
-   * maxFPS gate makes the executed frames unevenly spaced, which a wall-clock position absorbs for
-   * free. Note `ticker.lastTime` is the PREVIOUS tick's timestamp inside a listener - the ticker
-   * writes it after emitting - so this uses now() and not that.
+   * Read off THAT CLOCK rather than integrated from the time between frames, in every branch: a
+   * hidden tab's missed frames, a frame the browser dropped and the uneven spacing of frames that do
+   * come all fall out of a position that is a function of the time, where an integrated one would
+   * lose or gain whatever it mis-stepped.
+   *
+   * AN EASE OR A COAST NEVER READS BEFORE ITS START. Both are stamped `startMs` by an event handler
+   * (now()), and a handler that runs in the same frame as the callback, before it, stamps a time
+   * LATER than the frame's own: a frame begins before the events it delivers are handled. So the
+   * elapsed time is clamped at 0, and a frame earlier than the start reads the motion's `from`,
+   * which is where the canvas already is - never a point behind it, and never the curve evaluated
+   * at a negative time (the Coast's exponential would overshoot past `from` there).
    */
   private motionPositionAt(nowMs: number): number | null {
     const motion = this.motion;
@@ -5911,7 +5926,8 @@ export class ComposerRenderer {
       case 'playback':
         return this.scrollPositionAt(nowMs);
       case 'easing': {
-        const elapsed = nowMs - motion.startMs;
+        //clamped: see the doc block
+        const elapsed = Math.max(0, nowMs - motion.startMs);
         if (elapsed >= motion.durationMs) return motion.to;
         const t = motion.durationMs > 0 ? elapsed / motion.durationMs : 1;
         //easeOutCubic: leaves at speed and lands softly, which is what a flick should feel like
@@ -5919,7 +5935,8 @@ export class ComposerRenderer {
         return motion.from + (motion.to - motion.from) * eased;
       }
       case 'coasting': {
-        const elapsed = nowMs - motion.startMs;
+        //clamped: see the doc block
+        const elapsed = Math.max(0, nowMs - motion.startMs);
         //durationMs was fixed at birth as the instant the remainder decays to COAST_ARRIVAL_PX,
         //so returning `to` exactly from then on is the same arrival pattern easing uses
         if (elapsed >= motion.durationMs) return motion.to;
@@ -5936,8 +5953,22 @@ export class ComposerRenderer {
   }
 
   /**
-   * THE FRAME. Registered on the notes Application's Ticker at the default priority, and the only
-   * per-frame work this class does - see init() for the loop's wiring and Motion for when it runs.
+   * THE FRAME: `frameLoop`'s callback, and the only per-frame work this class does - see Motion for
+   * when the loop runs. It is handed the frame's own time (the requestAnimationFrame timestamp, on
+   * the performance.now() timeline), and that is the instant everything it positions is read at:
+   * the camera ease, the two edge creeps and the motion's position, which for playback is the scroll
+   * schedule's anchors mapped from the audio clock. Reading performance.now() here instead would
+   * place each frame at whatever moment in the frame the callback happened to run, which moves with
+   * how much work came before it and shows as uneven motion.
+   *
+   * WHERE THE FRAME'S TIME MEETS AN EVENT'S. A frame's time is when the frame BEGAN, and an input
+   * handler that ran in that frame before this callback has already stamped what it started with a
+   * later now(): an ease's or a Coast's `startMs`, a camera ease's, a creep's `creepAtMs`. Each place
+   * that compares the two is made to take the later one: motionPositionAt and advanceCameraEase
+   * clamp the elapsed time at 0, and the creeps neither advance nor move their stamp back on a
+   * frame earlier than it. So no frame ever shows a motion going backwards or evaluates a curve
+   * before its start. (A Ruler Scrub's preview throttle is the one stamp left on now(): it is about
+   * the sound and is compared with event times only - see crossRulerColumn.)
    *
    * One applyScrollPosition per frame at most, for playback, drag, wheel, ease and Coast alike, and
    * none at all on a frame where the position did not move: a pointer or wheel stream faster than
@@ -5963,8 +5994,8 @@ export class ComposerRenderer {
    * update(), and the constructor's write precedes any frame - so once the loop is running, an
    * update is the only thing that can make it stale, and update() carries the matching condition.
    */
-  private onMotionFrame = (): void => {
-    const now = this.now();
+  private onMotionFrame = (frameTimeMs: number): void => {
+    const now = frameTimeMs;
     //THE PRO VIEW'S CAMERA FIRST, and it is the one thing here that can run at scroll REST: a layer
     //switch eases the framing while nothing is scrolling, which is what stopMotionFrames defers to.
     //A no-op in the Compressed View, where `cameraEase` is never assigned.
@@ -6249,7 +6280,8 @@ export class ComposerRenderer {
     }
 
     this.cancelWheelSettle();
-    //The notes stage is hidden during capture and recording deliberately owns an idle ticker.
+    //The notes stage is hidden during capture, and a recording deliberately keeps the frame loop
+    //idle (see the recording branch of syncScrollSchedule).
     if (this.state.isRecordingAudio) return;
     const transportOwned = this.state.isPlaying && this.state.smoothScroll;
     if (!this.state.smoothScroll || transportOwned) {
@@ -7593,10 +7625,14 @@ export class ComposerRenderer {
     const motion = this.motion;
     if (!press || motion.kind !== 'dragging' || motion.surface !== 'carry') return;
     if (press.creepPosition === null) return;
+    //A FRAME THAT BEGAN BEFORE THE STAMP (engageCarryCreep's now(), in a handler that ran in this
+    //frame) neither creeps nor moves the stamp back: the next frame then advances over the time
+    //since the stamp, and never over time before the creep began. See onMotionFrame.
     const elapsedMs = nowMs - press.creepAtMs;
+    if (!(elapsedMs > 0)) return;
     press.creepAtMs = nowMs;
     const edge = this.carryEdge(press);
-    if (!edge || !(elapsedMs > 0)) return;
+    if (!edge) return;
     const last = Math.max(0, this.state.columns.length - 1);
     const from = clamp(press.creepPosition, 0, last);
     press.creepPosition = clamp(from + edge.direction * edge.speed * (elapsedMs / 1000), 0, last);
@@ -8213,13 +8249,14 @@ export class ComposerRenderer {
    * ON THE FRAME, WHICH IS THE WHOLE REASON THIS IS A METHOD AND NOT A LINE IN handleRulerSlide: a
    * finger held still against the edge emits no pointer events, and it is exactly the held finger
    * that has to keep moving the canvas. The frames are already running for the length of any drag
-   * (the Ticker rule at Motion), so this costs the loop one zone test per frame and nothing else.
+   * (the frame rule at Motion), so this costs the loop one zone test per frame and nothing else.
    *
-   * dt COMES OFF now() AND NOT OFF THE TICKER'S DELTA, for motionPositionAt's reasons: a backgrounded
-   * tab's missed frames come back as one clamped step there, and the maxFPS gate spaces the executed
-   * frames unevenly. Integrating a speed is the one thing in this class that cannot be re-derived
-   * from an absolute clock - the creep has no destination to interpolate toward, only a rate - so it
-   * carries `creepAtMs` and advances over real elapsed time.
+   * dt IS THE TIME BETWEEN TWO FRAMES' OWN TIMES, not a count of frames, for motionPositionAt's
+   * reasons: frames come unevenly and a backgrounded tab misses them. Integrating a speed is the one
+   * thing in this class that cannot be re-derived from an absolute clock - the creep has no
+   * destination to interpolate toward, only a rate - so it carries `creepAtMs` and advances over the
+   * time elapsed since it, which is never negative: a frame that began before the press's stamp
+   * waits for the next one (see onMotionFrame).
    *
    * THE ACCUMULATOR IS UNROUNDED AND THE MOTION IS SNAPPED. With smooth scrolling off the Motion
    * invariant says a dragging position is a whole column at every instant, so what is published to
@@ -8234,7 +8271,10 @@ export class ComposerRenderer {
     const pointer = this.rulerPointer;
     const motion = this.motion;
     if (!pointer || motion.kind !== 'dragging' || motion.surface !== 'ruler') return;
+    //A FRAME THAT BEGAN BEFORE THE PRESS'S STAMP neither creeps nor moves the stamp back - see
+    //advanceCarryCreep and onMotionFrame
     const elapsedMs = nowMs - pointer.creepAtMs;
+    if (!(elapsedMs > 0)) return;
     pointer.creepAtMs = nowMs;
     const edge = rulerEdgeScrollAt({
       x: pointer.lastX,
@@ -8246,7 +8286,7 @@ export class ComposerRenderer {
       outerLeft: pointer.outerLeft,
       outerRight: pointer.outerRight,
     });
-    if (!edge || !(elapsedMs > 0)) return;
+    if (!edge) return;
     const last = Math.max(0, this.state.columns.length - 1);
     //THE ACCUMULATOR IS ITS OWN AUTHORITY, deliberately never re-read from the motion: in snap
     //mode the motion holds a floored column, and seeding from it would discard the fraction the
@@ -8319,7 +8359,7 @@ export class ComposerRenderer {
    * position/visibility, and the one repaint in this class that a motion does not pay for.
    *
    * WHY IT CANNOT RIDE ON A FRAME. The frames are running (the scrub is a `dragging` motion, and the
-   * Ticker rule at Motion follows from that), but for a finger anywhere but the two edge bands every
+   * frame rule at Motion follows from that), but for a finger anywhere but the two edge bands every
    * one of them reads the same unmoved `motion.position` and returns without painting - which is
    * exactly right, because the canvas is meant to hold still, and exactly why the flag has to ask
    * for its own render. (A creeping scrub is the one case where the frame IS painting, and
@@ -8700,7 +8740,7 @@ export class ComposerRenderer {
   //    and the tick costs O(window) rather than O(song). It is ALSO the jump that re-anchors a
   //    running glide, which is why it is tested before the motion branch rather than after: that
   //    update moves the position WHILE a motion runs, and making it wait for the next frame is a
-  //    jump the user sees a capped frame late;
+  //    jump the user sees a frame late;
   //  - a MOTION is running and this update did not move the position: the frame owns the offset,
   //    the window and the overlay from here, and this records the baseline and returns. That is
   //    the steady playback tick with smooth scrolling on, and every update that lands mid-gesture
@@ -8713,9 +8753,6 @@ export class ComposerRenderer {
     // FIRST, unconditionally, and before any early return: the pointer/wheel/hitarea handlers all
     // read this.state, and they must never see the state of a previous update.
     this.state = state;
-    // Also before syncScrollSchedule: a play transition can start the ticker there, so its first
-    // requested frame must already carry the playback cap. Stopping restores uncapped interaction.
-    this.syncMotionMaxFps(state.isPlaying);
     // BEFORE any repaint decision: every path below reads `scrollPosition` for the container offset
     // and `overlayColumn` for the overlay, and these are what move them. R1's two mode-gated values
     // are written unconditionally rather than behind a change test, for the reason ColumnView.paint
@@ -8800,7 +8837,7 @@ export class ComposerRenderer {
     // DID THIS UPDATE MOVE THE POSITION ITSELF? That is the question, and not whether a motion is
     // running - the two are independent, and syncScrollSchedule's discontinuity branch is where
     // they come apart: it re-anchors a glide on a new column AND leaves the frames running, and a
-    // jump that waited for the next frame is a jump the user sees a capped frame late.
+    // jump that waited for the next frame is a jump the user sees a frame late.
     //
     // The SCROLL POSITION rather than `selected`, which are the same test while both are snapped and
     // different in the one case that matters: playback STOPPING mid-glide moves the position from
@@ -8862,7 +8899,7 @@ export class ComposerRenderer {
       return;
     }
     if (this.motion.kind !== 'resting') {
-      // The frame is what paints from here, and the ticker is already running. Recording the
+      // The frame is what paints from here, and the frame loop is already running. Recording the
       // baseline is still this call's job: the next update diffs against the last state that
       // reached the screen, and the frame that follows this one puts this one's columns there.
       this.paintedState = state;
@@ -9494,8 +9531,7 @@ export class ComposerRenderer {
     this.destroyed = true;
     this.contextRecoveryDispose?.();
     this.contextRecoveryDispose = null;
-    //BEFORE stopMotionFrames, which defers to a running camera ease - the whole point of that
-    //deferral is that a scroll settling must not strand the ease, and teardown is neither
+    //a camera ease has nothing left to move; the loop that would have run it goes below
     this.cameraEase = null;
     //a hold counting down into a destroyed renderer would resolve a cell on a canvas that is gone
     this.cancelProLongPress();
@@ -9508,15 +9544,13 @@ export class ComposerRenderer {
     this.proLabelInstruments.clear();
     for (const texture of this.proGlyphTextures.values()) texture?.destroy(true);
     this.proGlyphTextures.clear();
-    // Before the Application goes: Application.destroy runs TickerPlugin.destroy, which destroys the
-    // ticker, and Ticker.destroy begins by stopping it - so this is not what keeps a frame from
-    // firing into a torn-down renderer. It is here so that the listener this class added is the
-    // listener this class removes, rather than something a plugin teardown happens to also cover.
-    this.stopMotionFrames();
-    //...and the union goes with it, so "the Ticker runs iff this is not resting" holds through
+    // FIRST OF WHAT GOES WITH THE APPLICATION: a frame still pending would otherwise run into a
+    // renderer whose pool, cache and Application are torn down below. Destroyed rather than stopped,
+    // so that nothing can ask it for a frame again either.
+    this.frameLoop.destroy();
+    //...and the union goes with it, so "the frame loop runs iff this is not resting" holds through
     //teardown as well rather than only while the renderer is alive
     this.motion = { kind: 'resting' };
-    this.notesApp?.ticker.remove(this.onMotionFrame, this);
     //a right press's window listeners go with it - nothing is written for a canvas that is gone
     this.endRightPress();
     window.removeEventListener('contextmenu', this.swallowContextMenu, true);

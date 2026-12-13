@@ -2,7 +2,7 @@
 
 The VSRG Composer and the VSRG Player each had a "Max FPS" setting, 48 by default, with choices from 24 to 120. It capped the frame loop of their canvases, which used to be a `setTimeout(…, 8)` chain that also fired the audio: a high rate there meant the audio stuttered, and the setting's own text warned of it. ADR-0026 took the audio off that loop. The run is read off the audio clock and its sound is committed ahead on it, and the loop moved to `requestAnimationFrame`. A frame of the VSRG Player has since been made to allocate nothing. What was left of the cap only did harm: on a 60 Hz display the default of 48 drew 4 frames of every 5, so the notes moved unevenly.
 
-We decided (the owner, 2026-12-13): **the VSRG Composer and the VSRG Player have no frame-rate limiter. While a run plays, their canvases draw on every frame the display shows, at its rate, whatever it is: 60, 120, 144 or 240 Hz. The "Max FPS" setting of both pages is removed.** The Composer's own motion cap (`COMPOSER_MOTION_MAX_FPS` in `ComposerRenderer.ts`) is a different canvas and is not part of this.
+We decided (the owner, 2026-12-13): **the VSRG Composer and the VSRG Player have no frame-rate limiter. While a run plays, their canvases draw on every frame the display shows, at its rate, whatever it is: 60, 120, 144 or 240 Hz. The "Max FPS" setting of both pages is removed.** The Composer's own motion cap (`COMPOSER_MOTION_MAX_FPS` in `ComposerRenderer.ts`) was a different canvas and was not part of this; later the same day the owner decided the same for it, and ADR-0029 records that.
 
 ## What changed
 

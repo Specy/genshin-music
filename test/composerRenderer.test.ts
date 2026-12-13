@@ -73,8 +73,8 @@ const isRowBandWidth = (width: number) =>
  *    segments.
  *  - PART SIX, THE FRAME LOOP, reads how often the renderer ASKED to render rather than what it
  *    painted - the half a scene description cannot see. It fails on a loop that runs while idle, on
- *    a private rAF beside the capped ticker, and on a render per tick rather than per frame that
- *    moved.
+ *    a cap or a skipped frame, on a second loop (pixi's ticker) beside the renderer's own, and on a
+ *    render per tick rather than per frame that moved.
  *  - PART SEVEN, MANUAL SCROLLING, drives a drag, a wheel and the mini-timeline in BOTH scroll
  *    modes. It fails on quantised motion, on a gesture fought by its own selectColumn round-trip,
  *    on one that never settles, and on a gesture nothing ends.
@@ -125,7 +125,7 @@ const isRowBandWidth = (width: number) =>
  *    the same as one routing everything. What ORDERS the two hitareas is pixi's own reverse walk,
  *    which the fakes do not model: mount() states the child order that decides it instead.
  *  - the Application constructor options other than `autoStart`, which FakeApplication.init() reads
- *    because the ticker's behaviour hangs off it. resolution, autoDensity, antialias and the
+ *    because whether pixi's ticker starts hangs off it. resolution, autoDensity, antialias and the
  *    initial canvas size are still discarded and so invisible.
  *  - what a render group actually CHANGES. FakeContainer.enableRenderGroup records the call and the
  *    scene it produces is identical either way, which is the point of the real one - so what is
@@ -185,10 +185,10 @@ const isRowBandWidth = (width: number) =>
  *  - Application.render() is the "did this update do anything at all" channel, and the rows where
  *    it is 0 are what make the rest mean something. ONE number: the composer has one Application
  *    since the mini-timeline moved onto the notes canvas.
- *  - and, for the parts that drive a MOTION rather than an update, the Application's fake
- *    Ticker: `frames` counts the rAF callbacks it took, `emits` the ones its maxFPS gate let
- *    through, `starts`/`stops` the transitions. Those are what "the idle case does no per-frame
- *    work" is stated in, since a loop that runs and paints nothing moves no other counter here.
+ *  - and, for the parts that drive a MOTION rather than an update, the renderer's FrameLoop, watched
+ *    through `frameLoops`: whether it is running and how many frames have called it back. Those
+ *    are what "the idle case does no per-frame work" is stated in, since a loop that runs and paints
+ *    nothing moves no other counter here.
  *
  * Textures are named by the CACHE SLOT they came from (`standardLarger[1]`, `notes[3]`), which is
  * what lets two renderers with two separate ComposerCaches be compared at all, and what lets the
@@ -303,6 +303,11 @@ const pixi = vi.hoisted(() => {
             this.children.splice(index, 0, child)
             child.parent = this
             return child
+        }
+
+        //the carried note's layer is put on the stage just above the playhead (mountCarryLayer)
+        getChildIndex(child: FakeContainer): number {
+            return this.children.indexOf(child)
         }
 
         removeChild<T extends FakeContainer>(child: T): T {
@@ -439,6 +444,8 @@ const pixi = vi.hoisted(() => {
         override readonly kind = 'sprites' as const
         texture: FakeTexture | undefined
         readonly anchor = {set: () => {}}
+        //written by the carried note's paint (drawCarriedNote), which no scene description reads
+        readonly scale = {set: () => {}}
 
         constructor(texture: FakeTexture) {
             super()
@@ -487,60 +494,28 @@ const pixi = vi.hoisted(() => {
     const applications: FakeApplication[] = []
 
     /**
-     * pixi's Ticker, modelled down to the two things the renderer's loop actually depends on.
+     * pixi's Ticker, modelled only as far as the renderer has to leave it alone: who is listening,
+     * whether it was started, and whether it ever asked the browser for a frame. The renderer's
+     * frames come from its own FrameLoop (see `frameLoops` below), so the one claim this carries is
+     * the negative one - the Application's ticker holds no listener and never asks for a frame.
      *
-     * (1) THE ORDER LISTENERS RUN IN. pixi's `_addListener` walks a linked list and inserts before
-     * the first listener of a STRICTLY LOWER priority, so higher numbers run first and equal ones
-     * run in insertion order (node_modules/pixi.js/lib/ticker/Ticker.mjs). That is what decides
-     * whether a scroll callback added at the default priority mutates the scene before or after
-     * `Application.render`, which TickerPlugin registers at UPDATE_PRIORITY.LOW (-25). A fake that
-     * emitted in insertion order could not tell a frame applied late from one applied on time.
-     *
-     * (2) THE maxFPS GATE, transcribed verbatim including the `| 0` truncation of the delta and the
-     * modulo re-anchor of `lastFrame`. It is a frame SKIP on top of the display's own rAF rather
-     * than a clock, so what it produces on a fixed 16ms grid is an UNEVEN cadence - at 48 against
-     * sinon's grid the gaps alternate 32/16/16, i.e. up to two display frames between two emitted
-     * ones. Rounding that to "a frame is 16ms" is what makes a position assertion drift; see
-     * Harness.msSinceLastFrame, which is how this file states the tolerance instead.
-     *
-     * What it does NOT model: `deltaTime`/`deltaMS`/`elapsedMS` and the minFPS clamp on them. The
-     * renderer derives every position from the wall clock and reads none of those - see
-     * ComposerRenderer.motionPositionAt, which says why.
+     * `start()` follows pixi's `_requestIfNeeded`: a started ticker requests a frame only while it has
+     * a listener (node_modules/pixi.js/lib/ticker/Ticker.mjs), which is why removing pixi's render
+     * listener leaves even an accidental start asking for nothing.
      */
     class FakeTicker {
         started = false
-        maxFPS = 0
-        /** how many times start()/stop() actually changed the state */
-        starts = 0
-        stops = 0
-        /** rAF callbacks taken - i.e. display frames, whether or not the gate let them through */
-        frames = 0
-        /** ticks that survived the gate and emitted to the listeners */
-        emits = 0
-        /** when the last emit happened, on the same clock performance.now() reads */
-        lastEmitMs = Number.NaN
+        framesRequested = 0
         destroyed = false
-        readonly listeners: {
-            fn: (ticker: FakeTicker) => void
-            context: unknown
-            priority: number
-        }[] = []
-        private requestId: number | null = null
-        private lastFrame = 0
+        readonly listeners: {fn: unknown, context: unknown, priority: number}[] = []
 
-        add(fn: (ticker: FakeTicker) => void, context: unknown, priority = 0) {
-            let at = this.listeners.length
-            for (let i = 0; i < this.listeners.length; i++) {
-                if (this.listeners[i].priority < priority) {
-                    at = i
-                    break
-                }
-            }
-            this.listeners.splice(at, 0, {fn, context, priority})
+        add(fn: unknown, context: unknown, priority = 0) {
+            this.listeners.push({fn, context, priority})
+            if (this.started) this.requestIfNeeded()
             return this
         }
 
-        remove(fn: (ticker: FakeTicker) => void, context: unknown) {
+        remove(fn: unknown, context: unknown) {
             for (let i = this.listeners.length - 1; i >= 0; i--) {
                 const listener = this.listeners[i]
                 if (listener.fn === fn && listener.context === context) this.listeners.splice(i, 1)
@@ -549,53 +524,23 @@ const pixi = vi.hoisted(() => {
         }
 
         start() {
-            if (this.started) return
             this.started = true
-            this.starts++
-            if (this.requestId !== null || this.listeners.length === 0) return
-            //pixi's _requestIfNeeded seeds lastFrame here, and only here - the re-request inside a
-            //tick leaves it alone, which is what makes the gate a phase accumulator
-            this.lastFrame = performance.now()
-            this.requestId = requestAnimationFrame(this.tick)
+            this.requestIfNeeded()
         }
 
         stop() {
-            if (!this.started) return
             this.started = false
-            this.stops++
-            if (this.requestId === null) return
-            cancelAnimationFrame(this.requestId)
-            this.requestId = null
         }
 
-        //Ticker.destroy() begins with this.stop(), so an Application destroyed mid-motion stops
-        //asking for frames whether or not its owner remembered to
+        //Ticker.destroy() begins with this.stop()
         destroy() {
             this.stop()
             this.destroyed = true
             this.listeners.length = 0
         }
 
-        private tick = () => {
-            this.requestId = null
-            if (!this.started) return
-            this.frames++
-            const now = performance.now()
-            const minElapsed = this.maxFPS ? 1000 / this.maxFPS : 0
-            let emit = true
-            if (minElapsed) {
-                const delta = (now - this.lastFrame) | 0
-                if (delta < minElapsed) emit = false
-                else this.lastFrame = now - (delta % minElapsed)
-            }
-            if (emit) {
-                this.emits++
-                this.lastEmitMs = now
-                for (const listener of [...this.listeners]) listener.fn.call(listener.context, this)
-            }
-            if (this.started && this.requestId === null && this.listeners.length > 0) {
-                this.requestId = requestAnimationFrame(this.tick)
-            }
+        private requestIfNeeded() {
+            if (this.listeners.length > 0) this.framesRequested++
         }
     }
 
@@ -633,8 +578,8 @@ const pixi = vi.hoisted(() => {
          * TickerPlugin.init's two load-bearing lines, in the order it runs them: the `ticker` setter
          * registers `this.render` at UPDATE_PRIORITY.LOW UNCONDITIONALLY, and only then does
          * `autoStart` decide whether `start()` is called. Modelling that is what makes it possible
-         * for this file to see the renderer removing that listener - which is how it keeps "one
-         * render per frame that moved" rather than one per tick.
+         * for this file to see the renderer removing that listener, which would otherwise render on
+         * every frame of a ticker that anything started.
          */
         async init(options?: {autoStart?: boolean}) {
             this.initOptions = options
@@ -678,6 +623,99 @@ const pixi = vi.hoisted(() => {
 })
 
 vi.mock('pixi.js', () => pixi)
+
+/**
+ * THE RENDERER'S FRAME LOOP, observed. The real FrameLoop is used - its frames come off the fake
+ * clock's requestAnimationFrame, which vi.useFakeTimers fires every 16ms with performance.now() -
+ * and only its construction and its callback are watched: each loop is recorded with how many
+ * frames have called it back and the time the last one was handed, which is what the harness's
+ * frameLoop() and msSinceLastFrame() read. `loop.isRunning` is the frame rule's own state.
+ */
+interface RecordedFrameLoop {
+    /** null only inside the loop's own constructor, before super() has returned it */
+    loop: FrameLoop | null
+    frames: number
+    lastFrameMs: number
+}
+
+const frameLoops = vi.hoisted((): RecordedFrameLoop[] => [])
+
+vi.mock('$core/FrameLoop', async importOriginal => {
+    const actual = await importOriginal<typeof import('$core/FrameLoop')>()
+    class RecordingFrameLoop extends actual.FrameLoop {
+        constructor(...[callback, options]: ConstructorParameters<typeof actual.FrameLoop>) {
+            const record: RecordedFrameLoop = {loop: null, frames: 0, lastFrameMs: Number.NaN}
+            super(frameTimeMs => {
+                record.frames++
+                record.lastFrameMs = frameTimeMs
+                callback(frameTimeMs)
+            }, options)
+            record.loop = this
+            frameLoops.push(record)
+        }
+    }
+    return {...actual, FrameLoop: RecordingFrameLoop}
+})
+
+/**
+ * A PAGE THAT CAN BE HIDDEN, AND A FRAME THAT CAN BE RUN AT A CHOSEN TIME, over the fake clock's
+ * requestAnimationFrame. The stand-in installed in beforeEach hands every request to the fake clock
+ * as before, so advancing the timers still fires the frames on the clock's 16ms grid. On top of it:
+ *  - `hidden`: a browser delivers no animation frame to a hidden page, and the fake clock would. While
+ *    it is set, a frame that comes due is held instead of delivered, until show() asks the clock for
+ *    the next frame on its behalf - the first frame after the page comes back;
+ *  - runFrame(time): delivers every frame now pending at once, handing it `time` - which is how a
+ *    test states a frame that BEGAN before the moment its callback runs (a browser's frame time is
+ *    when the frame started, and input handled in that frame stamps a later performance.now()).
+ */
+const page = {
+    hidden: false,
+    held: new Map<number, FrameRequestCallback>(),
+    show: () => {},
+    runFrame: (_frameTimeMs: number) => {},
+}
+
+function installHideablePage() {
+    const clockRequest = globalThis.requestAnimationFrame
+    const clockCancel = globalThis.cancelAnimationFrame
+    let nextId = 1
+    //our id -> the clock's id and the callback, for every request neither delivered, held nor
+    //cancelled
+    const scheduled = new Map<number, {clockId: number, callback: FrameRequestCallback}>()
+    const schedule = (id: number, callback: FrameRequestCallback) => {
+        const clockId = clockRequest(frameTimeMs => {
+            scheduled.delete(id)
+            if (page.hidden) page.held.set(id, callback)
+            else callback(frameTimeMs)
+        })
+        scheduled.set(id, {clockId, callback})
+    }
+    page.hidden = false
+    page.held.clear()
+    page.show = () => {
+        page.hidden = false
+        const held = [...page.held]
+        page.held.clear()
+        for (const [id, callback] of held) schedule(id, callback)
+    }
+    page.runFrame = (frameTimeMs: number) => {
+        const due = [...scheduled.values()]
+        scheduled.clear()
+        for (const {clockId} of due) clockCancel(clockId)
+        for (const {callback} of due) callback(frameTimeMs)
+    }
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        const id = nextId++
+        schedule(id, callback)
+        return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+        const entry = scheduled.get(id)
+        if (entry) clockCancel(entry.clockId)
+        scheduled.delete(id)
+        page.held.delete(id)
+    })
+}
 
 /**
  * Every ComposerCache a renderer builds, in construction order, tagged with the pixi Application it
@@ -745,6 +783,8 @@ import {
 //the slicing thresholds themselves, so the timing rows below state the CONTRACT (work is yielded,
 //the sprite appears once the slices have run) instead of hard-coding whatever the knobs are today
 import {COMPOSER_TIMELINE_MINIMAP_CONFIG} from '$cmp/pages/Composer/composerTimelineMinimap'
+//the type of what the mock above records: the real class, through its recording subclass
+import type {FrameLoop} from '$core/FrameLoop'
 //the two ends of the canvas the three DOM timeline buttons stand on, which the renderer holds the
 //drawn strip clear of. Imported rather than restated for the same reason nearestEven is: they are
 //the definition, and test/composerCanvasCss.test.ts is what pins them against App.css.
@@ -1112,6 +1152,21 @@ function makeContext(): Context {
     }
 }
 
+/**
+ * The song's cumulative ms grid at BPM, exact, accumulated one column at a time as the renderer and
+ * the transport build it (ADR-0008) - restated here so that a test can name the instant a column
+ * begins and how long its rounded slot lasts: `Math.round(prefix[c + 1]) - Math.round(prefix[c])`.
+ */
+function columnPrefixMs(song: ComposedSong): number[] {
+    const prefix = [0]
+    let exact = 0
+    for (const column of song.columns) {
+        exact += (60000 / BPM) * (TEMPO_CHANGERS[column.tempoChanger]?.changer ?? 1)
+        prefix.push(exact)
+    }
+    return prefix
+}
+
 /** The cut band while no cut pends: ONE array, as Composer.svelte hands over (see Props.cutColumns). */
 const NO_CUT_COLUMNS: number[] = []
 
@@ -1374,19 +1429,29 @@ interface Harness {
      */
     renderedX(): number[]
     /**
-     * The Application's frame loop, as counters - see the FakeTicker. This is the whole of
-     * what "no per-frame work" is stated in.
+     * The renderer's frame loop (see `frameLoops`): whether it is running - the Motion type's frame
+     * rule - and how many frames have called it back. This is the whole of what "no per-frame work"
+     * is stated in.
      */
-    frameLoop(): {started: boolean, maxFPS: number, frames: number, emits: number, stops: number}
+    frameLoop(): {started: boolean, frames: number}
+    /** The Application's own pixi ticker, which the renderer must leave inert (see FakeTicker). */
+    pixiTicker(): {started: boolean, listeners: number, framesRequested: number}
     /**
-     * HOW STALE THE SCROLL POSITION IS: milliseconds since the last frame the ticker emitted. The
-     * position can only be where that frame put it, so this is exactly the interval an expectation
-     * stated at the current instant has to allow - and unlike a fixed frame length it follows the
-     * maxFPS gate's uneven cadence instead of assuming it away.
+     * HOW STALE THE SCROLL POSITION IS: milliseconds since the frame time the last frame was handed.
+     * The position can only be where that frame put it, so this is exactly the interval an
+     * expectation stated at the current instant has to allow, whatever the spacing of the frames.
      */
     msSinceLastFrame(): number
     /** Whether the renderer asked for the column container to be its own render group. */
     columnsAreARenderGroup(): boolean
+    /**
+     * A RIGHT PRESS on the notes stage (CONTEXT.md: Carried Note), and the moves and release that
+     * follow it - which go to WINDOW listeners in client coordinates, jsdom placing the canvas at
+     * the client origin so that a client x is a canvas x.
+     */
+    rightPressOverNotes(globalX: number, globalY: number): void
+    moveRightPointer(clientX: number, clientY: number): void
+    releaseRightPointer(): void
     /** The geometry this renderer computed. */
     geometry(): Geometry
     /** The ComposerCache the views currently hold textures from. */
@@ -1597,6 +1662,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
     let reportedTimelineHeight = 0
     const selectColumnCalls: {index: number, ignoreAudio?: boolean}[] = []
     const forceAnchorCalls: number[] = []
+    const loopsBefore = frameLoops.length
     const renderer = new ComposerRenderer(canvasEl, state(), {
         selectColumn: (index, ignoreAudio, forceAnchor) => {
             selectColumnCalls.push({index, ignoreAudio})
@@ -1609,7 +1675,13 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
             reportedPadding = reported.timelinePadding
             reportedTimelineHeight = reported.timelineHeight
         },
+        //a right press's writes go to Composer.svelte; nothing here reads them, and the only rows
+        //that press the right button are about the edge creep it starts
+        rightPress: {sound: () => {}, toggle: () => {}, drop: () => {}, endDrag: () => {}},
     })
+    //ONE loop per renderer, made with it and kept for its life
+    expect(frameLoops.length - loopsBefore).toBe(1)
+    const frameLoop = frameLoops[loopsBefore]
     await renderer.init()
     //TAKEN BEFORE THE DEBOUNCE BELOW, which is the whole point of it: recalculateCacheAndSizes
     //reports the same four numbers 50ms later, so a reading taken after the wait cannot tell
@@ -1921,18 +1993,31 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
         },
         renderedX: () => app.renderedX,
         frameLoop: () => ({
+            started: frameLoop.loop?.isRunning ?? false,
+            frames: frameLoop.frames,
+        }),
+        pixiTicker: () => ({
             started: app.ticker.started,
-            maxFPS: app.ticker.maxFPS,
-            frames: app.ticker.frames,
-            emits: app.ticker.emits,
-            stops: app.ticker.stops,
+            listeners: app.ticker.listeners.length,
+            framesRequested: app.ticker.framesRequested,
         }),
         msSinceLastFrame() {
-            const {lastEmitMs} = app.ticker
-            if (Number.isNaN(lastEmitMs)) throw new Error('the frame loop has never emitted')
-            return performance.now() - lastEmitMs
+            const {lastFrameMs} = frameLoop
+            if (Number.isNaN(lastFrameMs)) throw new Error('the frame loop has never called back')
+            return performance.now() - lastFrameMs
         },
         columnsAreARenderGroup: () => notesColumns.isRenderGroup,
+        rightPressOverNotes(globalX: number, globalY: number) {
+            notesColumns.emit('pointerdown', {globalX, globalY, pointerId: PRIMARY_POINTER, button: 2})
+        },
+        moveRightPointer(clientX: number, clientY: number) {
+            window.dispatchEvent(
+                new PointerEvent('pointermove', {pointerId: PRIMARY_POINTER, clientX, clientY, buttons: 2})
+            )
+        },
+        releaseRightPointer() {
+            window.dispatchEvent(new PointerEvent('pointerup', {pointerId: PRIMARY_POINTER}))
+        },
         geometry,
         currentCache,
         pointerReachesNotesStage(canvasX: number, canvasY = geometry().height / 2) {
@@ -2020,16 +2105,20 @@ beforeEach(() => {
     vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1920, 1080))
     //waits in this file are of two kinds and the fake clock covers both: the debounces (cache
     //regeneration, the delayed destruction of the previous cache, subscribeTheme's own), and - from
-    //PART FIVE on - the notes Ticker's own rAF chain, since vi.useFakeTimers replaces
-    //requestAnimationFrame and performance.now together. Driven, never slept through.
+    //PART FIVE on - the renderer's FrameLoop, since vi.useFakeTimers replaces requestAnimationFrame
+    //and performance.now together and hands each frame performance.now() as its time. Driven, never
+    //slept through.
     vi.useFakeTimers()
+    installHideablePage()
 })
 
 afterEach(() => {
-    //BEFORE the clock goes back to real: a fake ticker left running holds a pending rAF on the fake
+    //BEFORE the clock goes back to real: a loop left running holds a pending frame on the fake
     //clock, and a test that forgot to destroy its renderer would otherwise leak frames into the next
-    //one's timeline
+    //one's timeline. Stopped through the record, which reaches the very loop the renderer holds.
+    for (const record of frameLoops.splice(0)) record.loop?.destroy()
     for (const application of pixi.applications) application.ticker.destroy()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.restoreAllMocks()
     pixi.applications.length = 0
@@ -3904,7 +3993,7 @@ describe('the notes scroll offset and the click handler are inverses', () => {
  * about. The last row closes the loop by doing both: routed first, then driven.
  */
 describe('what the notes stage answers a pointer on', () => {
-    /** Advance far enough for at least one capped frame to have been emitted. */
+    /** Advance far enough for several frames of the fake clock's 16ms display to have run. */
     const frame = () => vi.advanceTimersByTimeAsync(64)
 
     async function mountStopped(prepare?: (song: ComposedSong) => void) {
@@ -4703,6 +4792,23 @@ function selectedColumnOf(harness: Harness): number {
     return carrying[0]
 }
 
+/**
+ * STAND BETWEEN TWO FRAMES: leaves the clock 12ms past the last frame the loop took, with the next
+ * one 4ms away on the fake clock's 16ms grid, and returns the last frame's time. What a test does
+ * next happens "now", inside a frame interval, and page.runFrame(time) can then deliver a frame that
+ * BEGAN earlier than now and later than the last one - the browser's own shape when an event is
+ * handled in a frame before its animation callbacks run.
+ */
+async function standBetweenFrames(harness: Harness): Promise<number> {
+    if (harness.msSinceLastFrame() > 12) {
+        await vi.advanceTimersByTimeAsync(16 - harness.msSinceLastFrame())
+    }
+    await vi.advanceTimersByTimeAsync(12 - harness.msSinceLastFrame())
+    const lastFrameMs = performance.now() - harness.msSinceLastFrame()
+    expect(performance.now() - lastFrameMs).toBe(12)
+    return lastFrameMs
+}
+
 // ---------------------------------------------------------------------------------------------
 // PART FIVE: THE GLIDE.
 //
@@ -4728,8 +4834,9 @@ function selectedColumnOf(harness: Harness): number {
 //
 // The clock is driven, never slept through: vi.useFakeTimers replaces requestAnimationFrame and
 // performance.now together, so advancing the timers by N ms both fires the frames that would have
-// happened and moves the clock those frames read. The frames themselves come off the notes
-// Application's Ticker (see the FakeTicker), whose maxFPS gate lets through only some of them.
+// happened and moves the clock those frames read. The frames themselves come off the renderer's
+// FrameLoop (see `frameLoops`), one every 16ms on the fake clock, each handed that instant as its
+// time - and nothing gates them: every frame of a motion applies the position.
 describe('the smooth scroll', () => {
     /** A column's length at BPM, by the arithmetic the transport and the renderer share. */
     const columnMs = (changer: number) => Math.round((60000 / BPM) * changer)
@@ -4740,13 +4847,11 @@ describe('the smooth scroll', () => {
      * Assert the playhead is where `expected` says, to within the frame it was last moved on.
      *
      * The position can only be read where a frame put it, so an expectation stated at an arbitrary
-     * instant is satisfied by the last EMITTED frame at or before it - never after. The interval is
-     * therefore `[expected - the travel since that frame, expected]`, taken from the ticker's own
-     * record of when it last emitted rather than from a nominal frame length. That matters because
-     * the cap is a frame-SKIP gate: against a fixed 16ms rAF grid, 48fps emits at 32/16/16ms, so a
-     * "one frame is 16ms" tolerance is wrong by a factor of two exactly when it is asked to be
-     * tight. Reading the real interval also keeps it tight at any tempo - at 1/4 a fixed tolerance
-     * loose enough for the worst gap would accept half the column.
+     * instant is satisfied by the last frame at or before it - never after. The interval is
+     * therefore `[expected - the travel since that frame, expected]`, taken from the time the loop
+     * handed its last frame rather than from a nominal frame length, which keeps it exactly as
+     * tight as the frames really were at any tempo - at 1/4 a fixed tolerance loose enough for a
+     * late frame would accept a good part of the column.
      */
     function expectPosition(harness: Harness, expected: number, columnDurationMs: number) {
         const position = harness.scrollPosition()
@@ -4953,6 +5058,126 @@ describe('the smooth scroll', () => {
         }
     })
 
+    /**
+     * THE FRAME'S OWN TIME POSITIONS IT. A browser hands every animation callback of a frame the
+     * time the frame began, and the callback runs later in it - after input, after Svelte's flush.
+     * Reading performance.now() inside the callback would put each frame wherever in it the
+     * callback happened to run; the schedule is read at the frame's time instead, so this frame,
+     * which began 6ms before its callback ran, is drawn where the music was at its start.
+     */
+    it("reads a frame at the frame's own time, not at the moment its callback runs", async () => {
+        const harness = await mountGliding()
+        try {
+            const startsAt = performance.now()
+            startPlaying(harness, startsAt)
+            await vi.advanceTimersByTimeAsync(WHOLE / 2)
+            const lastFrameMs = await standBetweenFrames(harness)
+            //the column's own length, by the rounded grid the renderer schedules on
+            const prefix = columnPrefixMs(harness.context.song)
+            const length = Math.round(prefix[SELECTED + 1]) - Math.round(prefix[SELECTED])
+            const frameMs = lastFrameMs + 6
+            page.runFrame(frameMs)
+            expect(harness.scrollPosition()).toBeCloseTo(SELECTED + (frameMs - startsAt) / length, 9)
+            //...and NOT where performance.now() would have put it, 6ms further on
+            expect(harness.scrollPosition()).toBeLessThan(
+                SELECTED + (performance.now() - startsAt) / length - 1e-6
+            )
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    /**
+     * A LONG HIDDEN STRETCH. The loop takes no frame while the page is hidden (`stepWhileHidden:
+     * false`), while the transport's worker-timer ticks go on appending a segment per column. The
+     * first frame after the page comes back must land on the column the music has reached, in that
+     * one frame, and drop the thousands of segments the stretch left behind in one step rather than
+     * one shift() each - which is what moved the rest of the queue once per segment, a stall on
+     * the very frame the page came back on (measured in V8 at 240ms for 54,000 of them).
+     */
+    it('resumes a long hidden stretch of playback at the column the transport reached, in one frame and one step', async () => {
+        const harness = await mountGliding()
+        try {
+            const COLUMNS = 2000
+            const song = harness.context.song
+            song.addColumns(COLUMNS, song.columns.length - 1)
+            harness.push()
+            const prefix = columnPrefixMs(song)
+            const startsAt = performance.now()
+            const startOf = (column: number) =>
+                startsAt + Math.round(prefix[column]) - Math.round(prefix[SELECTED])
+            startPlaying(harness, startsAt)
+            await vi.advanceTimersByTimeAsync(WHOLE / 2)
+
+            page.hidden = true
+            const hiddenAt = {frames: harness.frameLoop().frames, renders: harness.renders()}
+            //the transport ticks on, each tick at its column's own boundary
+            for (let column = SELECTED + 1; column <= SELECTED + COLUMNS; column++) {
+                vi.advanceTimersByTime(startOf(column) - performance.now())
+                tick(harness, startOf(column))
+            }
+            const last = SELECTED + COLUMNS
+            vi.advanceTimersByTime(100)
+            //NOTHING ran while hidden: no frame, no render - and the loop is still the running one
+            expect(harness.frameLoop().frames).toBe(hiddenAt.frames)
+            expect(harness.renders()).toBe(hiddenAt.renders)
+            expect(harness.frameLoop().started).toBe(true)
+
+            page.show()
+            const shifts = vi.spyOn(Array.prototype, 'shift')
+            const frameMs = performance.now()
+            page.runFrame(frameMs)
+            const shiftsInTheFrame = shifts.mock.calls.length
+            shifts.mockRestore()
+            expect(harness.frameLoop().frames).toBe(hiddenAt.frames + 1)
+            expect(harness.renders()).toBe(hiddenAt.renders + 1)
+            const length = Math.round(prefix[last + 1]) - Math.round(prefix[last])
+            expect(harness.scrollPosition()).toBeCloseTo(last + (frameMs - startOf(last)) / length, 9)
+            //ONE STEP for the whole stretch, where a shift per segment made it two thousand
+            expect(shiftsInTheFrame).toBeLessThanOrEqual(1)
+            //...and the glide carries on from there on the frames that follow
+            await vi.advanceTimersByTimeAsync(64)
+            expect(harness.scrollPosition()).toBeGreaterThan(last + (frameMs - startOf(last)) / length)
+        } finally {
+            page.show()
+            harness.destroy()
+        }
+    })
+
+    /**
+     * AN EASE STAMPED AFTER THE FRAME BEGAN. A pause handled in a frame stamps its ease with
+     * performance.now(), which is later than that frame's own time; the frame that then reads the
+     * ease must find it at its start - where the canvas already is - and not evaluate the curve at a
+     * negative time, which for an ease back toward the column's start is a step the wrong way.
+     */
+    it('never moves an ease the wrong way, or reads it before its start, on a frame that began before it', async () => {
+        const harness = await mountGliding()
+        try {
+            startPlaying(harness, performance.now())
+            await vi.advanceTimersByTimeAsync(WHOLE / 2)
+            const lastFrameMs = await standBetweenFrames(harness)
+            const paused = harness.scrollPosition()
+            expect(paused).toBeGreaterThan(SELECTED)
+            harness.context.props.isPlaying = false
+            harness.push()
+            //the frame that began 6ms before the pause was handled
+            page.runFrame(lastFrameMs + 6)
+            expect(harness.scrollPosition()).toBe(paused)
+            //...and from there only ever toward the column it is settling on
+            let previous = paused
+            while (harness.frameLoop().started) {
+                await vi.advanceTimersByTimeAsync(16)
+                const position = harness.scrollPosition()
+                expect(position).toBeLessThanOrEqual(previous)
+                expect(position).toBeGreaterThanOrEqual(SELECTED)
+                previous = position
+            }
+            expect(harness.scrollPosition()).toBe(SELECTED)
+        } finally {
+            harness.destroy()
+        }
+    })
+
     it('walks short columns one at a time, in order, when ticks arrive with jitter', async () => {
         const harness = await mountGliding()
         try {
@@ -4969,7 +5194,7 @@ describe('the smooth scroll', () => {
 
             //Sampled finely and reduced to the sequence of columns the line passed THROUGH rather
             //than to readings at the boundaries: a reading taken at a boundary is a coin flip on
-            //how stale the last frame is (the cap emits unevenly - see expectPosition), while a
+            //how stale the last frame is (see expectPosition), while a
             //skipped or revisited column is exactly what a dropped or replaced segment produces
             //and shows up here directly.
             const seen: number[] = [Math.floor(harness.scrollPosition())]
@@ -5171,8 +5396,8 @@ describe('the smooth scroll', () => {
                 harness.push()
                 expect(selectedColumnOf(harness)).toBe(harness.scrollPosition())
                 //...and after the frame, which is the other order
-                //three display frames on this file's 16ms fake clock, so the capped ticker has
-                //emitted at least once whatever the gate skipped
+                //three display frames on this file's 16ms fake clock, so the loop has called back
+                //at least once
                 await vi.advanceTimersByTimeAsync(48)
                 expect(selectedColumnOf(harness)).toBe(harness.scrollPosition())
             }
@@ -5419,15 +5644,15 @@ describe('the static timeline minimap', () => {
 // the other half of the same code and the half a scene description cannot see: a loop that renders
 // sixty times a second and a loop that renders four leave the same pixels behind.
 //
-// The loop is the notes Application's own pixi Ticker (see the FakeTicker for what is modelled and
-// why). What is stated here:
+// The loop is the renderer's own FrameLoop (see `frameLoops`), and the Application's pixi ticker is
+// left inert beside it (see the FakeTicker). What is stated here:
 //  - IDLE, which is the requirement that costs the most to get wrong and the cheapest to satisfy
 //    by accident: a renderer that never started the loop passes every scene comparison above;
-//  - the CAP, as the value and as the emit count a second of motion produces, because setting it on
-//    the wrong ticker looks identical from the value alone;
+//  - NO CAP (ADR-0028): a motion calls back on every frame the display shows, playing or not, and
+//    no frame of it comes from pixi's ticker;
 //  - the loop STOPPING at the end of every kind of motion, not only at destroy();
-//  - ONE render per frame that moved and NONE on a frame that did not, which is what makes the cap
-//    mean anything - pixi's own render listener would render on every tick regardless;
+//  - ONE render per frame that moved and NONE on a frame that did not - pixi's own render listener
+//    would render on every frame regardless;
 //  - the TIMELINE staying off the per-frame path while still following the canvas.
 describe('the frame loop', () => {
     const columnMs = (changer: number) => Math.round((60000 / BPM) * changer)
@@ -5454,8 +5679,7 @@ describe('the frame loop', () => {
             //the user is recording. Nothing the frames computed could reach the screen anyway -
             //applyScrollPosition returns before touching the scene while this is set, and the
             //columns are hidden - so before this branch existed the loop ran for the whole length
-            //of a recording producing nothing: measured at 62 rAF callbacks and 29 emits a second
-            //on this file's 60Hz fake clock.
+            //of a recording producing nothing, on every frame of the display.
             harness.context.props.isRecordingAudio = true
             harness.push()
             expect(harness.frameLoop().started).toBe(false)
@@ -5472,7 +5696,6 @@ describe('the frame loop', () => {
             const after = harness.frameLoop()
             expect(after.started).toBe(false)
             expect(after.frames - before.loop.frames).toBe(0)
-            expect(after.emits - before.loop.emits).toBe(0)
 
             //and coming out of a recording brings the canvas back, at the column the transport
             //reached rather than wherever the schedule had been left
@@ -5523,36 +5746,44 @@ describe('the frame loop', () => {
         }
     })
 
-    it('caps only playback, and a second of gliding emits fewer frames than the display offers', async () => {
+    it('has no cap: a second of motion calls back on every frame the display shows, playing or not', async () => {
         const harness = await mountGliding()
         try {
-            //The stopped composer is uncapped so manual dragging, wheeling, easing and coasting can
-            //follow every display frame. Starting playback installs the cap before starting its
-            //glide; stopping playback removes it again.
-            expect(harness.frameLoop().maxFPS).toBe(0)
+            //PLAYING. The fake clock's display shows a frame every 16ms, so a second holds 62 or 63
+            //of them depending on where in its 16ms grid the second starts - and the loop takes
+            //every one. The old cap (48 a second through pixi's maxFPS gate) took 4 of every 5 on
+            //a 60Hz display, unevenly.
+            harness.context.props.playbackColumnStartMs = performance.now()
             harness.context.props.isPlaying = true
             harness.push()
-            expect(harness.frameLoop().maxFPS).toBe(48)
-            //...and the cap is on the ticker the renderer actually runs. The value alone cannot say
-            //that: running a private rAF beside this one leaves it reading 48 while the frames
-            //arrive at the display's rate. Under the fake
-            //clock a display frame is every 16ms, so 62 arrive in a second and the gate lets fewer
-            //through - not 48 exactly, because it is a frame SKIP against that grid rather than a
-            //clock (see expectPosition).
-            const before = harness.frameLoop()
+            //counted from a frame the loop took, so that the display's grid is the loop's own: every
+            //16ms after it, up to now, is a frame the display showed
+            await vi.advanceTimersByTimeAsync(16)
+            const framesShownSince = (frameMs: number) => Math.floor((performance.now() - frameMs) / 16)
+            let before = {
+                frames: harness.frameLoop().frames,
+                frameMs: performance.now() - harness.msSinceLastFrame(),
+            }
             await vi.advanceTimersByTimeAsync(1000)
-            const after = harness.frameLoop()
-            const frames = after.frames - before.frames
-            const emits = after.emits - before.emits
-            expect(frames).toBeGreaterThan(58)
-            //bounded on BOTH sides: a gate that let everything through would read ~62, and one that
-            //had stopped emitting would read 0. Neither bound is the cap restated - they bracket it.
-            expect(emits).toBeGreaterThan(40)
-            expect(emits).toBeLessThan(52)
+            expect(harness.frameLoop().frames - before.frames).toBe(framesShownSince(before.frameMs))
+            expect(harness.frameLoop().frames - before.frames).toBeGreaterThanOrEqual(62)
 
+            //...and STOPPED, where the same loop runs a manual motion: the pause's ease, here, and
+            //it takes every frame of the display as well
             harness.context.props.isPlaying = false
             harness.push()
-            expect(harness.frameLoop().maxFPS).toBe(0)
+            expect(harness.frameLoop().started).toBe(true)
+            before = {
+                frames: harness.frameLoop().frames,
+                frameMs: performance.now() - harness.msSinceLastFrame(),
+            }
+            await vi.advanceTimersByTimeAsync(SCROLL_EASE_MS - 20)
+            expect(harness.frameLoop().frames - before.frames).toBe(framesShownSince(before.frameMs))
+            expect(harness.frameLoop().started).toBe(true)
+
+            //NONE OF THEM came from the Application's own ticker, which holds no listener - not even
+            //pixi's render - and was never started or asked for a frame
+            expect(harness.pixiTicker()).toEqual({started: false, listeners: 0, framesRequested: 0})
         } finally {
             harness.destroy()
         }
@@ -5561,18 +5792,21 @@ describe('the frame loop', () => {
     it('renders once per frame that moved the canvas, and not at all on one that did not', async () => {
         const harness = await mountGliding()
         try {
+            //anchored NOW, so that the whole column below is travel and no frame of it lands before
+            //the anchor (where the line waits) or after the column's end (where it holds)
+            harness.context.props.playbackColumnStartMs = performance.now()
             harness.context.props.isPlaying = true
             harness.push()
-            //THE GLIDE: every emitted frame moves the position, so every one renders exactly once.
-            //Two renders per frame is what pixi's own registered render listener produces on top of
+            //THE GLIDE: every frame moves the position, so every one renders exactly once. Two
+            //renders per frame is what pixi's own registered render listener produces on top of
             //this class's; zero would mean the loop is not the thing painting.
             const glideStart = {loop: harness.frameLoop(), renders: harness.renders()}
             await vi.advanceTimersByTimeAsync(WHOLE)
             const glideEnd = {loop: harness.frameLoop(), renders: harness.renders()}
             const moved = glideEnd.renders - glideStart.renders
-            const emitted = glideEnd.loop.emits - glideStart.loop.emits
-            expect(moved).toBeGreaterThan(0)
-            expect(moved).toBeLessThanOrEqual(emitted)
+            const frames = glideEnd.loop.frames - glideStart.loop.frames
+            expect(frames).toBeGreaterThan(0)
+            expect(moved).toBe(frames)
 
             //THE STALL: the schedule has run out and is waiting for a late tick, so the loop keeps
             //asking for frames (the tick's segment has to be picked up by one the moment it
@@ -5584,7 +5818,7 @@ describe('the frame loop', () => {
             const stallStart = {loop: harness.frameLoop(), renders: harness.renders()}
             await vi.advanceTimersByTimeAsync(WHOLE * 2)
             const stallEnd = {loop: harness.frameLoop(), renders: harness.renders()}
-            expect(stallEnd.loop.emits).toBeGreaterThan(stallStart.loop.emits)
+            expect(stallEnd.loop.frames).toBeGreaterThan(stallStart.loop.frames)
             expect(stallEnd.renders).toBe(stallStart.renders)
         } finally {
             harness.destroy()
@@ -5639,9 +5873,8 @@ describe('the frame loop', () => {
             await vi.advanceTimersByTimeAsync(200)
             const after = {loop: harness.frameLoop(), renders: harness.renders()}
             await vi.advanceTimersByTimeAsync(1000)
-            //a full second: no further rAF taken, no further emit, no further render
+            //a full second: no further frame taken, no further render
             expect(harness.frameLoop().frames).toBe(after.loop.frames)
-            expect(harness.frameLoop().emits).toBe(after.loop.emits)
             expect(harness.renders()).toBe(after.renders)
         } finally {
             harness.destroy()
@@ -5739,7 +5972,7 @@ describe('manual scrolling', () => {
             return harness
         }
 
-        /** Advance far enough for at least one capped frame to have been emitted. */
+        /** Advance far enough for several frames of the fake clock's 16ms display to have run. */
         const frame = () => vi.advanceTimersByTimeAsync(64)
 
         /** The canvas x of the middle of a drawn column, which is what a pointer event carries. */
@@ -5943,7 +6176,7 @@ describe('manual scrolling', () => {
                 //window listener is the only thing that can end this gesture. Without it the drag
                 //is not merely un-settled - a `dragging` motion is what syncScrollSchedule returns
                 //at, so the canvas stops following `selected` for the life of the renderer and the
-                //capped loop runs forever.
+                //frame loop runs forever.
                 harness.releasePointerOutsideTheCanvas()
                 if (!smoothScroll) {
                     //before any timer advance, which is what separates "arrived at once" from
@@ -6356,7 +6589,7 @@ describe('manual scrolling', () => {
             try {
                 harness.pressPointerOverTimeline(timelineXOfColumn(harness, 10.6))
                 await frame()
-                //the ticker runs during a drag in EITHER mode - the Ticker rule is keyed on the
+                //the frame loop runs during a drag in EITHER mode - the frame rule is keyed on the
                 //motion, not on how far each frame moves the canvas
                 expect(harness.frameLoop().started).toBe(true)
                 if (!smoothScroll) {
@@ -6820,7 +7053,7 @@ describe('the momentum coast', () => {
         return harness
     }
 
-    /** Advance far enough for at least one capped frame to have been emitted. */
+    /** Advance far enough for several frames of the fake clock's 16ms display to have run. */
     const aFrame = () => vi.advanceTimersByTimeAsync(64)
 
     const WHOLE_COLUMN_MS = Math.round(60000 / BPM)
@@ -6883,6 +7116,43 @@ describe('the momentum coast', () => {
         }
         harness.releasePointerOverNotes(start - stepPx * steps)
     }
+
+    /**
+     * A COAST STAMPED AFTER THE FRAME BEGAN: the release is handled in a frame, and stamps the Coast
+     * with performance.now(), later than that frame's own time. Read before its start, the decay
+     * curve is a point BEHIND where the release left the canvas - e^(λ·6ms) of the travel past it -
+     * so the frame must find the Coast at its start, and every frame after only further along.
+     */
+    it('never moves a Coast backwards, or reads it before its start, on a frame that began before the release', async () => {
+        const harness = await mountFlickable()
+        try {
+            const start = CANVAS_WIDTH / 2
+            harness.pressPointerOverNotes(start)
+            for (let step = 1; step <= 3; step++) {
+                await vi.advanceTimersByTimeAsync(20)
+                harness.movePointerOverNotes(start - 40 * step)
+            }
+            //a frame applies the last move, and the release is handled 12ms into the next interval
+            await vi.advanceTimersByTimeAsync(16)
+            const lastFrameMs = await standBetweenFrames(harness)
+            const released = harness.scrollPosition()
+            harness.releasePointerOverNotes(start - 40 * 3)
+            page.runFrame(lastFrameMs + 6)
+            expect(harness.scrollPosition()).toBe(released)
+            let previous = released
+            for (let frame = 0; frame < 200 && harness.frameLoop().started; frame++) {
+                await vi.advanceTimersByTimeAsync(16)
+                expect(harness.scrollPosition()).toBeGreaterThanOrEqual(previous)
+                previous = harness.scrollPosition()
+            }
+            //...and it was a Coast: it carried on well past where the hand let go, and landed
+            expect(harness.frameLoop().started).toBe(false)
+            expect(previous).toBeGreaterThan(released + 1)
+            expect(Number.isInteger(previous)).toBe(true)
+        } finally {
+            harness.destroy()
+        }
+    })
 
     it('a fast release keeps travelling, publishes each column once, and lands where the formula says', async () => {
         const harness = await mountFlickable()
@@ -7456,7 +7726,6 @@ describe('the momentum coast', () => {
             const idle = harness.frameLoop()
             await vi.advanceTimersByTimeAsync(1000)
             expect(harness.frameLoop().frames).toBe(idle.frames)
-            expect(harness.frameLoop().emits).toBe(idle.emits)
             //...and coming out of it parks on `selected` - the column the Coast last published,
             //the one the rest of the composer agrees on - with no Coast waking back up
             harness.context.props.isRecordingAudio = false
@@ -7466,6 +7735,47 @@ describe('the momentum coast', () => {
             await vi.advanceTimersByTimeAsync(2500)
             expect(harness.scrollPosition()).toBe(published)
             expect(harness.selectColumnCalls.slice(before)).toEqual([])
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
+// ---------------------------------------------------------------------------------------------
+// A RIGHT DRAG'S EDGE CREEP, read at the frame's time (CONTEXT.md: Carried Note). The creep is the
+// one motion here that INTEGRATES a speed over the time between frames, from a stamp its first push
+// into the band makes in a handler. A frame that began before that stamp must neither creep nor
+// move the stamp back, or the next frame creeps over time from before the push.
+// ---------------------------------------------------------------------------------------------
+describe("a right drag's edge creep", () => {
+    it('creeps only over the time since the push, even on a frame that began before it', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        try {
+            harness.push()
+            //nothing has run a frame for a while, so the frame below is later than the last one
+            await vi.advanceTimersByTimeAsync(40)
+            const y = harness.geometry().height / 2
+            harness.rightPressOverNotes(CANVAS_WIDTH / 2, y)
+            const pushedAt = performance.now()
+            //deep in the right band: the drag lifts the note and the push starts the creep
+            harness.moveRightPointer(CANVAS_WIDTH - 2, y)
+            expect(harness.frameLoop().started).toBe(true)
+            const at = harness.scrollPosition()
+            //THE FRAME THAT BEGAN 6ms BEFORE THE PUSH was handled: no creep at all
+            page.runFrame(pushedAt - 6)
+            expect(harness.scrollPosition()).toBe(at)
+            //...then 4ms after it, and a whole frame after that: the two creeps stand as 4 to 16,
+            //which they would not (10 to 16) if the early frame had moved the stamp back
+            page.runFrame(pushedAt + 4)
+            const first = harness.scrollPosition() - at
+            page.runFrame(pushedAt + 20)
+            const second = harness.scrollPosition() - at - first
+            expect(first).toBeGreaterThan(0)
+            expect(first / second).toBeCloseTo(4 / 16, 9)
+            harness.releaseRightPointer()
         } finally {
             harness.destroy()
         }
@@ -8406,6 +8716,33 @@ describe('the Pro View pointer', () => {
             await vi.advanceTimersByTimeAsync(400)
             expect(harness.proScrolls.at(-1)!.cameraY).toBe(0)
             expect(harness.unlocks()).toBe(1)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('never moves a camera ease the wrong way, or reads it before its start, on a frame that began before it', async () => {
+        const harness = await mountPro({smoothScroll: true})
+        try {
+            //nothing has run a frame for a while, so the frame below is later than the last one
+            await vi.advanceTimersByTimeAsync(40)
+            const from = harness.lockedCamera()
+            const pressedAt = performance.now()
+            harness.scrollTo(0, true)
+            //THE FRAME THAT BEGAN 6ms BEFORE the track press was handled: the ease's curve read at a
+            //negative time is a step AWAY from 0, and the frame must find the camera where it was
+            page.runFrame(pressedAt - 6)
+            expect(harness.proScrolls.at(-1)!.cameraY).toBe(from)
+            //...and from there only ever toward the target
+            let previous = from
+            for (let frame = 0; frame < 40; frame++) {
+                await vi.advanceTimersByTimeAsync(16)
+                const cameraY = harness.proScrolls.at(-1)!.cameraY
+                expect(cameraY).toBeLessThanOrEqual(previous)
+                expect(cameraY).toBeGreaterThanOrEqual(0)
+                previous = cameraY
+            }
+            expect(previous).toBe(0)
         } finally {
             harness.destroy()
         }
@@ -10470,6 +10807,31 @@ describe('the Ruler Scrub', () => {
             expect(harness.overlayColumns()).toEqual([atEdge + mid])
             //...and the flag stays pinned to the column under the finger while the canvas moves
             expect(harness.flagX()).toBeCloseTo(harness.startOfColumn(atEdge + mid), 6)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('creeps only over the time since the press, even on a frame that began before it', async () => {
+        const harness = await mountScrub({smoothScroll: true})
+        try {
+            //nothing has run a frame for a while, so the frames below are later than the last one
+            await vi.advanceTimersByTimeAsync(40)
+            //PRESSED IN THE BAND, which stamps the creep's clock in the handler
+            const pressedAt = performance.now()
+            harness.press(harness.rightBandX(0.5))
+            const at = harness.scrollPosition()
+            //the frame that began 6ms before the press was handled: no creep, and no stamp moved back
+            page.runFrame(pressedAt - 6)
+            expect(harness.scrollPosition()).toBe(at)
+            //...so the creeps of a frame 4ms after the press and of a whole frame after that stand
+            //as 4 to 16 - not 10 to 16, which is what a stamp moved back to the early frame gives
+            page.runFrame(pressedAt + 4)
+            const first = harness.scrollPosition() - at
+            page.runFrame(pressedAt + 20)
+            const second = harness.scrollPosition() - at - first
+            expect(first).toBeGreaterThan(0)
+            expect(first / second).toBeCloseTo(4 / 16, 9)
         } finally {
             harness.destroy()
         }
