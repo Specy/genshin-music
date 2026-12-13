@@ -1508,7 +1508,13 @@ describe('VsrgPlayerRenderer keeps each note on its own sprites', () => {
             window.dispatchEvent(new Event('resize'))
             display.frames(1)
             const fresh = new Set(harness.app.renderer.generateTexture.mock.results.slice(generated).map(result => result.value))
-            for (const sprite of layers.flatMap(spritesUnder)) expect(fresh.has(sprite.texture)).toBe(true)
+            //every sprite drawn or parked has one of the new cache's textures, or none yet (a place
+            //of a ring no note has used, which pixi draws with its never-destroyed empty texture)
+            const drawnNow = new Set(layers.flatMap(drawn))
+            expect(drawnNow.size).toBe(11)
+            for (const sprite of layers.flatMap(spritesUnder)) {
+                if (drawnNow.has(sprite) || sprite.texture !== undefined) expect(fresh.has(sprite.texture)).toBe(true)
+            }
 
             harness.setPlaying(false)
             vsrgPlayerStore.stopSong()

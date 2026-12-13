@@ -950,7 +950,7 @@ export class VsrgPlayerRenderer {
 
   /**
    * Paints the scene and renders it, once per frame at most (onFrame). Nothing is constructed or
-   * destroyed here but a sprite for a place of a pool's ring that has not been used before.
+   * destroyed here but a pool's ring, made whole at its first use and when it grows.
    */
   private render(): void {
     if (!this.app || this.contextLost || this.replacingLostRenderer) return;

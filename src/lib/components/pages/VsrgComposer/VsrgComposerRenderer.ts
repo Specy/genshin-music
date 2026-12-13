@@ -424,7 +424,7 @@ export class VsrgComposerRenderer {
    */
   private readonly snapPointSlots = new OrdinalSlots(
     this.snapPointsLayer,
-    64,
+    32,
     spriteKind((sprite) => {
       // ONE handler per sprite, bound when the pool grows rather than per draw. It reads the
       // sprite and the live sizes/orientation off `this` instead of the values the drawing loop
@@ -464,7 +464,7 @@ export class VsrgComposerRenderer {
   private readonly timelineSquareSlots = new SpriteSlots(this.timelineSquareLayer);
   private readonly timelineNoteSlots = new OrdinalSlots(
     this.timelineNotesLayer,
-    64,
+    32,
     spriteKind((sprite) => {
       sprite.anchor = PIXI_VERTICAL_ALIGN;
     })
@@ -1499,7 +1499,7 @@ export class VsrgComposerRenderer {
     if (slots === undefined) {
       const layer = new Container();
       this.hitObjectsLayer.addChild(layer);
-      slots = new OrdinalSlots(layer, 32, this.hitObjectKind);
+      slots = new OrdinalSlots(layer, 16, this.hitObjectKind);
       this.trackHitObjectSlots[trackIndex] = slots;
     }
     // Kept by place in the track, unless the places in the window are far apart for how few

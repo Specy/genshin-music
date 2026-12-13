@@ -147,9 +147,11 @@ export interface SlotKind<T> {
  * object now receives the same values frame after frame, so a steady paint hands pixi nothing.
  * After the paint, `end` parks every object that was drawn by the last paint and not by this one.
  *
- * Objects are made only for the places that are used, each put in its container at its slot's
- * place among those there, and kept until the pool is destroyed, which its owner does with the
- * texture cache they borrow from. The two child containers outlive every object.
+ * THE WHOLE RING IS MADE AT ITS FIRST USE, parked, each container's children in slot order, and
+ * kept until the pool is destroyed, which its owner does with the texture cache they borrow from.
+ * Made one place at a time as ordinals first reached it, the ring added a child - a change of
+ * structure, so a rebuild - for each of its first 2C ordinals, which is the first minute of a song
+ * for a ring sized for a dense window. The two child containers outlive every object.
  */
 export class OrdinalSlots<T> {
   private capacity: number;
@@ -159,8 +161,6 @@ export class OrdinalSlots<T> {
   private owner = new Float64Array(0);
   /** The paint each place was last shown by. */
   private shownBy = new Float64Array(0);
-  /** The slots held in each of the two containers, in their child order. */
-  private slotsIn: [number[], number[]] = [[], []];
   private readonly halves: [Container, Container] = [new Container(), new Container()];
   /** Which of `halves` is on top: the layer's second child. The first generation's, to start. */
   private top = 0;
@@ -258,7 +258,6 @@ export class OrdinalSlots<T> {
     this.items = new Array<T | undefined>(ring).fill(undefined);
     this.owner = new Float64Array(ring).fill(-1);
     this.shownBy = new Float64Array(ring);
-    this.slotsIn = [[], []];
     this.shownLow = 0;
     this.shownHigh = -1;
   }
@@ -277,20 +276,21 @@ export class OrdinalSlots<T> {
     this.allocate();
   }
 
-  /** An object for `place`, put in its container at its slot's place among those there. */
+  /**
+   * Makes every place of the ring, parked, each container's children in the order of its slots,
+   * and returns the object at `place`.
+   */
   private make(place: number): T {
-    const item = this.spare.pop() ?? this.kind.create();
-    this.items[place] = item;
-    const half = place < this.capacity ? 0 : 1;
-    const slot = half === 0 ? place : place - this.capacity;
-    const slots = this.slotsIn[half];
-    // the last, unless the window has moved backwards: forwards it uses its slots in order
-    let at = slots.length;
-    while (at > 0 && slots[at - 1] > slot) at--;
-    slots.splice(at, 0, slot);
-    this.halves[half].addChildAt(this.kind.node(item), at);
-    this.owner[place] = -1;
-    return item;
+    const items = this.items;
+    const wanted = this.spare.pop() ?? this.kind.create();
+    for (let at = 0; at < items.length; at++) {
+      const item = at === place ? wanted : (this.spare.pop() ?? this.kind.create());
+      this.kind.park(item);
+      this.halves[at < this.capacity ? 0 : 1].addChild(this.kind.node(item));
+      items[at] = item;
+      this.owner[at] = -1;
+    }
+    return wanted;
   }
 }
 

@@ -138,6 +138,18 @@ function range(from: number, to: number): number[] {
 }
 
 describe('OrdinalSlots', () => {
+    it('makes its whole ring, parked, at its first use', () => {
+        const h = harness(4)
+        work.changes = work.structure = work.made = 0
+        h.paint(0, 0, [0])
+        expect(work.made).toBe(8)
+        expect(spritesUnder(h.layer).length).toBe(8)
+        expect(h.onScreen()).toEqual([0])
+        work.made = 0
+        for (let low = 0; low < 30; low++) h.paint(low, low + 2, range(low, low + 2))
+        expect(work.made).toBe(0)
+    })
+
     it('keeps an ordinal on one sprite for as long as it is drawn, and a steady paint does nothing', () => {
         const h = harness(8)
         h.paint(0, 5, range(0, 5))
@@ -154,11 +166,12 @@ describe('OrdinalSlots', () => {
         h.paint(0, 5, range(0, 5))
         const kept = range(1, 5).map(n => h.spriteOf(n))
         work.changes = work.structure = 0
-        //0 leaves and 6 comes, and the sprite 6 gets is new to the pool
+        //0 leaves and 6 comes
         h.paint(1, 6, range(1, 6))
         expect(range(1, 5).map(n => h.spriteOf(n))).toEqual(kept)
-        //6 placed (one write) and its sprite added (one change of structure); 0 parked (one write)
-        expect(work).toMatchObject({changes: 2, structure: 1})
+        //6 placed (one write) and 0 parked (one write); the ring was made whole at its first use,
+        //so nothing is added
+        expect(work).toMatchObject({changes: 2, structure: 0})
         expect(h.onScreen()).toEqual(range(1, 6))
     })
 
