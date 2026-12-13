@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
-import {GRID_BAR_LINE_WIDTH, GRID_LINE_WIDTH} from '$cmp/pages/Composer/ComposerCache'
+import {GRID_BAR_LINE_WIDTH, GRID_HATCH_SPACING, GRID_LINE_WIDTH} from '$cmp/pages/Composer/ComposerCache'
 //an inert row band stops short of its column's edge line, which is wider on a bar's last column
 const isRowBandWidth = (width: number) =>
     width === COLUMN_WIDTH - GRID_LINE_WIDTH || width === COLUMN_WIDTH - GRID_BAR_LINE_WIDTH
@@ -205,8 +205,8 @@ const isRowBandWidth = (width: number) =>
  */
 
 const counters = vi.hoisted(() => ({
-    constructed: {containers: 0, sprites: 0, graphics: 0, texts: 0},
-    destroyed: {containers: 0, sprites: 0, graphics: 0, texts: 0},
+    constructed: {containers: 0, sprites: 0, graphics: 0, texts: 0, meshes: 0},
+    destroyed: {containers: 0, sprites: 0, graphics: 0, texts: 0, meshes: 0},
     graphicsClears: 0,
     /**
      * THE CHANGES OF STRUCTURE made under `watched` (a node and everything below it), by kind - each
@@ -222,9 +222,15 @@ const counters = vi.hoisted(() => ({
      * much as a change of structure does (GraphicsPipe.validateRenderable).
      */
     graphicsRedrawn: 0,
+    /**
+     * Band meshes under `watched` given a geometry of another size: pixi rebuilds the group's
+     * instructions for a batched mesh whose count of vertices changed (MeshPipe.validateRenderable).
+     */
+    meshResizes: 0,
     reset() {
         this.watched = null
         this.graphicsRedrawn = 0
+        this.meshResizes = 0
         this.structure.added = 0
         this.structure.removed = 0
         this.structure.swapped = 0
@@ -233,10 +239,12 @@ const counters = vi.hoisted(() => ({
         this.constructed.sprites = 0
         this.constructed.graphics = 0
         this.constructed.texts = 0
+        this.constructed.meshes = 0
         this.destroyed.containers = 0
         this.destroyed.sprites = 0
         this.destroyed.graphics = 0
         this.destroyed.texts = 0
+        this.destroyed.meshes = 0
         this.graphicsClears = 0
     },
 }))
@@ -256,12 +264,20 @@ const pixi = vi.hoisted(() => {
          * (ADR-0007 phase D): they differ from the plain icon only by the glyph drawn into them.
          */
         readonly ops: unknown[]
+        /**
+         * The size of what it was rasterised into, which the renderer reads of one texture only: the
+         * hatch tile its band meshes repeat (GRID_HATCH_SPACING, 7px, the tile's own units).
+         */
+        readonly source = {width: 7, height: 7}
 
         constructor(ops: unknown[] = []) {
             this.ops = [...ops]
         }
 
         destroy() {}
+
+        /** pixi's 1x1 white texture, which a row band repeats where the cache has no hatch tile */
+        static readonly WHITE = new FakeTexture()
     }
 
     type DestroyOptions = boolean | {children?: boolean, context?: boolean, texture?: boolean} | undefined
@@ -280,7 +296,7 @@ const pixi = vi.hoisted(() => {
     }
 
     class FakeContainer {
-        readonly kind: 'containers' | 'sprites' | 'graphics' = 'containers'
+        readonly kind: 'containers' | 'sprites' | 'graphics' | 'meshes' = 'containers'
         children: FakeContainer[] = []
         parent: FakeContainer | null = null
         eventMode = 'none'
@@ -536,6 +552,67 @@ const pixi = vi.hoisted(() => {
     }
 
     /**
+     * pixi's MeshGeometry, as the Pro View's band mesh uses it: the arrays it was made with, which
+     * the renderer writes in place, and the buffers it says it wrote.
+     */
+    class FakeMeshGeometry {
+        readonly positions: Float32Array
+        readonly uvs: Float32Array
+        readonly indices: Uint32Array
+        batchMode = 'auto'
+        bufferUpdates = 0
+        destroyed = false
+
+        constructor(options: {positions: Float32Array, uvs: Float32Array, indices: Uint32Array}) {
+            this.positions = options.positions
+            this.uvs = options.uvs
+            this.indices = options.indices
+        }
+
+        getBuffer(_name: string) {
+            return {
+                update: () => {
+                    this.bufferUpdates++
+                },
+            }
+        }
+
+        destroy() {
+            this.destroyed = true
+        }
+    }
+
+    /**
+     * pixi's Mesh, as the Pro View's row bands are one per view: a geometry drawn with one texture
+     * in one tint. Nothing is rasterised; the scene descriptions read the quads off the geometry.
+     */
+    class FakeMesh extends FakeContainer {
+        override readonly kind = 'meshes' as const
+        texture: FakeTexture
+        tint = 0xffffff
+        private shownGeometry: FakeMeshGeometry
+
+        constructor(options: {geometry: FakeMeshGeometry, texture: FakeTexture}) {
+            super()
+            counters.constructed.containers--
+            counters.constructed.meshes++
+            this.shownGeometry = options.geometry
+            this.texture = options.texture
+        }
+
+        get geometry(): FakeMeshGeometry {
+            return this.shownGeometry
+        }
+
+        set geometry(geometry: FakeMeshGeometry) {
+            if (geometry.positions.length !== this.shownGeometry.positions.length && this.watched()) {
+                counters.meshResizes++
+            }
+            this.shownGeometry = geometry
+        }
+    }
+
+    /**
      * pixi's Text, modelled as the thing the Pro View's row-label strip does to it and nothing more:
      * a container that carries a string, a style object and an anchor. PART NINE never reads a label
      * (nothing rasterises here, so a Text's whole visible output is its own texture), and the earlier
@@ -698,6 +775,8 @@ const pixi = vi.hoisted(() => {
         Sprite: FakeSprite,
         Text: FakeText,
         Texture: FakeTexture,
+        Mesh: FakeMesh,
+        MeshGeometry: FakeMeshGeometry,
         applications,
     }
 })
@@ -889,6 +968,8 @@ import {
 //the sprite appears once the slices have run) instead of hard-coding whatever the knobs are today
 import {COMPOSER_TIMELINE_MINIMAP_CONFIG} from '$cmp/pages/Composer/composerTimelineMinimap'
 import {PARKED_X} from '$cmp/pixiSpriteSlots'
+//the wait before a lost context is given up on and the Application replaced
+import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
 //the type of what the mock above records: the real class, through its recording subclass
 import type {FrameLoop} from '$core/FrameLoop'
 //the two ends of the canvas the three DOM timeline buttons stand on, which the renderer holds the
@@ -1320,6 +1401,9 @@ interface SceneNode {
     texture?: {textureId: number}
     /** a Sprite's count of `texture` writes (FakeSprite) */
     textureWrites?: number
+    /** the band mesh's quads and tint (FakeMesh) */
+    geometry?: {positions: Float32Array, uvs: Float32Array}
+    tint?: number
     /** what pixi would stencil this node against, set by production code and never by the fakes */
     mask?: unknown
     emit: (event: string, payload: {globalX: number}) => void
@@ -1414,7 +1498,25 @@ interface PaintedColumn {
     breakpoint: PaintedSprite
     /** one entry per SHOWN note sprite, in paint order */
     notes: PaintedSpriteData[]
+    /** one entry per SHOWN row band (the Pro View's inert rows), in paint order - see PaintedBand */
+    bands: PaintedBand[]
     tails: PaintedGraphics
+}
+
+/**
+ * A Pro View row band: one quad of its view's band mesh, which is everything pixi draws it from -
+ * where it is, how big, in what colour, and the tile coordinates of its top-left corner (`u`, `v`,
+ * the hatch tile's own size being 1). Stored as 32-bit floats, as the mesh stores them.
+ */
+interface PaintedBand {
+    texture: string
+    x: number
+    y: number
+    width: number
+    height: number
+    tint: number
+    u: number
+    v: number
 }
 
 /**
@@ -1664,6 +1766,7 @@ function textureSlots(cache: ComposerCache): Map<unknown, string> {
     ]
     for (const [name, list] of lists) list.forEach((texture, i) => slots.set(texture, `${name}[${i}]`))
     for (const [key, texture] of Object.entries(cache.cache.notes)) slots.set(texture, `notes[${key}]`)
+    if (cache.cache.hatch) slots.set(cache.cache.hatch, 'hatch')
     return slots
 }
 
@@ -1743,21 +1846,25 @@ function describeColumn(
     columnWidth: number
 ): PaintedColumn {
     //the fixed slots ColumnView gives every view, in the order it adds them - background, selection
-    //overlay, breakpoint marker, tail Graphics - then the note sprites it grows on demand. The kind
-    //assertion is what makes a reordering fail HERE rather than silently shifting every field of
-    //the record by one.
-    const [background, overlay, marker, tails, ...notes] = column.children
+    //overlay, breakpoint marker - then the row bands it holds (none in the Compressed View), the
+    //tail Graphics, and the note sprites it grows on demand. The kind assertion is what makes a
+    //reordering fail HERE rather than silently shifting every field of the record by one.
+    const [background, overlay, marker, ...rest] = column.children
+    const bandMesh = rest[0]?.kind === 'meshes' ? rest[0] : null
+    const [tails, ...notes] = bandMesh ? rest.slice(1) : rest
     expect([background.kind, overlay.kind, marker.kind, tails.kind]).toEqual([
         'sprites',
         'sprites',
         'sprites',
         'graphics',
     ])
+    expect(notes.every(note => note.kind === 'sprites')).toBe(true)
     const shownNotes: PaintedSpriteData[] = []
     for (const note of notes) {
         const described = describeSprite(note, slots)
         if (described) shownNotes.push(described)
     }
+    const shownBands = bandMesh ? describeBands(bandMesh, slots) : []
     return {
         index: Math.round(column.x / columnWidth),
         x: column.x,
@@ -1768,8 +1875,30 @@ function describeColumn(
         overlay: describeSprite(overlay, slots),
         breakpoint: describeSprite(marker, slots),
         notes: shownNotes,
+        bands: shownBands,
         tails: describeGraphics(tails),
     }
+}
+
+/** The quads a band mesh shows, in paint order; a quad collapsed to a point shows nothing. */
+function describeBands(mesh: SceneNode, slots: Map<unknown, string>): PaintedBand[] {
+    const bands: PaintedBand[] = []
+    const positions = mesh.geometry?.positions ?? new Float32Array(0)
+    const uvs = mesh.geometry?.uvs ?? new Float32Array(0)
+    for (let at = 0; at < positions.length; at += 8) {
+        if (positions.subarray(at, at + 8).every(value => value === 0)) continue
+        bands.push({
+            texture: nameTexture(slots, mesh.texture) ?? 'none',
+            x: positions[at],
+            y: positions[at + 1],
+            width: positions[at + 2] - positions[at],
+            height: positions[at + 5] - positions[at + 1],
+            tint: mesh.tint ?? Number.NaN,
+            u: uvs[at],
+            v: uvs[at + 1],
+        })
+    }
+    return bands
 }
 
 /**
@@ -2451,6 +2580,8 @@ function expectedWindow(
                 ? {texture: 'breakpoints[1]', x: 0, y: 0, alpha: 1}
                 : null,
             notes,
+            //the Compressed View has no inert rows, so a view there shows no band
+            bands: [],
             tails: {
                 x: 0,
                 y: 0,
@@ -3960,8 +4091,8 @@ describe('the pooled column views', () => {
                     viewsDestroyed: 0,
                 })
             }
-            expect(counters.constructed).toEqual({containers: 0, sprites: 0, graphics: 0, texts: 0})
-            expect(counters.destroyed).toEqual({containers: 0, sprites: 0, graphics: 0, texts: 0})
+            expect(counters.constructed).toEqual({containers: 0, sprites: 0, graphics: 0, texts: 0, meshes: 0})
+            expect(counters.destroyed).toEqual({containers: 0, sprites: 0, graphics: 0, texts: 0, meshes: 0})
             //...and what it painted over those 25 ticks is still the whole scene, correctly
             expect(harness.paintedScene()).toEqual(expectedScene(harness.context, harness.geometry()))
         } finally {
@@ -8965,7 +9096,10 @@ describe('the Pro View pointer', () => {
                 const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
-                return (column?.children.slice(4) ?? []).map(sprite => ({
+                //the note sprites come after the tail Graphics, which comes after the row bands
+                const children = column?.children ?? []
+                const tailsAt = children.findIndex(child => child.kind === 'graphics')
+                return children.slice(tailsAt + 1).map(sprite => ({
                     y: sprite.y,
                     height: (sprite as unknown as {height: number}).height,
                     visible: draws(sprite),
@@ -8975,10 +9109,20 @@ describe('the Pro View pointer', () => {
                 const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
-                const tails = column?.children[3] as unknown as {ops?: unknown[][]} | undefined
+                const tails = column?.children.find(child => child.kind === 'graphics')
                 return (tails?.ops ?? [])
-                    .filter(op => op[0] === 'rect')
+                    .filter((op): op is unknown[] => Array.isArray(op) && op[0] === 'rect')
                     .map(op => op.slice(1) as number[])
+            },
+            /** The SHOWN row bands of a column as [x, y, width, height], in paint order. */
+            bandRects(columnIndex = song.selected): number[][] {
+                const column = drawnViews(notesColumns).find(
+                    child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
+                )
+                const mesh = column?.children.find(child => child.kind === 'meshes')
+                return mesh
+                    ? describeBands(mesh, new Map()).map(band => [band.x, band.y, band.width, band.height])
+                    : []
             },
             columnBackground(columnIndex = song.selected): {y: number, height: number} | null {
                 const column = drawnViews(notesColumns).find(
@@ -9586,7 +9730,7 @@ describe('the Pro View pointer', () => {
                 harness.tailRects().some(([, tailY]) => Math.abs(tailY - tailAtNotesEdge) < 0.000001)
             ).toBe(true)
             //THE ROW-BAND LAYER, at the same camera: it shares the notes' `row * rowHeight - cameraY`
-            //arithmetic and is drawn into this same Graphics, so one band placed exactly is the
+            //arithmetic and is culled against the same window, so one band placed exactly is the
             //whole of what the layer owes. The FIRST INERT ROW BELOW THE BOUNDARY is the probe -
             //everything above it here is out of zone, where no band is drawn at all.
             const inertRow = Array.from({length: harness.axis.rowCount - row - 1}, (_, i) => row + 1 + i)
@@ -9597,12 +9741,13 @@ describe('the Pro View pointer', () => {
                 )
             if (inertRow === undefined) throw new Error('no inert row on screen at this camera')
             expect(
-                harness.tailRects().some(
+                harness.bandRects().some(
                     ([bandX, bandY, bandWidth, bandHeight]) =>
                         bandX === 0 &&
-                        Math.abs(bandY - (inertRow * harness.rowHeight - cameraAtNotesEdge)) < 0.000001 &&
+                        //a band's corners are 32-bit floats, as the Graphics' became in its batch
+                        Math.abs(bandY - (inertRow * harness.rowHeight - cameraAtNotesEdge)) < 0.001 &&
                         isRowBandWidth(bandWidth) &&
-                        bandHeight === harness.rowHeight
+                        Math.abs(bandHeight - harness.rowHeight) < 0.001
                 )
             ).toBe(true)
             expect(harness.columnBackground()).toEqual({
@@ -9646,12 +9791,12 @@ describe('the Pro View pointer', () => {
                     )
             ).toBe(false)
             expect(
-                harness.tailRects().some(
+                harness.bandRects().some(
                     ([bandX, bandY, bandWidth, bandHeight]) =>
                         bandX === 0 &&
-                        Math.abs(bandY + harness.rowHeight + beyondRuler) < 0.000001 &&
+                        Math.abs(bandY + harness.rowHeight + beyondRuler) < 0.001 &&
                         isRowBandWidth(bandWidth) &&
-                        bandHeight === harness.rowHeight
+                        Math.abs(bandHeight - harness.rowHeight) < 0.001
                 )
             ).toBe(false)
             expect(
@@ -11816,5 +11961,385 @@ describe('the Ruler Scrub', () => {
         } finally {
             harness.destroy()
         }
+    })
+})
+
+// ---------------------------------------------------------------------------------------------
+// THE PRO VIEW'S ROW BANDS (ComposerRenderer.paintProRowBands).
+//
+// The inert rows inside the current layer's Editable Zone are marked by each column view's band
+// mesh - a quad of the repeating hatch per inert row on screen, whose corners, tile coordinates and
+// tint a paint rewrites in place - where they were rects filled into the view's tail Graphics, whose
+// every change made pixi rebuild the notes group's instructions. What is pinned here: that a glide, a
+// wheel, a camera ease and a zoom change no Graphics, no structure of the notes group and no mesh's
+// count of vertices for them; that the bands
+// a column shows are the ones a freshly mounted renderer shows, over a long run across layers,
+// tempo changers, the counter alternation and the song's end; and that they are made again with
+// the cache on every path that makes it again, and none is left behind on destroy.
+describe("the Pro View's row bands", () => {
+    /**
+     * A pro renderer whose layer, playback, smooth scrolling and View Lock the test drives, with the
+     * notes group's columns read as describeColumn reads them. `song` lets a second one be mounted
+     * on the first one's song, which is the fresh-mount reference.
+     */
+    async function mountBands(
+        options: {song?: ComposedSong, currentLayer?: number, smoothScroll?: boolean, viewLocked?: boolean} = {}
+    ) {
+        const song = options.song ?? makeSong()
+        const canvasEl = document.createElement('div')
+        document.body.append(canvasEl)
+        //hoisted, as every pro harness here does: a fresh literal per update is a full repaint
+        const selectedColumns: number[] = []
+        const props = {
+            currentLayer: options.currentLayer ?? 0,
+            isPlaying: false,
+            playbackColumnStartMs: performance.now(),
+            playbackAnchorGeneration: 0,
+            smoothScroll: options.smoothScroll ?? false,
+            viewLocked: options.viewLocked ?? true,
+        }
+        const state = (): ComposerRendererState => ({
+            columns: song.columns,
+            structureVersion: song.structureVersion,
+            isPlaying: props.isPlaying,
+            playbackColumnStartMs: props.playbackColumnStartMs,
+            playbackAnchorGeneration: props.playbackAnchorGeneration,
+            isRecordingAudio: false,
+            instruments: song.instruments,
+            songPitch: song.pitch,
+            selected: song.selected,
+            currentLayer: props.currentLayer,
+            beatMarks: 3,
+            columnsPerCanvas: COLUMNS_PER_CANVAS,
+            proView: true,
+            viewLocked: props.viewLocked,
+            keyboardRaised: false,
+            noteNameType: 'Note name',
+            breakpoints: song.breakpoints,
+            selectedColumns,
+            cutColumns: NO_CUT_COLUMNS,
+            smoothScroll: props.smoothScroll,
+            bpm: BPM,
+        })
+        const appsBefore = pixi.applications.length
+        const loopsBefore = frameLoops.length
+        const renderer = new ComposerRenderer(canvasEl, state(), {
+            selectColumn: () => {},
+            toggleBreakpoint: () => {},
+            onGeometryChange: () => {},
+            onProCellTap: () => {},
+            onProCellLongPress: () => false,
+            onProCellLongPressDrag: () => {},
+            onProCellLongPressEnd: () => {},
+            onKeyboardDismiss: () => {},
+            //Composer.svelte opens the padlock when the renderer asks, as a zoom does
+            onViewUnlock: () => {
+                props.viewLocked = false
+            },
+        })
+        await renderer.init()
+        await vi.advanceTimersByTimeAsync(180)
+        const [app] = pixi.applications.slice(appsBefore)
+        //the notes group, which a replacement Application after a lost context takes over as it is
+        const notesColumns = app.stage.children[0]
+        /** The cache this renderer built last, on the Application it draws with now. */
+        const currentCache = (): ComposerCache => {
+            const application: unknown = renderer['notesApp']
+            for (let i = caches.length - 1; i >= 0; i--) {
+                if (caches[i].app === application) return caches[i].cache
+            }
+            throw new Error('this renderer has built no ComposerCache')
+        }
+        return {
+            song,
+            props,
+            renderer,
+            app,
+            notesGroup: () => notesColumns,
+            /** Every drawn column, as the rest of this file describes one. */
+            columns(): PaintedColumn[] {
+                const slots = textureSlots(currentCache())
+                return drawnViews(notesColumns).map(view => describeColumn(view, slots, COLUMN_WIDTH))
+            },
+            push() {
+                renderer.update(state())
+                deliverAskedFrame(frameLoops[loopsBefore])
+            },
+            /** A PLAIN wheel over the notes canvas: the song's own horizontal scroll. */
+            wheelOverNotes(deltaY: number) {
+                app.canvas.dispatchEvent(
+                    new WheelEvent('wheel', {deltaY, deltaMode: WheelEvent.DOM_DELTA_PIXEL, cancelable: true})
+                )
+            },
+            /** A ctrl+wheel over the notes canvas: the Pro View's zoom, about `canvasY`. */
+            wheelZoom(deltaY: number, canvasY: number) {
+                app.canvas.dispatchEvent(
+                    new WheelEvent('wheel', {deltaY, clientY: canvasY, ctrlKey: true, cancelable: true})
+                )
+            },
+            destroy() {
+                renderer.destroy()
+                canvasEl.remove()
+            },
+        }
+    }
+    type BandsHarness = Awaited<ReturnType<typeof mountBands>>
+
+    /** Every column of this renderer draws what one freshly mounted at its state draws. */
+    async function expectFreshMount(harness: BandsHarness) {
+        const reference = await mountBands({song: harness.song, currentLayer: harness.props.currentLayer})
+        try {
+            reference.push()
+            expect(harness.columns()).toEqual(reference.columns())
+        } finally {
+            reference.destroy()
+        }
+    }
+
+    /** Points the structure and Graphics counters at the notes group, from zero. */
+    function watch(harness: BandsHarness) {
+        counters.reset()
+        counters.watched = harness.notesGroup()
+    }
+
+    /** The inert Note Numbers of an instrument's zone at the song's Basepoint, as one key. */
+    function inertNumbers(name: string, song: ComposedSong): string {
+        const zone = editableZone(name, song.pitch)
+        const inert: number[] = []
+        for (let number = zone.min; number <= zone.max; number++) if (!zone.numbers.has(number)) inert.push(number)
+        return inert.join(',')
+    }
+
+    it('moves, sizes, tints and offsets them in a glide, a wheel, a camera ease and a zoom, changing no Graphics and no structure of the notes group', async () => {
+        const song = makeSong()
+        //no held note anywhere, so that the tails' own Graphics has nothing to say either
+        for (let column = 0; column < song.columns.length; column += 8) {
+            song.setNoteSpan(column, 0, numberOf(column % 7, 0), 1)
+        }
+        const harness = await mountBands({song, smoothScroll: true, viewLocked: false})
+        try {
+            harness.push()
+            const props = harness.props
+            //the ring warmed as in the pool's glide rows, so that no view grows a note sprite
+            for (let step = 0; step < 26; step++) {
+                song.selected -= 1
+                harness.push()
+            }
+            for (let step = 0; step < 66; step++) {
+                song.selected += 1
+                harness.push()
+            }
+            song.selected = 30
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+
+            //A GLIDE, playing
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE)
+            const firstBefore = harness.columns()[0].index
+            watch(harness)
+            for (let column = 0; column < 20; column++) {
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                await vi.advanceTimersByTimeAsync(WHOLE)
+            }
+            //not vacuous: twenty columns entered, and every drawn column shows bands
+            expect(harness.columns()[0].index - firstBefore).toBe(20)
+            expect(harness.columns().every(column => column.bands.length > 0)).toBe(true)
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.meshResizes).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, visibleFlips: 0})
+            props.isPlaying = false
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+
+            //A WHEEL, stopped
+            const x = harness.notesGroup().x
+            watch(harness)
+            for (let event = 0; event < 12; event++) {
+                harness.wheelOverNotes(40)
+                await vi.advanceTimersByTimeAsync(16)
+            }
+            await vi.advanceTimersByTimeAsync(400)
+            expect(harness.notesGroup().x).not.toBe(x)
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.meshResizes).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, visibleFlips: 0})
+
+            //A CAMERA EASE, the scrollbar's track press: every band moves with the rows
+            const rowHeight: number = harness.renderer['proRowHeightPx']()
+            const cameraY: number = harness.renderer['cameraY']
+            const before = harness.columns()
+            watch(harness)
+            harness.renderer.scrollProCameraTo(cameraY + 3.5 * rowHeight, true)
+            await vi.advanceTimersByTimeAsync(300)
+            const moved: number = harness.renderer['cameraY'] - cameraY
+            expect(moved).toBeGreaterThan(0)
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.meshResizes).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, swapped: 0, visibleFlips: 0})
+            const after = harness.columns()
+            //the rows that stayed on screen are the same rows, `moved` higher
+            const kept = before[0].bands.filter(band =>
+                after[0].bands.some(other => Math.abs(other.y - (band.y - moved)) < 0.001)
+            )
+            expect(kept.length).toBeGreaterThan(0)
+
+            //A ZOOM, before the cache is made again for it: the bands take the new row height
+            watch(harness)
+            harness.wheelZoom(-120, 400)
+            await vi.advanceTimersByTimeAsync(16)
+            const zoomedRow: number = harness.renderer['proRowHeightPx']()
+            expect(zoomedRow).not.toBe(rowHeight)
+            for (const column of harness.columns()) {
+                for (const band of column.bands) expect(band.height).toBeCloseTo(zoomedRow, 3)
+            }
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.meshResizes).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, swapped: 0, visibleFlips: 0})
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it("shows on every column the bands a fresh mount shows, over a run across layers, tempo changers, the counter alternation and the song's end", async () => {
+        const song = makeSong()
+        //every tempo changer, on a run of columns the window crosses
+        for (let column = 44; column < 56; column++) {
+            song.setTempoChangerAt(column, TEMPO_CHANGERS[1 + (column % (TEMPO_CHANGERS.length - 1))])
+        }
+        //a third layer on an instrument whose inert rows are not the first layer's
+        const other = INSTRUMENTS.find(name => inertNumbers(name, song) !== inertNumbers(INSTRUMENTS[0], song))
+        if (other === undefined) throw new Error('no instrument of this game has other inert rows')
+        song.addInstrument(other)
+        const harness = await mountBands({song})
+        try {
+            harness.push()
+            const seen: PaintedColumn[][] = []
+            const checkpoint = async () => {
+                seen.push(harness.columns())
+                await expectFreshMount(harness)
+            }
+            const walk = (by: number, steps: number) => {
+                for (let step = 0; step < steps; step++) {
+                    song.selected += by
+                    harness.push()
+                }
+            }
+            //forward over the tempo changers and two bars of the alternation
+            walk(1, 12)
+            await checkpoint()
+            //onto the third layer, and back over them
+            harness.props.currentLayer = 2
+            harness.push()
+            await checkpoint()
+            walk(-1, 9)
+            await checkpoint()
+            harness.props.currentLayer = 1
+            harness.push()
+            walk(1, 5)
+            await checkpoint()
+            //to the song's end, where the window runs past the last column
+            song.selected = song.columns.length - 8
+            harness.push()
+            walk(1, 7)
+            await checkpoint()
+            harness.props.currentLayer = 2
+            harness.push()
+            walk(-1, 20)
+            await checkpoint()
+            harness.props.currentLayer = 0
+            harness.push()
+            walk(-1, 30)
+            await checkpoint()
+
+            //NOT VACUOUS: the run showed both line widths, both colours of the alternation and the
+            //tempo changers' own, layers with different inert rows, and the song's last column
+            const bands = seen.flat().flatMap(column => column.bands)
+            expect(bands.length).toBeGreaterThan(0)
+            expect(new Set(bands.map(band => band.width))).toEqual(
+                new Set([COLUMN_WIDTH - GRID_LINE_WIDTH, COLUMN_WIDTH - GRID_BAR_LINE_WIDTH])
+            )
+            const {inertRows} = harness.renderer['theme'].pro
+            const tints = new Set(bands.map(band => band.tint))
+            for (const tint of inertRows.standard) expect(tints).toContain(tint)
+            expect(inertRows.tempo.slice(1).some((tint: number) => tints.has(tint))).toBe(true)
+            //(the two layers' inert rows differ as Note Numbers; where they fall on screen depends on
+            //each zone's framing too, so that is left to the fresh mount)
+            expect(inertNumbers(other, song)).not.toBe(inertNumbers(INSTRUMENTS[0], song))
+            expect(seen[4].at(-1)?.index).toBe(song.columns.length - 1)
+            for (const band of bands) expect(band.texture).toBe('hatch')
+            //...and the tile starts where the Graphics' fill started it: `index * width` into the
+            //song across, the camera's top down, modulo the tile, in the tile's own units
+            const cameraY: number = harness.renderer['cameraY']
+            for (const column of seen[6]) {
+                for (const band of column.bands) {
+                    expect(band.u).toBeCloseTo(((column.index * COLUMN_WIDTH) % GRID_HATCH_SPACING) / GRID_HATCH_SPACING, 5)
+                    expect(band.v).toBeCloseTo((band.y + (cameraY % GRID_HATCH_SPACING)) / GRID_HATCH_SPACING, 3)
+                }
+            }
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('makes them again with the cache on a resize, a theme change, a zoom and a lost context, and leaves none behind on destroy', async () => {
+        const previousPrimary = ThemeProvider.get('primary').hex()
+        counters.reset()
+        const harness = await mountBands()
+        try {
+            harness.push()
+            /** Every drawn column shows bands, all on the CURRENT cache's tile, and no view is lost. */
+            const expectMadeAgain = () => {
+                const columns = harness.columns()
+                expect(columns.length).toBeGreaterThan(0)
+                for (const column of columns) {
+                    expect(column.bands.length).toBeGreaterThan(0)
+                    for (const band of column.bands) expect(band.texture).toBe('hatch')
+                }
+                //the band meshes of every pool dropped so far are destroyed with it: one per view
+                const live = counters.constructed.meshes - counters.destroyed.meshes
+                expect(live).toBe(harness.renderer['columnViews'].length)
+            }
+            expectMadeAgain()
+
+            //A RESIZE to a shorter window: another row height, another cache
+            const rowHeight: number = harness.renderer['proRowHeightPx']()
+            vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1920, 860))
+            window.dispatchEvent(new Event('resize'))
+            await vi.advanceTimersByTimeAsync(180)
+            expect(harness.renderer['proRowHeightPx']()).not.toBe(rowHeight)
+            expectMadeAgain()
+            await expectFreshMount(harness)
+
+            //A THEME CHANGE, which retints every band
+            const tint = harness.columns()[0].bands[0].tint
+            ThemeProvider.set('primary', '#ffffff')
+            await vi.advanceTimersByTimeAsync(200)
+            expect(harness.columns()[0].bands[0].tint).not.toBe(tint)
+            expectMadeAgain()
+            await expectFreshMount(harness)
+
+            //A ZOOM, once its cache lands
+            harness.wheelZoom(-120, 400)
+            await vi.advanceTimersByTimeAsync(200)
+            expectMadeAgain()
+
+            //A LOST CONTEXT: a replacement Application, a new cache, a new pool
+            harness.app.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
+            await vi.advanceTimersByTimeAsync(WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS + 200)
+            expect(pixi.applications.at(-1)).not.toBe(harness.app)
+            expectMadeAgain()
+        } finally {
+            harness.destroy()
+            ThemeProvider.set('primary', previousPrimary)
+        }
+        expect(counters.constructed.meshes).toBeGreaterThan(0)
+        expect(counters.destroyed.meshes).toBe(counters.constructed.meshes)
     })
 })

@@ -46,10 +46,12 @@ import {
   Matrix,
   Rectangle,
   Sprite,
+  Mesh,
+  MeshGeometry,
+  Texture,
   type FederatedPointerEvent,
   type RendererPreference,
   type Text,
-  type Texture,
 } from 'pixi.js';
 import type { Instrument } from '$lib/audio/Instrument.svelte';
 import { ThemeProvider, subscribeTheme } from '$core/theme/ThemeProvider.svelte';
@@ -1427,6 +1429,46 @@ interface ProPaintGeometry {
   topBleed: number;
 }
 
+/**
+ * THE INERT ROWS ON SCREEN, which every column of one paint shares (ComposerRenderer.proRowBands):
+ * which rows they are depends on the axis, the zone, the row height, the camera and the region, and
+ * nothing of the column, so they are worked out once for all of them and again only when one of
+ * those moves. ONE OBJECT, WRITTEN IN PLACE, and its arrays only ever grow, as proPaint is.
+ */
+interface ProRowBands {
+  /** What the rows were worked out from - the key the next paint compares against. */
+  axis: ProViewAxis | null;
+  zone: EditableZone | null;
+  rowHeight: number;
+  cameraY: number;
+  regionHeight: number;
+  topBleed: number;
+  /** How many inert rows are on screen; the arrays hold at least that many. */
+  count: number;
+  /** Each one's top in a column's own coordinates, `row * rowHeight - cameraY`, in row order. */
+  tops: number[];
+  /**
+   * Where the hatch tile starts above the camera's top, `cameraY % GRID_HATCH_SPACING`: the `y`
+   * offset hatchFill gave the Graphics' texture fill, which laid its tile in the song's rows.
+   */
+  tileTop: number;
+}
+
+/** Where a view's band mesh sits among its children: after the background, the overlay, the marker. */
+const BAND_CHILD_START = 3;
+/** A band is a quad: its four corners, as buildRectangle triangulates a rect. */
+const BAND_QUAD_VERTICES = 4;
+
+/**
+ * How many rows between a zone's two lines take no note: the most row bands a column can show,
+ * which it does when the whole zone is on screen.
+ */
+function inertRowCount(zone: EditableZone): number {
+  let count = 0;
+  for (let number = zone.min; number <= zone.max; number++) if (!isAddable(zone, number)) count++;
+  return count;
+}
+
 interface ColumnPaintParams {
   index: number;
   notes: ColumnNote[];
@@ -1714,12 +1756,14 @@ interface ScrollSegment {
  * default columnsPerCanvas; before the views were kept by index, a view entering or leaving was
  * added to or removed from the group, and pixi rebuilt the group's instructions for each.
  *
- * Four child slots are fixed for the life of the view - background, selection overlay, breakpoint
- * marker, tail Graphics - followed by note sprites grown on demand. THAT ORDER IS THE DRAW ORDER:
- * pixi renders a container's children in array order, and `zIndex` decides nothing unless the
- * PARENT sets sortableChildren, which nothing here does. It is the same order the pre-pool code
- * produced by nesting the overlay and the breakpoint marker inside the background Sprite and adding
- * the rest as siblings.
+ * Three child slots come first and are fixed for the life of the view - background, selection
+ * overlay, breakpoint marker - then, in the Pro View, the ROW BANDS' mesh (added once, when a zone
+ * first has inert rows - growBands), then the tail Graphics, then note sprites grown on demand.
+ * THAT ORDER IS THE DRAW ORDER: pixi renders a container's children in array order, and `zIndex`
+ * decides nothing unless the PARENT sets sortableChildren, which nothing here does. It is the same
+ * order the pre-pool code produced by nesting the overlay and the breakpoint marker inside the
+ * background Sprite and adding the rest as siblings, and the bands sit exactly where they were drawn
+ * when they were the first shapes of the tail Graphics.
  *
  * paint() writes the view's own placement and presentation (the container's x, y and alpha) and
  * every property of a child that varies from column to column - the background's texture, the
@@ -1745,9 +1789,11 @@ interface ScrollSegment {
  * overlay and the marker, which sit at the container's origin when shown), and the tail Graphics'
  * DRAWING - ComposerRenderer.paintTails redraws that immediately after every paint(), through
  * tails() and closeTails() below. Nothing writes that Graphics' own placement or alpha, so it draws
- * from the container's origin at full opacity and the per-bar alpha lives in the fill ops.
+ * from the container's origin at full opacity and the per-bar alpha lives in the fill ops. The row
+ * bands are written by paintBands, which ComposerRenderer.paintProRowBands calls after every
+ * Pro View paint().
  *
- * test/composerRenderer.test.ts is what keeps those two paragraphs honest rather than aspirational:
+ * test/composerRenderer.test.ts is what keeps those paragraphs honest rather than aspirational:
  * it reads the placement, texture, position, alpha and visibility of every child off a pool that
  * has been driven incrementally, and compares them both against the drawing rules and against a
  * second renderer freshly mounted at the same state.
@@ -1758,8 +1804,8 @@ class ColumnView {
   readonly tailGraphics = new Graphics();
   /**
    * Whether tailGraphics holds any shape, as of the last paint's closeTails(); a new Graphics holds
-   * none. What lets a column with no tail and no row band, painted on a view whose last column had
-   * none either, leave the Graphics untouched (see tails()).
+   * none. What lets a column with no tail, painted on a view whose last column had none either,
+   * leave the Graphics untouched (see tails()).
    */
   private tailsHeld = false;
   /** Whether this paint has drawn into tailGraphics yet - see tails(). */
@@ -1795,22 +1841,144 @@ class ColumnView {
   private readonly noteSprites: Sprite[] = [];
   /** How many of noteSprites are currently shown; the rest are parked, not hidden or removed. */
   private paintedNotes = 0;
+  /**
+   * The Pro View's row bands, ONE MESH holding a quad per band (BAND_QUAD_VERTICES each), made the
+   * first time the view is to hold any and its child BAND_CHILD_START from then on. Null in the
+   * Compressed View and on pixi's Canvas renderer, which draw none this way (see
+   * ComposerRenderer.paintProRowBands).
+   */
+  private bandMesh: Mesh<MeshGeometry> | null = null;
+  /** How many quads bandMesh holds; the ones past paintedBands are collapsed to a point. */
+  private bandQuads = 0;
+  /** How many of the quads the last paint showed. */
+  private paintedBands = 0;
+  /**
+   * The tile every band repeats: the cache's hatch, which every band of the pool shares, so that a
+   * band never takes a texture its batch does not already hold. Null only for a cache with no hatch,
+   * where a band is the plain tinted fill the Graphics drew there.
+   */
+  private readonly bandTile: Texture | null;
 
   /**
    * `cache` is the texture cache the pool's first paint draws from (the pool makes its whole ring
    * then, OrdinalSlots), so that a view's sprites start on textures of the cache the batch is
    * already drawing. Undefined only if a view were made with no cache, which nothing paints.
+   * `bands` is how many row bands to make it with - see ComposerRenderer.ensureBandCapacity.
    */
-  constructor(cache: ComposerCacheData | undefined) {
+  constructor(cache: ComposerCacheData | undefined, bands: number) {
     this.background = new Sprite(cache?.standard[0]);
     this.overlay = new Sprite(cache?.standard[2]);
     this.overlay.x = PARKED_X;
     this.breakpointMarker = new Sprite(cache?.breakpoints[1]);
     this.breakpointMarker.x = PARKED_X;
+    this.bandTile = cache?.hatch ?? null;
     this.container.addChild(this.background);
     this.container.addChild(this.overlay);
     this.container.addChild(this.breakpointMarker);
     this.container.addChild(this.tailGraphics);
+    this.growBands(bands);
+  }
+
+  /**
+   * Makes the view hold at least `count` row bands. The first time, that adds the band mesh just
+   * before the tail Graphics, which is a change of the notes group's structure; after it, a mesh
+   * with more vertices than its batch was built for is one too (MeshPipe.validateRenderable). So
+   * ComposerRenderer grows every view of the pool in one paint (ensureBandCapacity) rather than
+   * each as its column enters. The bands already shown are kept.
+   */
+  growBands(count: number): void {
+    if (count <= this.bandQuads) return;
+    const positions = new Float32Array(count * BAND_QUAD_VERTICES * 2);
+    const uvs = new Float32Array(positions.length);
+    const indices = new Uint32Array(count * 6);
+    for (let quad = 0; quad < count; quad++) {
+      //buildRectangle's two triangles over its four vertices, in its order: top left, top right,
+      //bottom left, bottom right
+      const first = quad * BAND_QUAD_VERTICES;
+      indices.set([first, first + 1, first + 2, first + 1, first + 3, first + 2], quad * 6);
+    }
+    const geometry = new MeshGeometry({ positions, uvs, indices });
+    //a batch of its own past 100 vertices would be a draw call per view
+    geometry.batchMode = 'batch';
+    const mesh = this.bandMesh;
+    if (mesh === null) {
+      //a plain tinted fill where the cache has no hatch, which is what hatchFill gave the Graphics
+      this.bandMesh = new Mesh({ geometry, texture: this.bandTile ?? Texture.WHITE });
+      this.container.addChildAt(this.bandMesh, BAND_CHILD_START);
+    } else {
+      const previous = mesh.geometry;
+      positions.set(previous.positions);
+      uvs.set(previous.uvs);
+      mesh.geometry = geometry;
+      previous.destroy();
+    }
+    this.bandQuads = count;
+  }
+
+  /**
+   * THE ROW BANDS, written as the paint rule writes every child: each quad shown is given its
+   * corners and its tile coordinates on every paint, the ones shown before and not now collapse to
+   * a point, and the mesh takes the column's tint. Its texture, its count of vertices and its place
+   * among the children never change, so pixi repacks its vertices into the batch it is in and
+   * rebuilds nothing (MeshPipe.validateRenderable).
+   *
+   * EACH QUAD IS THE RECT THE GRAPHICS DREW, to the bit: the same four corners in the same order
+   * (buildRectangle, `0, top, width, rowHeight`), whose y the column's transform leaves as it is, and
+   * the same tile coordinates, worked out with the very arithmetic the Graphics' texture fill used
+   * (generateTextureMatrix's global space over hatchFill's matrix, then buildUvs): `u = s * x + p * s`
+   * and `v = s * y + q * s`, `s` one over the tile's size, `p` and `q` where the tile starts left of
+   * the column's edge and above the camera's top. Both are stored as 32-bit floats, as the batch
+   * stores the Graphics' own.
+   *
+   * `rows` is null where there is no zone, which shows none; `tint` is the inert-row colour of the
+   * column, `width` the column's less its edge line, `tileX` the tile's start (`p`).
+   */
+  paintBands(rows: ProRowBands | null, tint: number, width: number, tileX: number): void {
+    const count = rows === null ? 0 : rows.count;
+    if (count > this.bandQuads) this.growBands(count);
+    const mesh = this.bandMesh;
+    if (mesh === null) return;
+    const geometry = mesh.geometry;
+    const positions = geometry.positions;
+    const uvs = geometry.uvs;
+    if (rows !== null && count > 0) {
+      mesh.tint = tint;
+      const tile = this.bandTile;
+      //a fill with no tile is a plain colour: every vertex samples the white texture at 0, 0
+      const s = tile === null ? 0 : 1 / tile.source.width;
+      const tx = tileX * s;
+      const ty = rows.tileTop * s;
+      const right = 0 + width;
+      for (let i = 0; i < count; i++) {
+        const top = rows.tops[i];
+        const bottom = top + rows.rowHeight;
+        const at = i * BAND_QUAD_VERTICES * 2;
+        positions[at] = 0;
+        positions[at + 1] = top;
+        positions[at + 2] = right;
+        positions[at + 3] = top;
+        positions[at + 4] = 0;
+        positions[at + 5] = bottom;
+        positions[at + 6] = right;
+        positions[at + 7] = bottom;
+        if (tile === null) continue;
+        uvs[at] = s * 0 + tx;
+        uvs[at + 1] = s * top + ty;
+        uvs[at + 2] = s * right + tx;
+        uvs[at + 3] = s * top + ty;
+        uvs[at + 4] = s * 0 + tx;
+        uvs[at + 5] = s * bottom + ty;
+        uvs[at + 6] = s * right + tx;
+        uvs[at + 7] = s * bottom + ty;
+      }
+    }
+    //a quad collapsed to the origin covers no pixel
+    positions.fill(0, count * BAND_QUAD_VERTICES * 2, this.paintedBands * BAND_QUAD_VERTICES * 2);
+    if (count > 0 || this.paintedBands > 0) {
+      geometry.getBuffer('aPosition').update();
+      geometry.getBuffer('aUV').update();
+    }
+    this.paintedBands = count;
   }
 
   paint(params: ColumnPaintParams): void {
@@ -2412,8 +2580,8 @@ export class ComposerRenderer {
   /**
    * The minor and major ticks, in ONE Graphics: two queued passes and two fills, so the two
    * hierarchies cannot drift apart in colour and so a band with only labelled columns on it pays no
-   * fill for the minor set (drawColumnRulerTicks - the pattern paintProRowBands and drawProZone
-   * both use).
+   * fill for the minor set (drawColumnRulerTicks - the pattern drawProZone and the row-label strip's
+   * inert rows both use).
    */
   private readonly columnRulerTicks = new Graphics();
   /**
@@ -2608,8 +2776,13 @@ export class ComposerRenderer {
    * Its two half-containers outlive that, in the notes group, empty until the next paint.
    */
   private readonly columnKind: SlotKind<ColumnView> = {
-    //the whole ring is made at the pool's first paint, which only paints with a cache in hand
-    create: () => new ColumnView(this.cache?.cache),
+    //the whole ring is made at the pool's first paint, which only paints with a cache in hand, and
+    //each view with as many row bands as the others hold (ensureBandCapacity)
+    create: () => {
+      const view = new ColumnView(this.cache?.cache, this.bandsAsMeshes() ? this.bandCapacity : 0);
+      this.columnViews.push(view);
+      return view;
+    },
     node: (view) => view.container,
     park: (view) => view.park(),
     //nothing to give back: paint() writes the place park() took, and every property beside it
@@ -2617,6 +2790,30 @@ export class ComposerRenderer {
     destroy: (view) => view.destroy(),
   };
   private readonly columnSlots = new OrdinalSlots(this.notesColumnsContainer, 1, this.columnKind);
+  /**
+   * Every view the pool holds, drawn, parked or spare, in the order they were made: what
+   * ensureBandCapacity grows, since the pool hands out only the views it draws. Emptied with the
+   * pool (dropColumnPool).
+   */
+  private readonly columnViews: ColumnView[] = [];
+  /**
+   * HOW MANY ROW BANDS EVERY VIEW HOLDS: the most inert rows any zone this renderer has painted has
+   * had, which is the most a column can show at any camera or zoom. Only grows, and outlives the
+   * pool, so that a pool made again is made with them.
+   */
+  private bandCapacity = 0;
+  /** The inert rows on screen, written in place by proRowBands - see ProRowBands. */
+  private readonly rowBands: ProRowBands = {
+    axis: null,
+    zone: null,
+    rowHeight: 0,
+    cameraY: 0,
+    regionHeight: 0,
+    topBleed: 0,
+    count: 0,
+    tops: [],
+    tileTop: 0,
+  };
   /** The object paintColumn hands every ColumnView.paint, made at the first paint - see there. */
   private paintParams: ColumnPaintParams | null = null;
   /** What visibleColumnRange answers in, rewritten by every call - see there. */
@@ -4099,10 +4296,12 @@ export class ComposerRenderer {
   }
 
   /**
-   * THE ROW BANDS, drawn into the column's OWN tail Graphics and therefore between its background
-   * and its notes - which is the draw order spec §6 asks for and the only place in the pooled scene
-   * that sits between those two (a view's children are a fixed prefix plus note sprites, and pixi
-   * draws them in array order).
+   * THE ROW BANDS, drawn by the column's OWN view and therefore between its background and its
+   * notes - which is the draw order spec §6 asks for and the only place in the pooled scene that
+   * sits between those two (a view's children are a fixed prefix, the bands, the tail Graphics and
+   * the note sprites, and pixi draws them in array order). They also stay under the held notes'
+   * tails, and over the selection overlay, as they did when they were the first shapes of that
+   * Graphics.
    *
    * ONE KIND, stated per row rather than per note: the INERT ROWS INSIDE THE BAND - numbers between
    * the zone's two lines that map to no button (an instrument that skips a semitone, or one whose
@@ -4124,6 +4323,24 @@ export class ComposerRenderer {
    * PER COLUMN AND NOT ONCE FOR THE CANVAS, which also decides where the bands stop: they are drawn
    * exactly where the song's columns are, so the empty canvas beyond the last column stays empty
    * rather than being ruled to the edge.
+   *
+   * ONE MESH PER COLUMN, A QUAD PER INERT ROW ON SCREEN, rather than rects in the view's tail
+   * Graphics (2026-12-13). pixi rebuilds the notes group's whole instruction set for any change to a
+   * batchable Graphics (GraphicsPipe.validateRenderable) and triangulates its shapes again, and
+   * nearly every column in this view has bands, so nearly every column entering the window, and
+   * every camera move, rebuilt it. The mesh only has its vertices, its tile coordinates and its tint
+   * rewritten, which pixi repacks into the batch it is in. And it is the same picture to the bit:
+   * the quads are the Graphics' rects, corner for corner and in its triangle order, with the tile
+   * coordinates its texture fill worked out, in its arithmetic, drawn by the same batch shader with
+   * the same tile and tint (see ColumnView.paintBands); the screenshots of 2026-12-13 found no pixel
+   * changed. A TilingSprite per band was tried first: its tile coordinates come out of a matrix
+   * inversion, a rounding away from the fill's, and a few dozen pixels of a shot moved by one level.
+   *
+   * pixi's Canvas renderer, the last of the renderers this canvas falls back to, has no pipe for a
+   * mesh, so there the bands are still the Graphics' rects, drawn first into the tail Graphics.
+   *
+   * WHICH ROWS is the same for every column of a paint (proRowBands); what a column adds is its
+   * tint, its width and where the tile starts across it.
    */
   private paintProRowBands(
     view: ColumnView,
@@ -4131,16 +4348,11 @@ export class ComposerRenderer {
     sizes: { width: number; height: number },
     pro: ProPaintGeometry
   ): void {
-    const { axis, rowHeight, cameraY } = pro;
-    const { first, last } = visibleRowRange({
-      axis,
-      rowHeight,
-      cameraY,
-      notesRegionHeight: sizes.height,
-      topBleed: pro.topBleed,
-    });
-    const zone = this.proZone;
-    if (!zone) return;
+    if (!this.proZone) {
+      view.paintBands(null, 0, 0, 0);
+      return;
+    }
+    const rows = this.proRowBands(pro, sizes.height);
     //the colour of THIS column's background (paintColumn's choice, made again from the same
     //inputs), so the row is a tone of the column it crosses
     const { tempoChanger } = this.state.columns[index];
@@ -4152,21 +4364,94 @@ export class ComposerRenderer {
         : inertRows.tempo[tempoChanger];
     //short of the column's edge line, which stays unbroken down the column
     const lineWidth = (index + 1) % 4 === 0 ? GRID_BAR_LINE_WIDTH : GRID_LINE_WIDTH;
-    let inert = false;
-    for (let row = first; row <= last; row++) {
-      const number = numberForRow(axis, row);
-      if (number < zone.min || number > zone.max || isAddable(zone, number)) continue;
-      view.tails().rect(0, row * rowHeight - cameraY, sizes.width - lineWidth, rowHeight);
-      inert = true;
+    if (!this.bandsAsMeshes()) {
+      for (let i = 0; i < rows.count; i++) {
+        view.tails().rect(0, rows.tops[i], sizes.width - lineWidth, pro.rowHeight);
+      }
+      if (rows.count > 0) view.tails().fill(this.hatchFill(color, index * sizes.width, pro.cameraY));
+      return;
     }
-    if (inert) view.tails().fill(this.hatchFill(color, index * sizes.width, cameraY));
+    //the tile laid in the SONG's coordinates, as hatchFill lays it: the column's left edge is
+    //`index * width` into the song, and the tile starts that much modulo its size left of it
+    view.paintBands(rows, color, sizes.width - lineWidth, (index * sizes.width) % GRID_HATCH_SPACING);
+  }
+
+  /**
+   * Whether the row bands are band meshes: everywhere but on pixi's Canvas renderer, which has no
+   * pipe for a mesh (see paintProRowBands).
+   */
+  private bandsAsMeshes(): boolean {
+    return this.notesApp?.renderer.name !== 'canvas';
+  }
+
+  /**
+   * The inert rows on screen at this paint's camera, worked out again only when the axis, the zone,
+   * the row height, the camera or the region moved - see ProRowBands. A zone it has not seen yet
+   * grows every view to the zone's whole count of inert rows first, which no camera or zoom can
+   * exceed, so that a view never grows as its column enters.
+   */
+  private proRowBands(pro: ProPaintGeometry, regionHeight: number): ProRowBands {
+    const bands = this.rowBands;
+    const zone = this.proZone;
+    const { axis, rowHeight, cameraY, topBleed } = pro;
+    if (
+      bands.axis === axis &&
+      bands.zone === zone &&
+      bands.rowHeight === rowHeight &&
+      bands.cameraY === cameraY &&
+      bands.regionHeight === regionHeight &&
+      bands.topBleed === topBleed
+    ) {
+      return bands;
+    }
+    if (zone && zone !== bands.zone) this.ensureBandCapacity(inertRowCount(zone));
+    bands.axis = axis;
+    bands.zone = zone;
+    bands.rowHeight = rowHeight;
+    bands.cameraY = cameraY;
+    bands.regionHeight = regionHeight;
+    bands.topBleed = topBleed;
+    let count = 0;
+    if (zone) {
+      const { first, last } = visibleRowRange({
+        axis,
+        rowHeight,
+        cameraY,
+        notesRegionHeight: regionHeight,
+        topBleed,
+      });
+      for (let row = first; row <= last; row++) {
+        const number = numberForRow(axis, row);
+        if (number < zone.min || number > zone.max || isAddable(zone, number)) continue;
+        bands.tops[count] = row * rowHeight - cameraY;
+        count++;
+      }
+    }
+    bands.count = count;
+    bands.tileTop = cameraY % GRID_HATCH_SPACING;
+    //never more than the zone's own count, which the line above the key grew every view to
+    this.ensureBandCapacity(count);
+    return bands;
+  }
+
+  /**
+   * Makes every view of the pool hold `count` row bands, in this one paint: growing is adding
+   * children, a change of the notes group's structure, so it is paid once for the whole pool rather
+   * than once per column as each entered the window. Views the pool makes later are made with them.
+   */
+  private ensureBandCapacity(count: number): void {
+    if (count <= this.bandCapacity || !this.bandsAsMeshes()) return;
+    this.bandCapacity = count;
+    const views = this.columnViews;
+    for (let i = 0; i < views.length; i++) views[i].growBands(count);
   }
 
   /**
    * A fill that repeats the cache's hatch tile in `color`, or the plain colour when there is no tile
-   * yet. The tile is laid in the SONG's coordinates rather than each Graphics' own: `x` and `y` are
-   * where this Graphics' origin sits in the song (its column's left edge, the camera's top), so the
-   * diagonals run on unbroken from column to column and move with the rows they mark.
+   * yet, for the row-label strip's inert rows. The tile is laid against the camera rather than the
+   * Graphics' own origin: `x` and `y` are where that origin sits (its left edge, the camera's top), so
+   * the diagonals move with the rows they mark. The columns' bands lay it the same way, as tile
+   * offsets of their own (paintProRowBands).
    */
   private hatchFill(color: number, x: number, y: number) {
     const texture = this.cache?.cache.hatch;
@@ -9357,6 +9642,9 @@ export class ComposerRenderer {
    */
   private dropColumnPool(): void {
     this.columnSlots.destroy();
+    //...with the row bands in them, which repeat the hatch of the cache going away: the views the
+    //pool makes next take the new cache's, as many as bandCapacity says
+    this.columnViews.length = 0;
     //...and the parameter object the last paint was handed, which still names the cache going away
     this.paintParams = null;
     // The pool and the paint baseline describe the same thing - "this window has been painted for
@@ -9512,8 +9800,9 @@ export class ComposerRenderer {
   ): void {
     view.openTails();
     const { columns, instruments, currentLayer, songPitch } = this.state;
-    //THE ROW BANDS RIDE ON THIS GRAPHICS, first, so they draw under the tails and under the notes -
-    //see paintProRowBands for why this object is where they live
+    //THE ROW BANDS FIRST, so that they draw under the tails and the notes: a mesh of the view's own
+    //before this Graphics, or this Graphics' first shapes on pixi's Canvas renderer - see
+    //paintProRowBands
     if (pro) this.paintProRowBands(view, index, sizes, pro);
     const rowHeight = pro ? pro.rowHeight : sizes.height / NOTES_PER_COLUMN;
     const tailHeight = Math.max(2, rowHeight * 0.22);
