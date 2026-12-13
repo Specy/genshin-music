@@ -4,7 +4,7 @@
 // draw(), and its frame loop runs only while a run plays.
 //
 // Unlike VsrgComposerRenderer (which is pushed props reactively via update() for everything it
-// tracks), this renderer owns song/timestamp/accuracy/sizes/colors/cache/renderableHitObjects/
+// tracks), this renderer owns song/timestamp/accuracy/sizes/colors/cache/the run's notes/
 // accuracyBounds as its own private fields, subscribing directly to subscribeCurrentVsrgSong
 // itself. Only isPlaying/scrollSpeed/keyboardLayout/maxFps are pushed reactively via update() (see
 // VsrgPlayerRendererState below); the callbacks are wired once at construction instead and never
@@ -79,10 +79,64 @@ export class RenderableHitObject {
   instrumentIndex: number = 0;
   // will be used to give score only every N ms
   heldScoreTimeout = 0;
+  /**
+   * Set by the frame that finds the note has scrolled out of play, and never cleared. A note that
+   * has gone counts for nothing - it is not drawn, judged, pressed, released or part of a chord -
+   * even while it is still inside the window of notes in play (see VsrgPlayerRenderer.notes).
+   */
+  gone = false;
+  /**
+   * Its CHORD, the notes of the run at its very timestamp, as the range `chordStart` up to but not
+   * including `chordEnd` of the run's notes: they sit together there, since the run's notes are in
+   * order of time. It includes the note itself.
+   */
+  chordStart = 0;
+  chordEnd = 0;
 
   constructor(hitObject: VsrgHitObject) {
     this.hitObject = hitObject;
   }
+}
+
+/**
+ * Every note of a run, built once when the song is picked: in order of time and, at one timestamp,
+ * by track and then by place in the track, each with its chord range.
+ *
+ * Sorted here rather than trusted to be: a track's hit objects can be out of order (the composer
+ * does not re-sort after a drag, see VsrgSong.moveHitObject), and a run reads its notes as a
+ * window that only ever moves forward. A note timed before the chart's 0 is left out: a run's notes
+ * start at 0.
+ */
+function runNotes(song: VsrgSong): RenderableHitObject[] {
+  const notes: RenderableHitObject[] = [];
+  const tracks = song.tracks;
+  for (let t = 0; t < tracks.length; t++) {
+    const track = tracks[t];
+    const hitObjects = track.hitObjects;
+    for (let i = 0; i < hitObjects.length; i++) {
+      const hitObject = hitObjects[i];
+      // also keeps out a timestamp that is not a number, which would break the sort
+      if (!(hitObject.timestamp >= 0)) continue;
+      const note = new RenderableHitObject(hitObject);
+      note.instrumentIndex = t;
+      note.color = track.color;
+      notes.push(note);
+    }
+  }
+  // the sort is stable, so the order pushed above - track, then place in the track - is kept at
+  // each timestamp
+  notes.sort((a, b) => a.hitObject.timestamp - b.hitObject.timestamp);
+  let chordStart = 0;
+  for (let i = 1; i <= notes.length; i++) {
+    if (i < notes.length && notes[i].hitObject.timestamp === notes[chordStart].hitObject.timestamp)
+      continue;
+    for (let j = chordStart; j < i; j++) {
+      notes[j].chordStart = chordStart;
+      notes[j].chordEnd = i;
+    }
+    chordStart = i;
+  }
+  return notes;
 }
 
 // The reactive input VsrgPlayerCanvas.svelte pushes into update() on every relevant change via its
@@ -139,14 +193,14 @@ export class VsrgPlayerRenderer {
    * addChild order is the z-order - lines, trails, end caps, start caps, taps.
    *
    * A pool per kind means the kind of sprite decides what is on top first, and the object's place
-   * in renderableHitObjects only second; drawing each object whole in turn would put every part of
-   * a later object over an earlier one. The chord lines go under everything either way. Where parts
-   * of two objects in one lane meet - one ending close to where the next begins - the later object
-   * is on top when its part is of the same kind or a later one in that order: a later hold's start
-   * cap covers an earlier hold's end cap (why end caps go under start caps), and a later tap
-   * covers an earlier hold's end cap. When its part is of an earlier kind, the earlier object's
-   * part is on top: a later hold's trail goes under an earlier hold's end cap, and a later hold's
-   * start cap under an earlier tap it reaches.
+   * among the run's notes (in order of time, see runNotes) only second; drawing each object whole
+   * in turn would put every part of a later object over an earlier one. The chord lines go under
+   * everything either way. Where parts of two objects in one lane meet - one ending close to where
+   * the next begins - the later object is on top when its part is of the same kind or a later one
+   * in that order: a later hold's start cap covers an earlier hold's end cap (why end caps go under
+   * start caps), and a later tap covers an earlier hold's end cap. When its part is of an earlier
+   * kind, the earlier object's part is on top: a later hold's trail goes under an earlier hold's
+   * end cap, and a later hold's start cap under an earlier tap it reaches.
    */
   private readonly lineLayer = new Container();
   private readonly trailLayer = new Container();
@@ -198,7 +252,22 @@ export class VsrgPlayerRenderer {
     lineColor_10: ['#000000', 0],
     accent: ['#000000', 0],
   };
-  private renderableHitObjects: RenderableHitObject[] = [];
+  /**
+   * THE RUN'S NOTES, every one of them, built once when the song is picked (runNotes) and in order
+   * of time. The notes in play are the window `notes[head]` up to but not including `notes[tail]`,
+   * less those inside it that have `gone`: a frame moves `tail` past the notes that have come into
+   * view and `head` past the leading notes that have gone, and builds no list of its own. A run
+   * can draw at the display's rate, and an array, closure or object made per frame is garbage
+   * whose collection pauses land in the middle of the run.
+   *
+   * A picked song is a clone of its own (vsrgPlayerStore.playSong), so these are new objects every
+   * run, and a retry starts from notes nobody has judged.
+   */
+  private notes: RenderableHitObject[] = [];
+  /** The first note that has not gone: every note before it has. */
+  private head = 0;
+  /** One past the last note to have come into view. */
+  private tail = 0;
   private accuracyBounds: VsrgAccuracyBounds = [0, 0, 0, 0, 0];
 
   constructor(
@@ -350,8 +419,9 @@ export class VsrgPlayerRenderer {
     if (type === 'play' && song) {
       this.song = song;
       this.timestamp = vsrgRunStartMs(scrollSpeed);
-      this.renderableHitObjects = [];
-      song.startPlayback(0);
+      this.notes = runNotes(song);
+      this.head = 0;
+      this.tail = 0;
       this.calculateSizes();
       this.generateAccuracyBounds();
       this.callbacks.onTimestampChange(this.timestamp);
@@ -359,7 +429,9 @@ export class VsrgPlayerRenderer {
     if (type === 'stop') {
       this.song = new VsrgSong('');
       this.timestamp = 0;
-      this.renderableHitObjects = [];
+      this.notes = [];
+      this.head = 0;
+      this.tail = 0;
       this.callbacks.onTimestampChange(this.timestamp);
       this.draw();
     }
@@ -395,19 +467,19 @@ export class VsrgPlayerRenderer {
     // Amazing with the run stopped. A key let go during the pause leaves a hold that was held as
     // it stood: pressing again after the countdown takes it up, and letting go at its end scores it.
     if (!this.state.isPlaying) return;
-    const { renderableHitObjects, accuracy } = this;
+    const { notes, head, tail, accuracy } = this;
     // The run's clock at the press itself, not at the last frame drawn: a press is judged as
-    // finely as the audio clock reads, however far apart the frames are.
+    // finely as the audio clock reads, however far apart the frames are. Which notes are in play is
+    // still as the last frame left it: a press does not move the window.
     const timestamp = this.judgeTime(this.callbacks.runPositionMs());
     // which note it is for: see pressTarget.ts
     if (type === 'down') {
-      const target = pressTarget(renderableHitObjects, key.index, timestamp, accuracy);
-      if (target.kind === 'taken') return;
-      if (target.kind === 'empty') {
+      const rho = pressTarget(notes, head, tail, key.index, timestamp, accuracy);
+      if (rho === 'taken') return;
+      if (rho === 'empty') {
         this.callbacks.onEmptyPress();
         return;
       }
-      const rho = target.note;
       rho.status = rho.hitObject.isHeld ? HitObjectStatus.Pressed : HitObjectStatus.Hit;
       this.callbacks.playHitObject(rho.hitObject, rho.instrumentIndex);
       vsrgPlayerStore.incrementScore(
@@ -416,7 +488,7 @@ export class VsrgPlayerRenderer {
       );
     }
     if (type === 'up') {
-      const rho = releaseTarget(renderableHitObjects, key.index);
+      const rho = releaseTarget(notes, head, tail, key.index);
       if (!rho) return;
       if (
         isNumberCloseTo(rho.hitObject.timestamp + rho.hitObject.holdDuration, timestamp, accuracy)
@@ -530,26 +602,22 @@ export class VsrgPlayerRenderer {
     this.generateCache();
   };
 
-  // The ThrottledEventLoop-driven playback tick.
+  // The ThrottledEventLoop-driven playback tick. Like validateHitObjects and drawHitObjects after
+  // it, it makes no object, array or closure: see `notes`.
   private handleTick = () => {
     const { isPlaying, scrollSpeed } = this.state;
     if (!isPlaying) return;
     // Read off the audio clock, never added up from the frames' own steps: a late frame draws
     // where the sound is, not where the frames would have got to.
     const timestamp = this.callbacks.runPositionMs();
-    const tracks = this.song.tickPlayback(timestamp + scrollSpeed + this.sizes.height);
-    const toAdd = tracks
-      .map((track, i) => {
-        return track.map((hitObject) => {
-          const renderable = new RenderableHitObject(hitObject);
-          renderable.instrumentIndex = i;
-          renderable.color = this.song.tracks[i].color;
-          return renderable;
-        });
-      })
-      .flat();
+    // a note comes into view, and into play, once its timestamp is within the column's reach
+    const horizon = timestamp + scrollSpeed + this.sizes.height;
+    const notes = this.notes;
+    let tail = this.tail;
+    while (tail < notes.length && notes[tail].hitObject.timestamp <= horizon) tail++;
+    this.tail = tail;
 
-    this.validateHitObjects(timestamp, this.renderableHitObjects.concat(toAdd), this.timestamp);
+    this.validateHitObjects(timestamp, this.timestamp);
     this.callbacks.onTick(timestamp);
   };
 
@@ -558,52 +626,57 @@ export class VsrgPlayerRenderer {
     return timestamp - this.state.inputOffset;
   }
 
-  private validateHitObjects = (
-    timestamp: number,
-    renderableHitObjects: RenderableHitObject[],
-    previousTimestamp: number
-  ) => {
-    const { accuracy } = this;
-    // the misses, the holds and what is kept are judged on the judging clock, as the presses are:
+  /**
+   * Judges the notes in play at the frame's `timestamp` - the misses and the holds' periodic score
+   * - in their order in `notes`, marking each one gone once it has left play, then moves `head`
+   * past the leading notes that have gone, and draws.
+   *
+   * GONE IS DECIDED HERE, ONCE A FRAME, and only here: a note goes once its end is no longer after
+   * the judging clock less `accuracy`, and a press or release between two frames sees the notes in
+   * play as the last frame left them. A note judged this frame can go in the same frame, after its
+   * judgment. One that went in an earlier frame is skipped, wherever it sits in the window.
+   */
+  private validateHitObjects = (timestamp: number, previousTimestamp: number) => {
+    const { accuracy, notes, tail } = this;
+    // the misses, the holds and what goes are judged on the judging clock, as the presses are:
     // with a positive offset a note is still pressable a little after it is drawn past its ring,
-    // and it must not be called a miss (or dropped) before the press that would hit it can land
+    // and it must not be called a miss (or go) before the press that would hit it can land
     const judged = this.judgeTime(timestamp);
+    const cutoff = judged - accuracy;
     // hoisted once, and a PLAIN array: `vsrgPlayerStore.keyboard` is `$state.raw` so that the
     // per-hit-object `keyboard[index]` / `key.isPressed` reads in the loop below - which run on
     // every frame - are plain property reads rather than Proxy traps. Reading it here registers
     // nothing: this runs from a ThrottledEventLoop callback, not a reactive context.
     const keyboard = vsrgPlayerStore.keyboard;
-    for (let i = 0; i < renderableHitObjects.length; i++) {
-      const ro = renderableHitObjects[i];
-      const key = keyboard[ro.hitObject.index];
-      if (!key) continue;
-      const isIdle = ro.status === HitObjectStatus.Idle;
-      if (!key.isPressed && isIdle && ro.hitObject.timestamp < judged - accuracy) {
-        ro.status = HitObjectStatus.Missed;
-        this.miss();
-        continue;
-      }
-      if (key.isPressed && ro.status === HitObjectStatus.Pressed) {
-        const pressedTooLong =
-          ro.hitObject.timestamp + ro.hitObject.holdDuration < judged - accuracy;
-        ro.heldScoreTimeout -= timestamp - previousTimestamp;
-        if (pressedTooLong) {
+    for (let i = this.head; i < tail; i++) {
+      const ro = notes[i];
+      if (ro.gone) continue;
+      const hitObject = ro.hitObject;
+      const key = keyboard[hitObject.index];
+      if (key) {
+        if (!key.isPressed && ro.status === HitObjectStatus.Idle && hitObject.timestamp < cutoff) {
           ro.status = HitObjectStatus.Missed;
           this.miss();
-        } else {
-          if (ro.heldScoreTimeout <= 0) {
+        } else if (key.isPressed && ro.status === HitObjectStatus.Pressed) {
+          const pressedTooLong = hitObject.timestamp + hitObject.holdDuration < cutoff;
+          ro.heldScoreTimeout -= timestamp - previousTimestamp;
+          if (pressedTooLong) {
+            ro.status = HitObjectStatus.Missed;
+            this.miss();
+          } else if (ro.heldScoreTimeout <= 0) {
             ro.heldScoreTimeout = 300;
             vsrgPlayerStore.incrementScore('perfect');
           }
         }
-        continue;
       }
+      // written as what stays in play, negated, so that a comparison with NaN in it (an input
+      // offset that is not a number) takes the note out of play as it always did
+      if (!(hitObject.timestamp + hitObject.holdDuration > cutoff)) ro.gone = true;
     }
-    const filtered = renderableHitObjects.filter(
-      (r) => r.hitObject.timestamp + r.hitObject.holdDuration > judged - accuracy
-    );
+    let head = this.head;
+    while (head < tail && notes[head].gone) head++;
+    this.head = head;
     this.timestamp = timestamp;
-    this.renderableHitObjects = filtered;
     this.callbacks.onTimestampChange(timestamp);
     this.draw();
   };
@@ -692,34 +765,23 @@ export class VsrgPlayerRenderer {
     const offset = sizes.verticalOffset;
     const halfWidth = sizes.hitObjectSize / 2;
     const timestamp = this.timestamp;
-    const renderableHitObjects = this.renderableHitObjects;
+    const notes = this.notes;
+    const tail = this.tail;
 
     this.hitObjectsContainer.x = 0;
     this.hitObjectsContainer.y = timestamp * scale + sizes.height - offset;
-
-    // CHORDS: the lowest and highest lane of the objects at each timestamp that are neither hit nor
-    // missed, gathered in one pass so that each object below looks its chord up instead of
-    // scanning every other object. An object's own lane is folded in where it is read, so one
-    // already hit or missed still spans from its own lane to the chord's.
-    const chords = new Map<number, { min: number; max: number }>();
-    for (const { hitObject, status } of renderableHitObjects) {
-      if (status === HitObjectStatus.Hit || status === HitObjectStatus.Missed) continue;
-      const chord = chords.get(hitObject.timestamp);
-      if (chord === undefined) {
-        chords.set(hitObject.timestamp, { min: hitObject.index, max: hitObject.index });
-      } else {
-        chord.min = Math.min(chord.min, hitObject.index);
-        chord.max = Math.max(chord.max, hitObject.index);
-      }
-    }
 
     this.lineSlots.begin();
     this.trailSlots.begin();
     this.endCapSlots.begin();
     this.startCapSlots.begin();
     this.tapSlots.begin();
-    for (const renderableHitObject of renderableHitObjects) {
-      const { hitObject, color, status } = renderableHitObject;
+    for (let i = this.head; i < tail; i++) {
+      const renderableHitObject = notes[i];
+      if (renderableHitObject.gone) continue;
+      const hitObject = renderableHitObject.hitObject;
+      const color = renderableHitObject.color;
+      const status = renderableHitObject.status;
       if (
         (status === HitObjectStatus.Hit || status === HitObjectStatus.Missed) &&
         !hitObject.isHeld
@@ -728,9 +790,21 @@ export class VsrgPlayerRenderer {
       const x = hitObject.index * sizes.keyWidth + sizes.keyWidth / 2;
       const y = -(hitObject.timestamp * scale);
 
-      const chord = chords.get(hitObject.timestamp);
-      const min = chord === undefined ? hitObject.index : Math.min(hitObject.index, chord.min);
-      const max = chord === undefined ? hitObject.index : Math.max(hitObject.index, chord.max);
+      // ITS CHORD'S LINE spans from the lowest to the highest lane among its own and those of the
+      // notes in play at its timestamp that are neither hit nor missed, so one already hit or
+      // missed still spans from its own lane to the rest of its chord. The chord's notes sit
+      // together in `notes` (runNotes), so this reads a few neighbours rather than the window.
+      let min = hitObject.index;
+      let max = hitObject.index;
+      for (let j = renderableHitObject.chordStart; j < renderableHitObject.chordEnd; j++) {
+        const member = notes[j];
+        if (j >= tail || member.gone) continue;
+        if (member.status === HitObjectStatus.Hit || member.status === HitObjectStatus.Missed)
+          continue;
+        const lane = member.hitObject.index;
+        if (lane < min) min = lane;
+        if (lane > max) max = lane;
+      }
       if (min !== max) {
         const line = this.lineSlots.next(cache.getLinesCache(color));
         line.x = min * sizes.keyWidth + sizes.keyWidth / 2;

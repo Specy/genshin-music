@@ -428,9 +428,14 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
 
     //startPlayback/tickPlayback advance each track's private lastPlayedHitObjectIndex cursor and
     //nothing else. They deliberately do NOT bump: the cursor is playback bookkeeping no consumer
-    //observes, and these run once per frame - publishing here would invalidate every reader of
-    //`tracks` at frame rate for something none of them can see. Same classification as
+    //observes, and they were made to run once per frame - publishing here would invalidate every
+    //reader of `tracks` at frame rate for something none of them can see. Same classification as
     //RecordedSong.notes in the plan's signal inventory.
+    //
+    //NOTHING IN THE APP CALLS THEM. The VSRG Player spawned its drawn notes with them until it
+    //came to build every note of a run once, sorted by time, and read them as a window
+    //(VsrgPlayerRenderer.notes): tickPlayback returned new arrays on every frame, and spawned a
+    //note that is out of order in its track late (see moveHitObject).
     startPlayback(timestamp: number) {
         this.#tracks.forEach(track => track.startPlayback(timestamp))
     }
@@ -674,12 +679,14 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      * already had - pass an object this song owns.
      *
      * It deliberately does NOT re-sort the track, which is exactly what the direct field writes it
-     * replaced did (or rather did not). The consequence is pre-existing and worth knowing:
-     * VsrgTrack.tickPlayback walks hitObjects in ARRAY order and stops at the first one past the
-     * cursor, so a hit object dragged out of order can be skipped by the composer's playback
-     * preview until something adds a hit object to that track (VsrgTrack.addHitObject sorts) - a
-     * save/reload does not, since neither serialize nor deserialize reorders. Sorting here would be
-     * a behaviour change, not a reactivity one, so it is written down rather than slipped in.
+     * replaced did (or rather did not). A hit object dragged out of order stays so until something
+     * adds a hit object to that track (VsrgTrack.addHitObject sorts) - a save/reload does not,
+     * since neither serialize nor deserialize reorders - so whatever reads a track has to take it
+     * as it comes. VsrgTrack.tickPlayback walks hitObjects in ARRAY order and stops at the first
+     * one past the cursor, so it spawns such an object late; the VSRG Player, which used it, now
+     * sorts a run's notes itself, and the VSRG Composer's canvas scans every object. Sorting here
+     * would be a behaviour change, not a reactivity one, so it is written down rather than slipped
+     * in.
      */
     moveHitObject(hitObject: VsrgHitObject, timestamp: number, index: number) {
         if (hitObject.timestamp === timestamp && hitObject.index === index) return

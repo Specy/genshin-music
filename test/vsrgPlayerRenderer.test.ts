@@ -242,6 +242,11 @@ interface Harness {
     position: {ms: number}
     /** Every run timestamp the renderer ticked at. */
     ticks: number[]
+    /** Every note a press hit, as the renderer handed it to be sounded. */
+    hits: {lane: number, timestamp: number, instrumentIndex: number}[]
+    /** How many presses hit nothing. */
+    emptyPresses: {count: number}
+    renderer: VsrgPlayerRenderer
     setPlaying(isPlaying: boolean): void
     /** Picks `song` to play, as the page does, and lets the store's subscriber deliver it. */
     play(song: VsrgSong): void
@@ -255,6 +260,8 @@ async function mount(options: {isPlaying?: boolean} = {}): Promise<Harness> {
     document.body.appendChild(container)
     const position = {ms: 0}
     const ticks: number[] = []
+    const hits: Harness['hits'] = []
+    const emptyPresses = {count: 0}
     let state: VsrgPlayerRendererState = {
         isPlaying: options.isPlaying ?? false,
         scrollSpeed: SCROLL_SPEED,
@@ -266,8 +273,12 @@ async function mount(options: {isPlaying?: boolean} = {}): Promise<Harness> {
         runPositionMs: () => position.ms,
         onSizeChange: () => {},
         onTick: (timestamp) => ticks.push(timestamp),
-        playHitObject: () => {},
-        onEmptyPress: () => {},
+        playHitObject: (hitObject, instrumentIndex) => {
+            hits.push({lane: hitObject.index, timestamp: hitObject.timestamp, instrumentIndex})
+        },
+        onEmptyPress: () => {
+            emptyPresses.count++
+        },
         onComboBreak: () => {},
         onTimestampChange: () => {},
     })
@@ -278,6 +289,9 @@ async function mount(options: {isPlaying?: boolean} = {}): Promise<Harness> {
         layers: findLayers(app.stage),
         position,
         ticks,
+        hits,
+        emptyPresses,
+        renderer,
         setPlaying(isPlaying) {
             state = {...state, isPlaying}
             renderer.update(state)
@@ -622,6 +636,263 @@ describe('VsrgPlayerRenderer paints from pools', () => {
             await vi.advanceTimersByTimeAsync(100)
             expect(replacement.render.mock.calls.length).toBeGreaterThan(rendered)
             expect(layers.flatMap(visible).length).toBe(painted.length)
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
+/**
+ * A run draws at the display's rate, so a frame in which nothing comes into play or leaves it
+ * must make no garbage: no list of the notes in play built, copied or filtered, no map of chords,
+ * no closure. What this rides on: the steady frames below call no allocating array method and
+ * construct no Map, and the run's notes stay the very same array of the very same objects, its
+ * window unmoved. A heap measurement would not do instead: a heap compared after a collection
+ * shows what is kept, not the garbage made, and the fakes here (a `vi.fn` records every render)
+ * make some of their own.
+ */
+describe('VsrgPlayerRenderer makes nothing in a steady frame', () => {
+    it('builds, copies and filters no list and makes no map, frame after frame', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            harness.play(chordSong())
+            harness.setPlaying(true)
+            display.frames(1)
+            //every object comes into view at once, and none is judged before 1000 - accuracy
+            harness.position.ms = 0
+            display.frames(1)
+            const renderer = harness.renderer
+            const notes = renderer['notes']
+            const objects = [...notes]
+            const window = {head: renderer['head'], tail: renderer['tail']}
+            expect(window).toEqual({head: 0, tail: 5})
+            const renders = harness.app.render.mock.calls.length
+
+            let mapsMade = 0
+            const OriginalMap = Map
+            class CountingMap<K, V> extends Map<K, V> {
+                constructor(entries?: Iterable<readonly [K, V]> | null) {
+                    super(entries)
+                    mapsMade++
+                }
+            }
+            vi.stubGlobal('Map', CountingMap)
+            const spies = [
+                vi.spyOn(Array.prototype, 'map'),
+                vi.spyOn(Array.prototype, 'flat'),
+                vi.spyOn(Array.prototype, 'flatMap'),
+                vi.spyOn(Array.prototype, 'concat'),
+                vi.spyOn(Array.prototype, 'filter'),
+                vi.spyOn(Array.prototype, 'slice'),
+                vi.spyOn(Array.prototype, 'some'),
+                vi.spyOn(Array.prototype, 'find'),
+                vi.spyOn(Array.prototype, 'findIndex'),
+                vi.spyOn(Array.prototype, 'forEach'),
+                vi.spyOn(Array.prototype, 'reduce'),
+                vi.spyOn(VsrgSong.prototype, 'tickPlayback'),
+            ]
+            for (let frame = 0; frame < 40; frame++) {
+                harness.position.ms += 20
+                display.frames(1)
+            }
+            //read before the spies are restored, which clears what they recorded
+            const calls: number[] = []
+            for (let i = 0; i < spies.length; i++) calls.push(spies[i].mock.calls.length)
+            for (let i = 0; i < spies.length; i++) spies[i].mockRestore()
+            vi.stubGlobal('Map', OriginalMap)
+
+            //not vacuous: every one of those frames was drawn, with the notes on screen
+            expect(harness.app.render.mock.calls.length).toBe(renders + 40)
+            expect(visible(harness.layers.taps).length).toBe(4)
+            expect(calls).toEqual(spies.map(() => 0))
+            expect(mapsMade).toBe(0)
+            expect(renderer['notes']).toBe(notes)
+            expect(notes.length).toBe(objects.length)
+            for (let i = 0; i < objects.length; i++) expect(notes[i]).toBe(objects[i])
+            expect({head: renderer['head'], tail: renderer['tail']}).toEqual(window)
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
+describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
+    /**
+     * A long hold early in the window keeps it open while the notes after it leave play. Those must
+     * count for nothing, as if they had been taken out of the list: one left unpressed while its
+     * lane was held down (never called a miss), and a hold let go of during a pause (still Pressed)
+     * would otherwise be drawn, shadow the next note of their lane, take a press, or take a release
+     * and be scored a miss.
+     */
+    it('draws, judges and targets none of the notes that have gone behind a long hold', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            const song = makeSong(song => {
+                hold(song, 1000, 0, 3000)
+                hold(song, 1100, 1, 100)
+                song.createHitObjectInTrack(0, 1100, 2)
+                song.createHitObjectInTrack(0, 1150, 3)
+            })
+            const accuracy = song.getAccuracyBounds()[4]
+            //the moment every note after the long hold has gone, and the two that follow them
+            const gone = 1200 + accuracy + 10
+            const nextIn3 = gone + 50
+            const nextIn1 = gone + 100
+            expect(accuracy).toBeGreaterThan(100)
+            song.createHitObjectInTrack(0, nextIn3, 3)
+            song.createHitObjectInTrack(0, nextIn1, 1)
+            harness.play(song)
+            harness.setPlaying(true)
+            display.frames(1)
+
+            //lane 3 is held down from before its note is in reach, so that note is never missed
+            harness.position.ms = 1150 - accuracy - 50
+            display.frames(1)
+            vsrgPlayerStore.pressKey(3)
+            expect(harness.emptyPresses.count).toBe(1)
+            //the short hold is pressed on time, and let go of while the run is paused
+            harness.position.ms = 1100
+            display.frames(1)
+            vsrgPlayerStore.pressKey(1)
+            harness.setPlaying(false)
+            vsrgPlayerStore.releaseKey(1)
+            harness.setPlaying(true)
+            display.frames(1)
+
+            harness.position.ms = gone
+            display.frames(1)
+            //the long hold and the lane-2 tap are missed; the notes that went without one are not
+            expect(vsrgPlayerStore.score.miss).toBe(2)
+            const {lines, trails, startCaps, endCaps, taps} = harness.layers
+            //only the long hold is drawn as a hold, and only the two notes to come as taps
+            expect(visible(trails).map(at)).toEqual([{x: KEY_WIDTH / 2, y: -(1000 * SCALE) - HALF_NOTE}])
+            expect(visible(startCaps).length).toBe(1)
+            expect(visible(endCaps).length).toBe(1)
+            expect(visible(lines).length).toBe(0)
+            expect(visible(taps).map(at)).toEqual([
+                {x: 3 * KEY_WIDTH + KEY_WIDTH / 2, y: -(nextIn3 * SCALE)},
+                {x: KEY_WIDTH + KEY_WIDTH / 2, y: -(nextIn1 * SCALE)},
+            ])
+
+            //the note that went unpressed in lane 3 does not stand in front of the next one
+            vsrgPlayerStore.releaseKey(3)
+            vsrgPlayerStore.pressKey(3)
+            //nor does the hold let go of in the pause take the press in lane 1, or its release
+            vsrgPlayerStore.pressKey(1)
+            vsrgPlayerStore.releaseKey(1)
+            expect(harness.hits).toEqual([
+                {lane: 1, timestamp: 1100, instrumentIndex: 0},
+                {lane: 3, timestamp: nextIn3, instrumentIndex: 0},
+                {lane: 1, timestamp: nextIn1, instrumentIndex: 0},
+            ])
+            expect(harness.emptyPresses.count).toBe(1)
+            expect(vsrgPlayerStore.score.miss).toBe(2)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('starts a retry of the same song from notes nobody has judged', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            const song = chordSong()
+            harness.play(song)
+            harness.setPlaying(true)
+            display.frames(1)
+            harness.position.ms = 1000
+            display.frames(1)
+            vsrgPlayerStore.pressKey(0)
+            harness.position.ms = 2000
+            display.frames(1)
+            expect(vsrgPlayerStore.score.miss).toBeGreaterThan(0)
+            expect(visible(harness.layers.taps).length).toBe(0)
+
+            harness.setPlaying(false)
+            harness.play(song)
+            expect(vsrgPlayerStore.score.miss).toBe(0)
+            harness.position.ms = 600
+            harness.setPlaying(true)
+            display.frames(2)
+            //drawn whole, as on the first run
+            expect(visible(harness.layers.lines).length).toBe(4)
+            expect(visible(harness.layers.trails).length).toBe(1)
+            expect(visible(harness.layers.taps).length).toBe(4)
+            harness.position.ms = 1000
+            vsrgPlayerStore.pressKey(3)
+            expect(harness.hits.at(-1)).toEqual({lane: 3, timestamp: 1000, instrumentIndex: 0})
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('puts the notes of every track at one timestamp in one chord, in order of time', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            const song = new VsrgSong('two tracks')
+            song.addTrack(INSTRUMENTS[0])
+            song.addTrack(INSTRUMENTS[0])
+            song.createHitObjectInTrack(0, 1000, 0)
+            song.createHitObjectInTrack(0, 1200, 3)
+            song.createHitObjectInTrack(1, 900, 1)
+            song.createHitObjectInTrack(1, 1000, 2)
+            harness.play(song)
+            harness.setPlaying(true)
+            display.frames(1)
+            harness.position.ms = 0
+            display.frames(1)
+
+            //painted in order of time, whichever track a note is in: a later note is on top
+            expect(visible(harness.layers.taps).map(at)).toEqual([
+                {x: KEY_WIDTH + KEY_WIDTH / 2, y: -(900 * SCALE)},
+                {x: KEY_WIDTH / 2, y: -(1000 * SCALE)},
+                {x: 2 * KEY_WIDTH + KEY_WIDTH / 2, y: -(1000 * SCALE)},
+                {x: 3 * KEY_WIDTH + KEY_WIDTH / 2, y: -(1200 * SCALE)},
+            ])
+            expect(visible(harness.layers.lines).map(placed)).toEqual([line(1000, 0, 2), line(1000, 0, 2)])
+
+            //each note sounds with its own track's instrument
+            harness.position.ms = 1000
+            vsrgPlayerStore.pressKey(2)
+            vsrgPlayerStore.pressKey(0)
+            expect(harness.hits).toEqual([
+                {lane: 2, timestamp: 1000, instrumentIndex: 1},
+                {lane: 0, timestamp: 1000, instrumentIndex: 0},
+            ])
+            display.frames(1)
+            expect(visible(harness.layers.lines).length).toBe(0)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('brings a note that is out of order in its track into view on time', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            const song = makeSong(song => {
+                song.createHitObjectInTrack(0, 1000, 0)
+                song.createHitObjectInTrack(0, 2000, 1)
+                //dragged to before the note above it, which the composer leaves unsorted
+                song.moveHitObject(song.createHitObjectInTrack(0, 3000, 2), 1500, 2)
+            })
+            expect(song.tracks[0].hitObjects.map(hitObject => hitObject.timestamp)).toEqual([1000, 2000, 1500])
+            harness.play(song)
+            harness.setPlaying(true)
+            display.frames(1)
+            //the column reaches 1800 ms ahead: the note at 1500 is in view, the one at 2000 not yet
+            harness.position.ms = 0
+            display.frames(1)
+            expect(visible(harness.layers.taps).map(at)).toEqual([
+                {x: KEY_WIDTH / 2, y: -(1000 * SCALE)},
+                {x: 2 * KEY_WIDTH + KEY_WIDTH / 2, y: -(1500 * SCALE)},
+            ])
+            harness.position.ms = 1500
+            vsrgPlayerStore.pressKey(2)
+            expect(harness.hits).toEqual([{lane: 2, timestamp: 1500, instrumentIndex: 0}])
         } finally {
             harness.destroy()
         }
