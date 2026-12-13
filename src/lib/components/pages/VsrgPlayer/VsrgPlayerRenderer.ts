@@ -475,6 +475,17 @@ export class VsrgPlayerRenderer {
       // this asks for the faster one. A hint only, and only here: the VSRG Composer's canvas is an
       // editor that draws on demand most of the time it is open.
       powerPreference: 'high-performance',
+      // NO POINTER EVENTS. Nothing on this canvas is interactive: a run is played on the keyboard
+      // and on VsrgPlayerKeyboard's DOM keys above the canvas. pixi's event system still listened
+      // on it and on the document, and hit tested the whole scene on every pointer move anywhere on
+      // the page; with every feature off each of its listeners returns at once. They stay
+      // attached, and that is deliberate: with pointer events, pixi prevents no default on this
+      // canvas (only on mouse and touch events it made pointer data of itself), and the
+      // `touch-action: none` it sets on the canvas, which keeps a finger on an exposed part of the
+      // column from panning or zooming the page, is set whatever the features are. A CSS
+      // `pointer-events: none` would have sent those touches to the wrapper instead, without it.
+      // `eventMode` is not passed: pixi keeps its default for every Application of the page.
+      eventFeatures: { move: false, globalMove: false, click: false, wheel: false },
     });
     return app;
   }

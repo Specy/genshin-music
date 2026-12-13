@@ -187,6 +187,8 @@ const pixi = vi.hoisted(() => {
         background?: unknown
         backgroundAlpha?: number
         powerPreference?: string
+        eventFeatures?: Record<string, boolean>
+        eventMode?: string
     }
 
     const applications: FakeApplication[] = []
@@ -1513,6 +1515,23 @@ describe('VsrgPlayerRenderer keeps each note on its own sprites', () => {
             flushSync()
             display.frames(1)
             expect(layers.flatMap(drawn)).toEqual([])
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
+/**
+ * Nothing on the canvas is interactive (a run is played on the keyboard and the DOM keys above it),
+ * so pixi's event system is told to handle nothing: no hit test of the scene on a pointer move. Its
+ * default event mode is global to pixi, so it is left alone.
+ */
+describe('VsrgPlayerRenderer takes no pointer events', () => {
+    it('turns every pixi event feature off, and leaves the default event mode alone', async () => {
+        const harness = await mount()
+        try {
+            expect(harness.app.initOptions?.eventFeatures).toEqual({move: false, globalMove: false, click: false, wheel: false})
+            expect(harness.app.initOptions?.eventMode).toBeUndefined()
         } finally {
             harness.destroy()
         }
