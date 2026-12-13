@@ -302,7 +302,9 @@ vi.mock('fontfaceobserver', () => ({
     },
 }))
 
+import {readFileSync} from 'node:fs'
 import {INSTRUMENTS, VsrgSong} from './imports'
+import {i18n} from '$i18n/i18n'
 import {assertNoLiveAliasing} from './noAliasing'
 import {captureVsrgSongState} from '$cmp/pages/VsrgComposer/vsrgSongRenderState'
 import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
@@ -422,7 +424,11 @@ function hitObjectViews(scene: FakeNode): FakeNode[] {
     return descendants(scene).filter(child => child.listeners.includes('pointerdown'))
 }
 
-async function mount(): Promise<Harness> {
+/**
+ * `size` gives the canvas's box a real size: jsdom measures every element at 0x0, which leaves the
+ * windows the draws cull to degenerate.
+ */
+async function mount(options: {size?: {width: number, height: number}} = {}): Promise<Harness> {
     const song = makeSong()
     const props = makeProps()
     const timestamps: number[] = []
@@ -432,6 +438,8 @@ async function mount(): Promise<Harness> {
     const display = fakeDisplay()
     const state = (): VsrgComposerRendererState => ({...captureVsrgSongState(song), ...props})
     const container = document.createElement('div')
+    const size = options.size
+    if (size) container.getBoundingClientRect = () => new DOMRect(0, 0, size.width, size.height)
     document.body.appendChild(container)
     const renderer = new VsrgComposerRenderer(container, state(), {
         onKeyDown: () => {},
@@ -943,6 +951,124 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
             expect(harness.display.pending).toBe(0)
         } finally {
             harness.destroy()
+        }
+    })
+})
+
+/** A canvas the draws' windows are real in: 800 px of song across, at the default scaling. */
+const SIZED = {size: {width: 800, height: 440}}
+
+/** The end-of-song buttons' labels, add then remove: the Text of each view in the buttons' layer. */
+function timeLabels(tracks: FakeNode): FakeNode[] {
+    //the scene's layers in their z-order: snap points, empty, hit objects, buttons
+    return tracks.children[3].children.map(view => {
+        const label = view.children.find(child => child instanceof pixi.Text)
+        if (label === undefined) throw new Error('an end-of-song button has no label')
+        return label
+    })
+}
+
+/**
+ * A playing composer draws at the display's rate, so a frame in which nothing comes into the window
+ * or leaves it must make no garbage and look nothing up, as a frame of the VSRG Player must (see
+ * test/vsrgPlayerRenderer.test.ts for what such a test can and cannot see). Over steady frames of
+ * playback with hit objects on screen and the end-of-song buttons showing, none of the allocating
+ * array methods is called, no Map is made, and no string is looked up: the buttons' labels are
+ * looked up when the language moves, not per frame. An object literal cannot be observed from here;
+ * the one the paint of every visible hit object took is gone with its parameter object
+ * (HitObjectView.paint is positional).
+ */
+describe('VsrgComposerRenderer makes nothing in a steady frame', () => {
+    it('builds, copies and filters no list, makes no map and looks up no string, frame after frame', async () => {
+        const harness = await mount(SIZED)
+        try {
+            //notes near the end, so that the window holds them and the end-of-song buttons at once
+            for (let i = 0; i < 6; i++) harness.song.createHitObjectInTrack(i % 2, 9000 + i * 60, i % 4)
+            harness.props.isPlaying = true
+            harness.position.ms = 9000
+            harness.push()
+            harness.display.frames(2)
+            const scenes = pixi.findScenes(harness.app.stage)
+            const renders = harness.app.render.mock.calls.length
+
+            let mapsMade = 0
+            const OriginalMap = Map
+            class CountingMap<K, V> extends Map<K, V> {
+                constructor(entries?: Iterable<readonly [K, V]> | null) {
+                    super(entries)
+                    mapsMade++
+                }
+            }
+            vi.stubGlobal('Map', CountingMap)
+            const spies = [
+                vi.spyOn(Array.prototype, 'map'),
+                vi.spyOn(Array.prototype, 'flat'),
+                vi.spyOn(Array.prototype, 'flatMap'),
+                vi.spyOn(Array.prototype, 'concat'),
+                vi.spyOn(Array.prototype, 'filter'),
+                vi.spyOn(Array.prototype, 'slice'),
+                vi.spyOn(Array.prototype, 'some'),
+                vi.spyOn(Array.prototype, 'find'),
+                vi.spyOn(Array.prototype, 'findIndex'),
+                vi.spyOn(Array.prototype, 'forEach'),
+                vi.spyOn(Array.prototype, 'reduce'),
+                vi.spyOn(i18n, 't'),
+            ]
+            for (let frame = 0; frame < 40; frame++) {
+                harness.position.ms += 2
+                harness.display.frames(1)
+            }
+            //read before the spies are restored, which clears what they recorded
+            const calls: number[] = []
+            for (let i = 0; i < spies.length; i++) calls.push(spies[i].mock.calls.length)
+            for (let i = 0; i < spies.length; i++) spies[i].mockRestore()
+            vi.stubGlobal('Map', OriginalMap)
+
+            //not vacuous: every one of those frames was drawn, with hit objects and both buttons on
+            //screen, each button labelled
+            expect(harness.app.render.mock.calls.length).toBe(renders + 40)
+            expect(hitObjectViews(scenes.tracks).filter(view => view.visible).length).toBeGreaterThan(0)
+            const labels = timeLabels(scenes.tracks)
+            expect(labels.length).toBe(2)
+            for (const label of labels) expect(Reflect.get(label, 'text')).not.toBe('')
+            expect(calls).toEqual(spies.map(() => 0))
+            expect(mapsMade).toBe(0)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('looks the end-of-song labels up again when the language moves, and only then', async () => {
+        const harness = await mount(SIZED)
+        try {
+            harness.seek(9500)
+            const [add, remove] = timeLabels(pixi.findScenes(harness.app.stage).tracks)
+            const english = {
+                add: i18n.t('vsrg_composer:click_to_add_time'),
+                remove: i18n.t('vsrg_composer:click_to_remove_time'),
+            }
+            expect(Reflect.get(add, 'text')).toBe(english.add)
+            expect(Reflect.get(remove, 'text')).toBe(english.remove)
+
+            const lookups = vi.spyOn(i18n, 't')
+            harness.seek(9600)
+            expect(lookups).not.toHaveBeenCalled()
+
+            const {vsrg_composer: italian} = JSON.parse(readFileSync('static/locales/it.json', 'utf8'))
+            i18n.addResourceBundle('it', 'vsrg_composer', italian, true, true)
+            await i18n.changeLanguage('it')
+            harness.seek(9700)
+            expect(Reflect.get(add, 'text')).toBe(italian.click_to_add_time)
+            expect(Reflect.get(remove, 'text')).toBe(italian.click_to_remove_time)
+            expect(italian.click_to_add_time).not.toBe(english.add)
+            expect(lookups).toHaveBeenCalledTimes(2)
+
+            harness.seek(9800)
+            expect(lookups).toHaveBeenCalledTimes(2)
+            lookups.mockRestore()
+        } finally {
+            harness.destroy()
+            await i18n.changeLanguage('en')
         }
     })
 })

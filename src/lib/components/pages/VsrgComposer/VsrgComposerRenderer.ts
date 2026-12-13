@@ -21,7 +21,7 @@ import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroup
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
 import type { Theme } from '$core/theme/ThemeProvider.svelte';
-import { t } from '$i18n/binding.svelte';
+import { i18nVersion, t } from '$i18n/binding.svelte';
 import { globalConfigStore } from '$stores/GlobalConfigStore.svelte';
 import { vsrgComposerStore } from '$stores/VsrgComposerStore.svelte';
 import type { VsrgComposerEvents } from '$stores/VsrgComposerStore.svelte';
@@ -174,21 +174,23 @@ class HitObjectView {
    * Writes everything the visible half of this slot needs. The hidden half is left carrying the
    * previous occupant's values deliberately - it is invisible AND pruned from hit testing while
    * hidden, and the paint that reveals it writes it in the same call.
+   *
+   * POSITIONAL, not an object of named values: it runs for every visible hit object on every frame
+   * of playback, and an object built per call is garbage at that rate.
    */
-  paint(params: {
-    hitObject: VsrgHitObject;
-    trackIndex: number;
-    cache: VsrgCanvasCache;
-    color: string;
-    isSelected: boolean;
-    isHorizontal: boolean;
-    scale: number;
-    x: number;
-    y: number;
-  }): void {
-    const { hitObject, cache, color, isSelected, isHorizontal, scale, x, y } = params;
+  paint(
+    hitObject: VsrgHitObject,
+    trackIndex: number,
+    cache: VsrgCanvasCache,
+    color: string,
+    isSelected: boolean,
+    isHorizontal: boolean,
+    scale: number,
+    x: number,
+    y: number
+  ): void {
     this.hitObject = hitObject;
-    this.trackIndex = params.trackIndex;
+    this.trackIndex = trackIndex;
     this.container.visible = true;
     const isHeld = hitObject.isHeld;
     this.trail.visible = isHeld;
@@ -307,8 +309,8 @@ class TimeButtonView {
     this.container.x = x;
     this.container.y = y;
     this.sprite.texture = texture;
-    // pixi's Text setter early-returns on an unchanged string, so this costs nothing per frame and
-    // still follows the locale when it moves.
+    // the string the renderer keeps (see its timeLabels): pixi's Text setter early-returns on an
+    // unchanged string, so this rasterizes nothing until the language moves
     this.label.text = text;
     this.label.x = width / 2;
     this.label.y = height / 2;
@@ -441,6 +443,8 @@ export class VsrgComposerRenderer {
   private readonly timelineMarkerSlots = new SpriteSlots(this.timelineMarkersLayer);
   private addTimeButton: TimeButtonView | null = null;
   private removeTimeButton: TimeButtonView | null = null;
+  /** See currentTimeLabels(); a version of -1 is "never looked up". */
+  private readonly timeLabels = { version: -1, add: '', remove: '' };
   /** Mutated in place by calculateSizes; pixi reads a hitArea at hit-test time, not at assignment. */
   private readonly timelineHitArea = new Rectangle(0, 0, 0, 0);
 
@@ -1337,10 +1341,11 @@ export class VsrgComposerRenderer {
 
     if (timestamp >= duration - (isHorizontal ? sizes.width : sizes.height) / scale) {
       const buttons = cache.textures.buttons;
+      const labels = this.currentTimeLabels();
       this.addTimeButton ??= this.createTimeButton(() => this.callbacks.onAddTime());
       this.addTimeButton.paint(
         buttons.time!,
-        t('vsrg_composer:click_to_add_time'),
+        labels.add,
         isHorizontal ? duration * scale : 0,
         isHorizontal ? 0 : -(duration * scale - sizes.height + buttons.height),
         buttons.width,
@@ -1349,7 +1354,7 @@ export class VsrgComposerRenderer {
       this.removeTimeButton ??= this.createTimeButton(() => this.callbacks.onRemoveTime());
       this.removeTimeButton.paint(
         buttons.time!,
-        t('vsrg_composer:click_to_remove_time'),
+        labels.remove,
         isHorizontal ? duration * scale : sizes.width / 2,
         isHorizontal ? sizes.height / 2 : -(duration * scale - sizes.height + buttons.height),
         buttons.width,
@@ -1359,6 +1364,23 @@ export class VsrgComposerRenderer {
       this.addTimeButton?.hide();
       this.removeTimeButton?.hide();
     }
+  }
+
+  /**
+   * The two buttons' labels in the language now: looked up again only when the language or its
+   * strings have moved since the last lookup (i18nVersion), never on a frame that merely draws
+   * them, which every frame within a screen of the song's end does. The object is kept and
+   * written in place.
+   */
+  private currentTimeLabels(): { add: string; remove: string } {
+    const labels = this.timeLabels;
+    const version = i18nVersion();
+    if (labels.version !== version) {
+      labels.version = version;
+      labels.add = t('vsrg_composer:click_to_add_time');
+      labels.remove = t('vsrg_composer:click_to_remove_time');
+    }
+    return labels;
   }
 
   private createTimeButton(onTap: () => void): TimeButtonView {
@@ -1407,17 +1429,19 @@ export class VsrgComposerRenderer {
       const y = isHorizontal
         ? positionSizeHorizontal * hitObject.index + positionSizeHorizontal / 2
         : -(hitObject.timestamp * scale - sizes.height);
-      this.hitObjectSlots.next().paint({
-        hitObject,
-        trackIndex,
-        cache,
-        color: track.color,
-        isSelected: hitObject === selectedHitObject,
-        isHorizontal,
-        scale,
-        x,
-        y,
-      });
+      this.hitObjectSlots
+        .next()
+        .paint(
+          hitObject,
+          trackIndex,
+          cache,
+          track.color,
+          hitObject === selectedHitObject,
+          isHorizontal,
+          scale,
+          x,
+          y
+        );
     }
   }
 
