@@ -2487,8 +2487,18 @@ export class ComposerRenderer {
    * printing the previous tempo's timestamps until something else happened to move the window.
    */
   private columnRulerKey: {
+    /** the drawn window the band was last synced at - written in place when only it moved */
     first: number;
     last: number;
+    /**
+     * WHAT OF THE WINDOW THE MARKS ARE A FUNCTION OF: the first and last column in it carrying a
+     * tick (a multiple of COLUMN_RULER_BASE_LABEL_STEP), and the first and last carrying a
+     * breakpoint (-1 for none) - see syncColumnRuler for why these four decide the whole band.
+     */
+    tickFirst: number;
+    tickLast: number;
+    flagFirst: number;
+    flagLast: number;
     labelStep: number;
     columnWidth: number;
     columns: NoteColumn[];
@@ -4762,10 +4772,8 @@ export class ComposerRenderer {
     const ink = this.theme.pro.stripText;
     const breakpointInk = this.paintBreakpointColor;
     const previous = this.columnRulerKey;
-    if (
-      previous &&
-      previous.first === first &&
-      previous.last === last &&
+    const unmoved =
+      previous !== null &&
       previous.labelStep === labelStep &&
       previous.columnWidth === columnWidth &&
       previous.columns === columns &&
@@ -4774,13 +4782,46 @@ export class ComposerRenderer {
       previous.ink === ink &&
       previous.breakpoints === breakpoints &&
       previous.breakpointInk === breakpointInk &&
-      previous.height === this.height
+      previous.height === this.height;
+    if (unmoved && previous.first === first && previous.last === last) return false;
+    //THE WINDOW MOVED, AND THE MARKS MAY NOT HAVE. The ticks are on the multiples of the base step
+    //in the window and the readings on the multiples of the label step, which are multiples of the
+    //base step too (the ladder's rule), so the ticks' first and last column decide both sets. The
+    //breakpoint marks are the song's breakpoints in the window, which is every one of them between
+    //the first and the last there, so those two decide that set. A window that moved by a column
+    //carrying none of them draws exactly the ops the band already holds, and is not redrawn: each
+    //redraw of these Graphics rebuilds the stage group's instructions, and a refill writes the
+    //readings, so a frame crossing a column used to pay both twice per column crossed and now pays
+    //them only when a tick, a reading or a breakpoint comes or goes.
+    const base = COLUMN_RULER_BASE_LABEL_STEP;
+    const tickFirst = Math.ceil(first / base) * base;
+    const tickLast = Math.floor(last / base) * base;
+    let flagFirst = -1;
+    let flagLast = -1;
+    for (let index = first; index <= last; index++) {
+      if (breakpoints.includes(index) || isFixedBreakpoint(index, columns.length)) {
+        if (flagFirst === -1) flagFirst = index;
+        flagLast = index;
+      }
+    }
+    if (
+      unmoved &&
+      previous.tickFirst === tickFirst &&
+      previous.tickLast === tickLast &&
+      previous.flagFirst === flagFirst &&
+      previous.flagLast === flagLast
     ) {
+      previous.first = first;
+      previous.last = last;
       return false;
     }
     this.columnRulerKey = {
       first,
       last,
+      tickFirst,
+      tickLast,
+      flagFirst,
+      flagLast,
       labelStep,
       columnWidth,
       columns,

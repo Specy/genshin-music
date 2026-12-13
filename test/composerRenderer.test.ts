@@ -10756,6 +10756,55 @@ describe('the Column Ruler', () => {
         }
     })
 
+    it('refills the band only when a tick, a reading or a breakpoint comes or goes, and draws what a refill would at every frame', async () => {
+        const harness = await mountRuler({smoothScroll: true, selected: 30})
+        try {
+            harness.push()
+            const width = harness.columnWidth()
+            const position = () =>
+                (harness.geometry().width * PRO_PLAYHEAD_FRACTION - harness.notesX()) / width
+            //what the band shows of a window: the columns carrying a tick, a reading, a breakpoint
+            const marks = (drawn: number[]) => ({
+                ticks: drawn.filter(index => index % COLUMN_RULER_BASE_LABEL_STEP === 0),
+                labels: drawn
+                    .filter(index => isColumnRulerLabel(index, harness.labelStep()))
+                    .map(index => formatMs(harness.song.columnsDurationMs(0, index))),
+                breakpoints: drawn.filter(
+                    index => harness.song.breakpoints.includes(index) || index === harness.song.columns.length - 1
+                ),
+            })
+            let shown = marks(harness.drawnColumns(position()))
+            let refills = harness.refills()
+            let changes = 0
+            let windowMoves = 0
+            let drawn = harness.drawnColumns(position())
+            //a wheel through twenty-odd columns, past the breakpoint at 42, a frame at a time
+            for (let event = 0; event < 120; event++) {
+                harness.wheelOverNotes(14)
+                await vi.advanceTimersByTimeAsync(16)
+                const now = harness.drawnColumns(position())
+                if (now[0] !== drawn[0] || now[now.length - 1] !== drawn[drawn.length - 1]) windowMoves++
+                drawn = now
+                const expected = marks(now)
+                //THE BAND, read off the Graphics and the pooled Texts, is the window's at every frame
+                expect(harness.tickMarks().map(mark => Math.round(mark.x / width))).toEqual(expected.ticks)
+                expect(harness.printedLabels().map(label => label.text)).toEqual(expected.labels)
+                expect(harness.breakpointColumns()).toEqual(expected.breakpoints)
+                if (JSON.stringify(expected) !== JSON.stringify(shown)) changes++
+                shown = expected
+            }
+            refills = harness.refills() - refills
+            //not vacuous: the window moved on many frames, more than the marks changed on
+            expect(windowMoves).toBeGreaterThan(15)
+            expect(changes).toBeGreaterThan(0)
+            expect(changes).toBeLessThan(windowMoves)
+            //...and the band was refilled exactly when what it shows changed
+            expect(refills).toBe(changes)
+        } finally {
+            harness.destroy()
+        }
+    })
+
     it('refills the pooled readings when the visible set moves, and never per frame', async () => {
         const harness = await mountRuler({smoothScroll: true})
         try {
