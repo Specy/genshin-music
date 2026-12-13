@@ -4563,6 +4563,50 @@ describe('the column pool kept by index', () => {
         }
     })
 
+    it('grows every view of the ring to the most note sprites a column has drawn at once, so that its first lap adds no child', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        const song = context.song
+        song.selected = 10
+        //a third note on one column far ahead, past the ring's first lap
+        song.addNoteAt(70, 1, numberOf(12, 1))
+        const harness = await mount(context)
+        try {
+            //THE FIRST PAINT, which makes the ring and grows all of it to the window's densest column
+            harness.push()
+            const props = harness.context.props
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE)
+            counters.watched = harness.notesGroup()
+            const addedAt: number[] = []
+            //a whole lap of the ring and more: every view is handed a column it never held
+            const lap = harness.poolSize() + 10
+            for (let column = 0; column < lap; column++) {
+                const added = counters.structure.added
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                await vi.advanceTimersByTimeAsync(WHOLE)
+                if (counters.structure.added !== added) addedAt.push(song.selected)
+            }
+            //once, when the column with the third note entered, for every view in that one paint
+            expect(addedAt).toHaveLength(1)
+            expect(counters.structure.added).toBe(harness.poolSize())
+            expectAscending(harness)
+            props.isPlaying = false
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+            await expectFreshMount(harness)
+        } finally {
+            harness.destroy()
+        }
+    })
+
     it('builds no list, map, set or iterator in a steady frame of a glide, and reuses what it answers in', async () => {
         const context = makeContext()
         context.props.smoothScroll = true

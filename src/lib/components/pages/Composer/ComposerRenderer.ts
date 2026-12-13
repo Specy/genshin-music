@@ -2141,6 +2141,30 @@ class ColumnView {
     return sprite;
   }
 
+  /** How many note sprites the view holds, shown or parked - see ComposerRenderer.ensureNoteCapacity. */
+  get noteCapacity(): number {
+    return this.noteSprites.length;
+  }
+
+  /** The texture the view's last note sprite holds, which the other views grow theirs on. */
+  lastNoteTexture(): Texture | null {
+    const last = this.noteSprites[this.noteSprites.length - 1];
+    return last === undefined ? null : last.texture;
+  }
+
+  /**
+   * Makes the view hold at least `count` note sprites, the new ones parked on `texture` - a note
+   * icon the batch already draws, so that showing one later with it needs no new texture slot.
+   */
+  growNotes(count: number, texture: Texture): void {
+    while (this.noteSprites.length < count) {
+      const sprite = new Sprite(texture);
+      sprite.x = PARKED_X;
+      this.noteSprites.push(sprite);
+      this.container.addChild(sprite);
+    }
+  }
+
   /** Opens a paint of the tail Graphics: nothing in it is cleared until tails() is first asked. */
   openTails(): void {
     this.tailsStarted = false;
@@ -2780,6 +2804,8 @@ export class ComposerRenderer {
     //each view with as many row bands as the others hold (ensureBandCapacity)
     create: () => {
       const view = new ColumnView(this.cache?.cache, this.bandsAsMeshes() ? this.bandCapacity : 0);
+      //...and as many note sprites (ensureNoteCapacity)
+      if (this.noteGrowTexture) view.growNotes(this.noteCapacity, this.noteGrowTexture);
       this.columnViews.push(view);
       return view;
     },
@@ -2802,6 +2828,17 @@ export class ComposerRenderer {
    * pool, so that a pool made again is made with them.
    */
   private bandCapacity = 0;
+  /**
+   * HOW MANY NOTE SPRITES EVERY VIEW HOLDS: the most a column painted on this pool has drawn. A view
+   * grew one as a column with more notes than it held entered, which adds a child to the notes group
+   * and so rebuilds its instructions; the views of a ring are each used for the first time over its
+   * first lap, so that was about one rebuild per column crossed until the ring had gone round. Every
+   * view now grows to the new most in the paint that first needs it (ensureNoteCapacity), and the
+   * views made later are made with it. Reset with the pool, whose views' textures it was grown on.
+   */
+  private noteCapacity = 0;
+  /** The note texture the views last grew their note sprites on, from the current cache. */
+  private noteGrowTexture: Texture | null = null;
   /** The inert rows on screen, written in place by proRowBands - see ProRowBands. */
   private readonly rowBands: ProRowBands = {
     axis: null,
@@ -4432,6 +4469,20 @@ export class ComposerRenderer {
     //never more than the zone's own count, which the line above the key grew every view to
     this.ensureBandCapacity(count);
     return bands;
+  }
+
+  /**
+   * Makes every view of the pool hold as many note sprites as `grown` has just grown to, in this one
+   * paint, parked on the note texture it grew its last on - see noteCapacity. A parked sprite is
+   * drawn off the canvas, so the picture is the one the views drew growing one by one.
+   */
+  private ensureNoteCapacity(grown: ColumnView): void {
+    const texture = grown.lastNoteTexture();
+    if (texture === null) return;
+    this.noteCapacity = grown.noteCapacity;
+    this.noteGrowTexture = texture;
+    const views = this.columnViews;
+    for (let i = 0; i < views.length; i++) views[i].growNotes(this.noteCapacity, texture);
   }
 
   /**
@@ -9645,6 +9696,9 @@ export class ComposerRenderer {
     //...with the row bands in them, which repeat the hatch of the cache going away: the views the
     //pool makes next take the new cache's, as many as bandCapacity says
     this.columnViews.length = 0;
+    //...and the note sprites they were grown to, on a texture of the cache going away
+    this.noteCapacity = 0;
+    this.noteGrowTexture = null;
     //...and the parameter object the last paint was handed, which still names the cache going away
     this.paintParams = null;
     // The pool and the paint baseline describe the same thing - "this window has been painted for
@@ -9730,6 +9784,7 @@ export class ComposerRenderer {
       params.pro = pro;
     }
     view.paint(params);
+    if (view.noteCapacity > this.noteCapacity) this.ensureNoteCapacity(view);
     this.paintTails(view, index, sizes, pro);
     // Recorded with the pixels, in one place, rather than by whoever asked for the paint - and
     // written into the view's own key, which a paint does not replace (see ColumnPaintKey).
