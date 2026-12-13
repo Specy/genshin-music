@@ -101,9 +101,18 @@ const pixi = vi.hoisted(() => {
         zIndex = 0
         alpha = 1
 
-        addChild<T extends FakeContainer>(child: T): T {
-            this.children.push(child)
+        //variadic like pixi's own: the column pool adds its two half-containers in one call
+        addChild<T extends FakeContainer>(child: T, ...more: FakeContainer[]): T {
+            this.children.push(child, ...more)
             return child
+        }
+
+        //the column pool puts its newer generation's half on top this way
+        swapChildren(child: FakeContainer, child2: FakeContainer): void {
+            const index = this.children.indexOf(child)
+            const index2 = this.children.indexOf(child2)
+            this.children[index] = child2
+            this.children[index2] = child
         }
 
         addChildAt<T extends FakeContainer>(child: T, index: number): T {
@@ -249,6 +258,7 @@ import {ComposedSong} from '$core/Songs/ComposedSong.svelte'
 import {ComposerRenderer, type ComposerRendererState} from '$cmp/pages/Composer/ComposerRenderer'
 import {COMPOSER_TIMELINE_MINIMAP_CONFIG} from '$cmp/pages/Composer/composerTimelineMinimap'
 import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
+import {PARKED_X} from '$cmp/pixiSpriteSlots'
 
 afterEach(() => {
     for (const application of pixi.applications) application.ticker.destroy()
@@ -477,12 +487,30 @@ describe('ComposerRenderer rendering', () => {
         renderer.update(playing)
         await vi.advanceTimersByTimeAsync(32)
         expect(first.render).toHaveBeenCalled()
+        //THE COLUMN POOL: the notes group holds its two half-containers, and they the ring of views
+        const notesGroup = first.stage.children[0]
+        const halves = [...notesGroup.children]
+        expect(halves).toHaveLength(2)
+        const viewsOf = (group: {children: {children: {x: number}[]}[]}) =>
+            group.children.flatMap(half => half.children)
+        const viewsBefore = viewsOf(notesGroup)
+        expect(viewsBefore.length).toBeGreaterThan(0)
 
         first.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
         await vi.advanceTimersByTimeAsync(WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS + 100)
         expect(pixi.applications).toHaveLength(2)
         const replacement = pixi.applications[1]
         const firstRenders = first.render.mock.calls.length
+        //...is DROPPED with the lost context's textures and made again from the new cache: the same
+        //group and halves on the new stage, a ring of the same size, and none of the old views
+        expect(replacement.stage.children[0]).toBe(notesGroup)
+        expect(notesGroup.children).toEqual(halves)
+        const viewsAfter = viewsOf(notesGroup)
+        expect(viewsAfter).toHaveLength(viewsBefore.length)
+        for (const view of viewsAfter) expect(viewsBefore).not.toContain(view)
+        //...and it draws again: some of its views are not parked (this file measures no canvas, so
+        //where they stand is test/composerRenderer.test.ts's to state)
+        expect(viewsAfter.some(view => view.x !== PARKED_X)).toBe(true)
 
         //the glide goes on through the swap: a later column's travel, on the same loop
         renderer.update({...playing, selected: 1, playbackColumnStartMs: performance.now()})

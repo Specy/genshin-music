@@ -36,8 +36,9 @@ const isRowBandWidth = (width: number) =>
  *
  * What this file does NOT distinguish, said here rather than left to be rediscovered: `>` versus
  * `!==` while the object half is present (a given column's counter only increments, so the two
- * cannot differ), and clearing a released view's key (redundant against the renderer painting every
- * view it acquires). Both are pinned only in the forms above, and the renderer says so at each.
+ * cannot differ), and clearing a parked view's key (redundant against the renderer painting every
+ * view the pool hands to a new column). Both are pinned only in the forms above, and the renderer
+ * says so at each.
  *
  * THE SILENT FAILURE MODE the pool introduces is a reused view showing something its previous
  * occupant left behind - a texture, an alpha, a note sprite that should have been hidden. Nothing
@@ -205,7 +206,20 @@ const counters = vi.hoisted(() => ({
     constructed: {containers: 0, sprites: 0, graphics: 0, texts: 0},
     destroyed: {containers: 0, sprites: 0, graphics: 0, texts: 0},
     graphicsClears: 0,
+    /**
+     * THE CHANGES OF STRUCTURE made under `watched` (a node and everything below it), by kind - each
+     * of them is what makes pixi rebuild a render group's whole instruction set on its next render
+     * (RenderGroup.structureDidChange: a child added, removed or swapped, a `visible` flipped).
+     * Counted only while `watched` is set, which is how a test points it at the notes group.
+     */
+    watched: null as unknown,
+    structure: {added: 0, removed: 0, swapped: 0, visibleFlips: 0},
     reset() {
+        this.watched = null
+        this.structure.added = 0
+        this.structure.removed = 0
+        this.structure.swapped = 0
+        this.structure.visibleFlips = 0
         this.constructed.containers = 0
         this.constructed.sprites = 0
         this.constructed.graphics = 0
@@ -269,7 +283,6 @@ const pixi = vi.hoisted(() => {
          * this holds is which node the renderer pointed at, which is the half a defect can move.
          */
         mask: unknown = null
-        visible = true
         destroyed = false
         /**
          * Whether enableRenderGroup() was called on this container. Recorded rather than modelled:
@@ -286,8 +299,30 @@ const pixi = vi.hoisted(() => {
         clears = 0
         readonly listeners = new Map<string, ((event: FakePointerEvent) => void)[]>()
 
+        private shown = true
+
         constructor() {
             counters.constructed.containers++
+        }
+
+        /** Whether this node is `watched` or below it - see counters.structure. */
+        private watched(): boolean {
+            for (let node: FakeContainer | null = this; node; node = node.parent) {
+                if (node === counters.watched) return true
+            }
+            return false
+        }
+
+        //an ACCESSOR so that a flip can be counted: pixi's own setter returns at once on an unchanged
+        //value and marks the render group's structure as changed on a real one
+        get visible(): boolean {
+            return this.shown
+        }
+
+        set visible(value: boolean) {
+            if (value === this.shown) return
+            this.shown = value
+            if (this.watched()) counters.structure.visibleFlips++
         }
 
         //VARIADIC LIKE pixi's own (`addChild(...children)`, returning the first): a renderer that
@@ -297,6 +332,7 @@ const pixi = vi.hoisted(() => {
             for (const each of [child, ...more]) {
                 this.children.push(each)
                 each.parent = this
+                if (this.watched()) counters.structure.added++
             }
             return child
         }
@@ -304,7 +340,17 @@ const pixi = vi.hoisted(() => {
         addChildAt<T extends FakeContainer>(child: T, index: number): T {
             this.children.splice(index, 0, child)
             child.parent = this
+            if (this.watched()) counters.structure.added++
             return child
+        }
+
+        //pixi's own (childrenHelperMixin): the two trade places, and the group's structure changed
+        swapChildren(child: FakeContainer, child2: FakeContainer): void {
+            const at = this.children.indexOf(child)
+            const at2 = this.children.indexOf(child2)
+            this.children[at] = child2
+            this.children[at2] = child
+            if (this.watched()) counters.structure.swapped++
         }
 
         //the carried note's layer is put on the stage just above the playhead (mountCarryLayer)
@@ -314,13 +360,17 @@ const pixi = vi.hoisted(() => {
 
         removeChild<T extends FakeContainer>(child: T): T {
             const at = this.children.indexOf(child)
-            if (at !== -1) this.children.splice(at, 1)
+            if (at !== -1) {
+                if (this.watched()) counters.structure.removed++
+                this.children.splice(at, 1)
+            }
             child.parent = null
             return child
         }
 
         removeChildren(): FakeContainer[] {
             this.clears++
+            if (this.watched()) counters.structure.removed += this.children.length
             const children = this.children
             this.children = []
             for (const child of children) child.parent = null
@@ -810,6 +860,7 @@ import {
 //the slicing thresholds themselves, so the timing rows below state the CONTRACT (work is yielded,
 //the sprite appears once the slices have run) instead of hard-coding whatever the knobs are today
 import {COMPOSER_TIMELINE_MINIMAP_CONFIG} from '$cmp/pages/Composer/composerTimelineMinimap'
+import {PARKED_X} from '$cmp/pixiSpriteSlots'
 //the type of what the mock above records: the real class, through its recording subclass
 import type {FrameLoop} from '$core/FrameLoop'
 //the two ends of the canvas the three DOM timeline buttons stand on, which the renderer holds the
@@ -1322,9 +1373,9 @@ interface PaintedColumn {
     x: number
     y: number
     /**
-     * The container's own presentation. A pooled view is released and re-acquired rather than
-     * rebuilt, so these are where a release that hid or faded a view - without a paint that undoes
-     * it - shows up.
+     * The container's own presentation. A pooled view is parked and handed to another column
+     * rather than rebuilt, so these are where a park that hid or faded a view - without a paint
+     * that undoes it - shows up.
      */
     alpha: number
     visible: boolean
@@ -1433,6 +1484,12 @@ interface Harness {
     windowSize(): number
     /** The column indices the pool currently has on screen, derived from the containers' x. */
     attachedColumns(): number[]
+    /** How many views the column pool holds, drawn and parked: its whole ring (OrdinalSlots). */
+    poolSize(): number
+    /** The notes group itself, the render group the column pool lives in. */
+    notesGroup(): SceneNode
+    /** The renderer, for the rows that have to reach the pool's own room (columnSlots). */
+    renderer: ComposerRenderer
     /** Everything on screen, as values. */
     paintedScene(): PaintedScene
     /** The kind of every child of every drawn column view, in the order pixi draws them. */
@@ -1592,9 +1649,36 @@ function nameTexture(slots: Map<unknown, string>, texture: {textureId: number} |
     return slots.get(texture) ?? NOT_IN_THE_CURRENT_CACHE
 }
 
-/** A sprite of a column view. Hidden reads as null - see PaintedSprite. */
+/**
+ * WHETHER A NODE OF THE COLUMN POOL DRAWS: shown and not PARKED. The pool takes a view off the
+ * canvas, and a view takes a child it does not need, by moving it to PARKED_X rather than by hiding
+ * it (src/lib/components/pixiSpriteSlots.ts: a hidden node rebuilds the render group's instructions,
+ * a moved one does not), so a parked node draws nothing exactly as a hidden one does and reads the
+ * same here. Nothing weaker: a node at any other x, hidden or not, is read as it is.
+ */
+function draws(node: SceneNode): boolean {
+    return node.visible && node.x !== PARKED_X
+}
+
+/**
+ * Every view of the column pool, drawn or parked, in the order pixi draws them. The notes group
+ * holds the pool's two half-containers (OrdinalSlots), each holding its views in slot order, so the
+ * flattened walk is the draw order - which is what the scene's ascending column order is read off.
+ */
+function poolViews(notesColumns: SceneNode): SceneNode[] {
+    const views: SceneNode[] = []
+    for (const half of notesColumns.children) for (const view of half.children) views.push(view)
+    return views
+}
+
+/** The pool's views that draw, in draw order: the columns of the scene. */
+function drawnViews(notesColumns: SceneNode): SceneNode[] {
+    return poolViews(notesColumns).filter(draws)
+}
+
+/** A sprite of a column view. Hidden or parked reads as null - see PaintedSprite and draws(). */
 function describeSprite(child: SceneNode, slots: Map<unknown, string>): PaintedSprite {
-    if (!child.visible) return null
+    if (!draws(child)) return null
     return {
         texture: nameTexture(slots, child.texture) ?? 'none',
         x: child.x,
@@ -1890,11 +1974,10 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
      * been painted - as of the start of the last push.
      *
      * Keyed by the Graphics OBJECT and not by column index, because a view outlives its index: it
-     * is released into the free list when its column leaves the window and re-acquired for whatever
-     * column needs one later. It cannot be painted while it is parked there (paintColumn only ever
-     * paints a view it has just put in the on-screen map), so the value recorded while it was last
-     * attached is still current when it comes back - which is what makes a returning view read as
-     * "painted" exactly when the update that brought it back painted it.
+     * is parked when its column leaves the window and handed to the column that takes its place in
+     * the pool's ring later. The baseline is taken over every view of the pool, parked ones
+     * included, so a view that comes back reads as "painted" exactly when the update that brought
+     * it back painted it.
      */
     const paintsPerView = new WeakMap<SceneNode, number>()
 
@@ -1910,10 +1993,11 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
         context,
         push() {
             const before = measure()
-            //the baseline, taken over the views ATTACHED NOW: it covers repaints that happened
-            //outside a push() as well (a resize, a theme change - both debounced timers this file
-            //drives forward), which would otherwise read as paints of the update below
-            for (const column of notesColumns.children) {
+            //the baseline, taken over EVERY VIEW OF THE POOL NOW, drawn or parked: it covers
+            //repaints that happened outside a push() as well (a resize, a theme change - both
+            //debounced timers this file drives forward), which would otherwise read as paints of the
+            //update below
+            for (const column of poolViews(notesColumns)) {
                 paintsPerView.set(tailGraphicsOf(column), tailGraphicsOf(column).clears)
             }
             renderer.update(state())
@@ -1927,11 +2011,14 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
                 (after.addPageClears - before.addPageClears)
             const {columnWidth} = geometry()
             const paintedColumns: number[] = []
-            for (const column of notesColumns.children) {
+            for (const column of poolViews(notesColumns)) {
                 const tails = tailGraphicsOf(column)
-                //a view with no entry has never been attached at the start of a push - it was
+                //a view with no entry was not in the pool at the start of a push - it was
                 //constructed during this update, and its first paint is the one being measured
                 if (tails.clears > (paintsPerView.get(tails) ?? 0)) {
+                    //and every view this update painted draws: a paint that the same update then
+                    //parked is a paint of a column outside the window
+                    expect(draws(column)).toBe(true)
                     paintedColumns.push(Math.round(column.x / columnWidth))
                 }
             }
@@ -1939,8 +2026,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
             //the two readings of one thing, cross-checked: the global clear count says HOW MANY
             //columns were painted, the per-view walk says WHICH. They disagree on a paint this walk
             //cannot attribute - a column painted twice in one update, or a view painted and then
-            //released before the walk sees it (the renderer releases BEFORE it paints, so that
-            //ordering is a claim in its own right).
+            //destroyed before the walk sees it.
             expect(paintedColumns).toHaveLength(columnPaints)
             return {
                 renders: after.renders - before.renders,
@@ -1959,8 +2045,11 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
             return drawnColumns().length
         },
         attachedColumns() {
-            return notesColumns.children.map(columnIndex)
+            return drawnViews(notesColumns).map(columnIndex)
         },
+        poolSize: () => poolViews(notesColumns).length,
+        notesGroup: () => notesColumns,
+        renderer,
         paintedScene() {
             const slots = textureSlots(currentCache())
             const columnWidth = geometry().columnWidth
@@ -1984,7 +2073,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
                     //recorder has the canvas hidden - see ComposerRenderer.drawNotesStage.
                     columns: !notesColumns.visible
                         ? []
-                        : notesColumns.children.map(column => describeColumn(column, slots, columnWidth)),
+                        : drawnViews(notesColumns).map(column => describeColumn(column, slots, columnWidth)),
                     //the line the columns scroll under. It is NOT gated on notesColumns.visible
                     //above: it hangs off the stage rather than off the column container, so hiding
                     //the columns for an audio recording leaves it drawn, and the rows that hide
@@ -2016,7 +2105,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
             ops: [...(viewportClip.ops ?? [])],
         }),
         columnChildKinds() {
-            return notesColumns.children.map(column => column.children.map(child => child.kind))
+            return drawnViews(notesColumns).map(column => column.children.map(child => child.kind))
         },
         scrollPosition() {
             const {canvasWidth, columnWidth} = geometry()
@@ -2227,7 +2316,7 @@ function expectedTails(context: Context, index: number, geometry: Geometry, acce
  *
  * The rules, in one place:
  *  - a column view sits at `columnWidth * index`, at y 0, fully opaque and shown - a view that came
- *    back out of the free list having been hidden, faded or displaced fails here;
+ *    back from being parked hidden, faded or displaced fails here;
  *  - its children all draw from the view's own origin, except a note sprite, which takes the y of
  *    the display row it is on;
  *  - every 4th column is drawn from the LARGER texture variants (the beat tick), and a column with
@@ -2772,7 +2861,7 @@ const REPAINTS: RepaintCase[] = [
     // ---- the playback tick -------------------------------------------------------------------
     {
         //THE case this phase exists for: one column enters the window and is painted, one leaves
-        //and is released, the two columns whose selection flag flipped get their overlay reset, and
+        //and is parked, the two columns whose selection flag flipped get their overlay reset, and
         //the timeline content is not touched at all
         what: 'selected moves by one',
         change: context => {
@@ -2785,7 +2874,7 @@ const REPAINTS: RepaintCase[] = [
     },
     {
         //the same tick with the window already clamped at the song end: a column leaves and NONE
-        //enters, so nothing is repainted at all - the acquire side is driven by the window, not by
+        //enters, so nothing is repainted at all - what is painted is driven by the window, not by
         //the size of the step
         what: 'selected moves by one against the end of the song',
         setup: context => {
@@ -2799,8 +2888,8 @@ const REPAINTS: RepaintCase[] = [
         timelineRebuilds: 0,
     },
     {
-        //a jump larger than the window (wheel, drag, breakpoint navigation): every view is released
-        //and re-acquired, which is the general form the +1 case is the cheapest instance of
+        //a jump larger than the window (wheel, drag, breakpoint navigation): every view is parked
+        //or handed to a new column, which is the general form the +1 case is the cheapest instance of
         what: 'selected jumps past the whole window',
         change: context => {
             context.song.selected += 50
@@ -3097,7 +3186,7 @@ describe('ComposerRenderer repaints from a diff of two moments, on one stable so
                     paintedColumns,
                     timelineRebuilds: testCase.timelineRebuilds,
                     //the pool is warm after the baseline push, so no row may grow it or throw it
-                    //away - a released view is reused, never destroyed
+                    //away - a parked view is reused, never destroyed
                     viewsCreated: 0,
                     viewsDestroyed: 0,
                 })
@@ -3179,14 +3268,14 @@ interface WindowCase {
  * is the thing deciding whether it is painted.
  *
  * This is the sequence the phase-4 skip is easiest to get wrong on, and none of the scrolling rows
- * below reach it. A released view keeps every pixel it painted and waits outside the scene graph,
- * where an unconditional repaint - which repaints the WINDOW - cannot reach it. Its column's own
- * counter has not moved either, so a skip that could consult a parked view's key would skip it on
- * the way back in and leave the old layer's note textures, the old roster's dimming, a missing
- * breakpoint marker, a stale overlay or the wrong bar grouping on screen indefinitely. Two things
- * rule that out, and these rows pass against either alone: a returning column has no view in the
- * on-screen map, so it is acquired and painted by its acquirer before any key is consulted, and
- * ComposerRenderer.releaseColumnView nulls the key as well. The whole scene is compared against the
+ * below reach it. A parked view keeps every pixel it painted and waits off the canvas, where an
+ * unconditional repaint - which repaints the WINDOW - cannot reach it. Its column's own counter has
+ * not moved either, so a skip that could consult a parked view's key would skip it on the way back
+ * in and leave the old layer's note textures, the old roster's dimming, a missing breakpoint
+ * marker, a stale overlay or the wrong bar grouping on screen indefinitely. Two things rule that
+ * out, and these rows pass against either alone: the pool holds no view for a returning column
+ * (OrdinalSlots.holding), so it is painted before any key is consulted, and ColumnView.park nulls
+ * the key as well. The whole scene is compared against the
  * rules afterwards, so whichever kind of staleness it would be shows up.
  */
 function parkedAcross(what: string, change: (harness: Harness) => void): WindowCase {
@@ -3813,11 +3902,22 @@ describe('the pooled column views', () => {
     it('a steady-state playback tick constructs and destroys nothing', async () => {
         const harness = await mount()
         try {
-            //warm the pool past the point where any view still has to grow its note-sprite array
-            for (let tick = 0; tick < 20; tick++) {
+            //warm the pool past the point where any view still has to grow its note-sprite array.
+            //The pool makes its whole ring - about twice the window - at its first paint, and a view
+            //first painted is one that may grow, so the warm-up walks the window back by its own
+            //width and then forward past where it began: the columns it draws on the way are more
+            //than the ring has places, so every view has been painted
+            for (let tick = 0; tick < 26; tick++) {
+                harness.context.song.selected -= 1
+                harness.push()
+            }
+            const lowest = harness.drawnColumns()[0]
+            for (let tick = 0; tick < 46; tick++) {
                 harness.context.song.selected += 1
                 harness.push()
             }
+            const highest = harness.drawnColumns()[harness.windowSize() - 1]
+            expect(harness.poolSize()).toBeLessThanOrEqual(highest - lowest + 1)
             counters.reset()
             //THE WITNESS: every measured tick has to actually paint. Without it this test passes
             //when the renderer paints nothing at all - no cache, a hidden stage, an empty window -
@@ -3869,7 +3969,7 @@ describe('the pooled column views', () => {
     it('stay in ascending column order however the window got there', async () => {
         const harness = await mount()
         try {
-            //forward, backward and a jump: the release/acquire pass reaches the same arrangement
+            //forward, backward and a jump: the pool's paint reaches the same arrangement
             //from every direction, which is what makes the pooled scene graph the tree a full
             //rebuild would have built
             for (const step of [1, 1, -1, -1, -1, 30, -60, 4]) {
@@ -3890,14 +3990,18 @@ describe('the pooled column views', () => {
             const before = harness.currentCache()
             const dropped = harness.push()
             expect(dropped.viewsDestroyed).toBe(0)
+            const ring = harness.poolSize()
             counters.reset()
             await harness.resize()
             //every view held textures from the previous ComposerCache, which is destroyed 500ms
             //after the new one is built - a surviving pool would be pointing at destroyed GPU
             //resources. So: destroyed, rebuilt, and repainted from the NEW cache's textures.
             expect(harness.currentCache()).not.toBe(before)
-            expect(counters.destroyed.containers).toBe(harness.windowSize())
-            expect(counters.constructed.containers).toBe(harness.windowSize())
+            //the WHOLE RING, drawn and parked: the pool makes it at its first paint and keeps it
+            //(OrdinalSlots), so that is what goes with the cache and what the repaint makes again
+            expect(counters.destroyed.containers).toBe(ring)
+            expect(counters.constructed.containers).toBe(harness.poolSize())
+            expect(harness.poolSize()).toBe(ring)
             const textures = harness
                 .paintedScene()
                 .notes.columns.flatMap(column =>
@@ -3914,19 +4018,293 @@ describe('the pooled column views', () => {
         }
     })
 
-    it('are destroyed on teardown, including the ones parked outside the scene graph', async () => {
+    it('are destroyed on teardown, the parked ones of the ring included', async () => {
         const harness = await mount()
         try {
-            //release most of the window into the free list, where app.destroy({children: true})
-            //cannot reach it - a released view has no parent at all
+            //park most of the window
             harness.context.song.selected += 50
             harness.push()
             counters.reset()
         } finally {
             harness.destroy()
         }
-        //the whole pool: the window on screen plus everything on the free list
-        expect(counters.destroyed.containers).toBeGreaterThanOrEqual(COLUMNS_PER_CANVAS + 3)
+        //the whole pool: the window on screen plus every parked view of the ring
+        expect(counters.destroyed.containers).toBeGreaterThanOrEqual(2 * (COLUMNS_PER_CANVAS + 3))
+    })
+})
+
+/**
+ * THE COLUMN POOL KEPT BY INDEX (ComposerRenderer.columnSlots, an OrdinalSlots): a column keeps one
+ * view while it is drawn, one entering the window takes the view at its place in the ring and one
+ * leaving it parks its view, so crossing a column changes no structure of the notes group - which
+ * is what made pixi rebuild that group's instructions once or twice per column crossed when views
+ * were added and removed.
+ *
+ * WHAT IT MUST NOT CHANGE is the order the columns are drawn in, which is ascending index order: a
+ * view's sprites can reach past its column's edge, so which of two neighbours is on top is part of
+ * the picture. The pool keeps it through its two half-containers, swapped once a generation. These
+ * rows read the flattened draw order of the views that draw (drawnViews) after every step of a long
+ * run and compare the picture with a freshly mounted renderer's wherever the canvas rests.
+ */
+describe('the column pool kept by index', () => {
+    /** The drawn columns, in draw order: ascending, contiguous, and the window at this position. */
+    function expectAscending(harness: Harness, atDefaultSize = true) {
+        if (!atDefaultSize) {
+            //the column width is not the file's own here, so the order is read off the views' x:
+            //each one column width right of the one drawn before it
+            const xs = drawnViews(harness.notesGroup()).map(view => view.x)
+            expect(xs.length).toBeGreaterThan(1)
+            const step = xs[1] - xs[0]
+            expect(step).toBeGreaterThan(0)
+            for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBe(step)
+            return
+        }
+        const drawn = harness.attachedColumns()
+        expect(drawn.length).toBeGreaterThan(0)
+        for (let i = 1; i < drawn.length; i++) expect(drawn[i]).toBe(drawn[i - 1] + 1)
+        if (!atDefaultSize) return
+        const position = harness.scrollPosition()
+        const window: number[] = []
+        for (let i = 0; i < harness.context.song.columns.length; i++) {
+            if (isColumnVisible(i, position, WINDOW_GEOMETRY)) window.push(i)
+        }
+        expect(drawn).toEqual(window)
+    }
+
+    /** The notes scene a renderer freshly mounted at this state draws, against this one's. */
+    async function expectFreshMount(harness: Harness) {
+        const reference = await mount(harness.context)
+        try {
+            expect(harness.paintedScene().notes).toEqual(reference.paintedScene().notes)
+        } finally {
+            reference.destroy()
+        }
+    }
+
+    /** Frames for `ms`, the draw order checked after each one. */
+    async function framesFor(harness: Harness, ms: number) {
+        for (let elapsed = 0; elapsed < ms; elapsed += 16) {
+            await vi.advanceTimersByTimeAsync(Math.min(16, ms - elapsed))
+            expectAscending(harness)
+        }
+    }
+
+    /** A gesture settled where it published last: the state catches up, as Composer.svelte's would. */
+    function adoptLastPublished(harness: Harness) {
+        const last = harness.selectColumnCalls[harness.selectColumnCalls.length - 1]
+        if (last !== undefined) harness.context.song.selected = last.index
+        harness.push()
+    }
+
+    it('is sized from the widest window, and holds a whole ring of views', async () => {
+        const harness = await mount()
+        try {
+            harness.push()
+            //windowCapacity: the columns a canvas holds, the bleed either side, and one for the
+            //fractional position - and the ring is twice that
+            const capacity = Math.ceil(CANVAS_WIDTH / COLUMN_WIDTH) + 2 * 2 + 1
+            expect(harness.poolSize()).toBe(2 * capacity)
+            //every window this canvas can draw, gliding or not, is narrower than the room
+            for (let position = 0; position < 100; position += 0.25) {
+                let drawn = 0
+                for (let i = 0; i < 100; i++) if (isColumnVisible(i, position, WINDOW_GEOMETRY)) drawn++
+                expect(drawn).toBeLessThanOrEqual(capacity)
+            }
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('draws the shown columns in ascending order at every step of a long run, and what a fresh mount draws at every rest', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        const previousAccent = ThemeProvider.get('accent').hex()
+        try {
+            harness.push()
+            expectAscending(harness)
+            await expectFreshMount(harness)
+            const song = harness.context.song
+            const props = harness.context.props
+            const WHOLE = Math.round(60000 / BPM)
+
+            //PLAYBACK AT AN ORDINARY PACE: a tick per column, on the beat
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            for (let column = 0; column < 8; column++) {
+                await framesFor(harness, WHOLE)
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                expectAscending(harness)
+            }
+            //...AND AT A FAST ONE: a column every 34ms, two frames or fewer each
+            for (let column = 0; column < 20; column++) {
+                await framesFor(harness, 34)
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                expectAscending(harness)
+            }
+            //stopped mid-glide: the canvas eases home to `selected`
+            props.isPlaying = false
+            harness.push()
+            await framesFor(harness, 400)
+            await expectFreshMount(harness)
+
+            //A DRAG BACK AND FORTH, with the frames between the moves
+            const middle = CANVAS_WIDTH / 2
+            for (const direction of [1, -1]) {
+                harness.pressPointerOverNotes(middle)
+                for (let move = 1; move <= 12; move++) {
+                    harness.movePointerOverNotes(middle + direction * move * 40)
+                    await framesFor(harness, 16)
+                }
+                //held still long enough that the release reads no speed and settles
+                await framesFor(harness, 160)
+                harness.releasePointerOverNotes(middle + direction * 12 * 40)
+                await framesFor(harness, 400)
+                adoptLastPublished(harness)
+                expectAscending(harness)
+                await expectFreshMount(harness)
+            }
+
+            //THE WHEEL, both ways
+            for (const deltaY of [45, -45]) {
+                for (let event = 0; event < 10; event++) {
+                    harness.wheelOverNotes(deltaY)
+                    await framesFor(harness, 16)
+                }
+                await framesFor(harness, WHEEL_SETTLE_IDLE_MS + SCROLL_EASE_MS + 200)
+                adoptLastPublished(harness)
+                expectAscending(harness)
+                await expectFreshMount(harness)
+            }
+
+            //JUMPS FAR AWAY - a breakpoint, a selection - each way, nothing of the window kept
+            for (const selected of [42, 88, 3, 60]) {
+                song.selected = selected
+                harness.push()
+                await framesFor(harness, 300)
+                await expectFreshMount(harness)
+            }
+
+            //AN EDIT that adds held notes reaching across the window, then takes them away
+            song.addNoteAt(57, 0, numberOf(12, 0), 6)
+            song.addNoteAt(62, 1, numberOf(12, 1), 4)
+            harness.push()
+            expectAscending(harness)
+            await expectFreshMount(harness)
+            song.removeNoteAt(57, 0, numberOf(12, 0))
+            song.setNoteSpan(62, 1, numberOf(12, 1), 1)
+            harness.push()
+            expectAscending(harness)
+            await expectFreshMount(harness)
+
+            //A RESIZE to another window and back: the pool is dropped and made for each
+            await harness.resize({width: 1400, height: 900})
+            expectAscending(harness, false)
+            await harness.resize({width: 1920, height: 1080})
+            expectAscending(harness)
+            await expectFreshMount(harness)
+
+            //A THEME CHANGE, which rebuilds the cache and the pool with it
+            ThemeProvider.set('accent', '#123456')
+            await vi.advanceTimersByTimeAsync(150)
+            expectAscending(harness)
+            await expectFreshMount(harness)
+
+            //A RECORDING, which hides the stage and keeps the pool, and repaints it whole after
+            props.isRecordingAudio = true
+            harness.push()
+            song.selected += 5
+            harness.push()
+            props.isRecordingAudio = false
+            harness.push()
+            await framesFor(harness, 300)
+            await expectFreshMount(harness)
+        } finally {
+            harness.destroy()
+            ThemeProvider.set('accent', previousAccent)
+        }
+    })
+
+    it('grows by its own reseat when a window is wider than its room, drawing the same picture', async () => {
+        const harness = await mount()
+        try {
+            harness.push()
+            const ring = harness.poolSize()
+            //a room far narrower than the window: the next paint finds the window too wide
+            harness.renderer['columnSlots'].reserve(4)
+            counters.reset()
+            harness.context.song.selected += 1
+            harness.push()
+            expect(harness.poolSize()).toBeGreaterThanOrEqual(2 * harness.windowSize())
+            //the views of the old ring are handed out again before any is made
+            expect(counters.destroyed.containers).toBe(0)
+            expect(counters.constructed.containers).toBe(Math.max(0, harness.poolSize() - ring))
+            expectAscending(harness)
+            expect(harness.paintedScene()).toEqual(expectedScene(harness.context, harness.geometry()))
+            //...and a window that moves on keeps its views
+            counters.reset()
+            harness.context.song.selected += 1
+            expect(harness.push()).toMatchObject({columnPaints: 1, viewsCreated: 0, viewsDestroyed: 0})
+            expectAscending(harness)
+            await expectFreshMount(harness)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('changes no structure of the notes group while it glides, but the generation swap', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        try {
+            harness.push()
+            const song = harness.context.song
+            const props = harness.context.props
+            //every view of the ring painted once, so none still grows a note sprite
+            for (let step = 0; step < 26; step++) {
+                song.selected -= 1
+                harness.push()
+            }
+            for (let step = 0; step < 26; step++) {
+                song.selected += 1
+                harness.push()
+            }
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE)
+            const capacity = harness.poolSize() / 2
+            const drawnBefore = harness.attachedColumns()
+            counters.watched = harness.notesGroup()
+            for (let column = 0; column < 40; column++) {
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                await vi.advanceTimersByTimeAsync(WHOLE)
+            }
+            const drawnAfter = harness.attachedColumns()
+            //not vacuous: forty columns crossed, the window moved by them
+            expect(drawnAfter[0] - drawnBefore[0]).toBe(40)
+            const lastBefore = drawnBefore[drawnBefore.length - 1]
+            const lastAfter = drawnAfter[drawnAfter.length - 1]
+            //the newest generation's half goes on top once every `capacity` columns
+            const swaps = Math.floor(lastAfter / capacity) - Math.floor(lastBefore / capacity)
+            expect(swaps).toBeGreaterThan(0)
+            expect({added: counters.structure.added, removed: counters.structure.removed, swapped: counters.structure.swapped})
+                .toEqual({added: 0, removed: 0, swapped: swaps})
+        } finally {
+            harness.destroy()
+        }
     })
 })
 
@@ -8333,17 +8711,17 @@ describe('the Pro View pointer', () => {
             numberAt,
             stripWidth: () => proStripWidth(rowHeight),
             noteSprites(columnIndex = song.selected): {y: number, height: number, visible: boolean}[] {
-                const column = notesColumns.children.find(
+                const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
                 return (column?.children.slice(4) ?? []).map(sprite => ({
                     y: sprite.y,
                     height: (sprite as unknown as {height: number}).height,
-                    visible: sprite.visible,
+                    visible: draws(sprite),
                 }))
             },
             tailRects(columnIndex = song.selected): number[][] {
-                const column = notesColumns.children.find(
+                const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
                 const tails = column?.children[3] as unknown as {ops?: unknown[][]} | undefined
@@ -8352,7 +8730,7 @@ describe('the Pro View pointer', () => {
                     .map(op => op.slice(1) as number[])
             },
             columnBackground(columnIndex = song.selected): {y: number, height: number} | null {
-                const column = notesColumns.children.find(
+                const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
                 const background = column?.children[0] as unknown as
@@ -10531,10 +10909,10 @@ describe('the Ruler Scrub', () => {
              * draws the tools-only state at 0.4 and nothing here selects a range).
              */
             overlayColumns: () =>
-                notesColumns.children
+                drawnViews(notesColumns)
                     .filter(column => {
                         const overlay = column.children[1]
-                        return overlay.visible && overlay.alpha === 0.8
+                        return draws(overlay) && overlay.alpha === 0.8
                     })
                     .map(column => Math.round(column.x / columnWidth()))
                     .sort((a, b) => a - b),

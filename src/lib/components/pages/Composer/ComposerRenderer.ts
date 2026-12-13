@@ -36,6 +36,7 @@ import { game } from '$game';
 import { noteLabelForDisplay } from '$lib/games/jianpu';
 import type { ControllerGlyph } from '$cmp/NoteLabel.svelte';
 import { inkScale } from '$cmp/utility/inkFit';
+import { OrdinalSlots, PARKED_X, type SlotKind } from '$cmp/pixiSpriteSlots';
 import { isMobile } from 'is-mobile';
 import Color, { type ColorInstance } from 'color';
 import {
@@ -814,7 +815,8 @@ const COAST_ARRIVAL_PX = 0.5;
  * What ComposerRenderer.overlayColumn holds when NO column carries the selected overlay, which is
  * the whole of R1's "the line and the highlight are mutually exclusive" in one value. A column index
  * is a non-negative array index, so `index === NO_OVERLAY_COLUMN` is false for every drawn column
- * and `columnViews.get(NO_OVERLAY_COLUMN)` is undefined - so paintColumn, paintSelectionOverlay and
+ * and the pool holds no view for it (`columnSlots.holding(NO_OVERLAY_COLUMN)` is undefined) - so
+ * paintColumn, paintSelectionOverlay and
  * syncOverlayColumn all need no mode test of their own.
  */
 const NO_OVERLAY_COLUMN = -1;
@@ -1699,10 +1701,15 @@ interface ScrollSegment {
 }
 
 /**
- * One column of the notes stage, owned by ComposerRenderer's pool and REUSED: acquired when a
- * column enters the drawn window, released back to the free list when it leaves, never destroyed
- * in between. Before the pool existed, drawNotesStage destroyed and rebuilt every display object
- * in the window on every update - ~276 of them per playback tick at the default columnsPerCanvas.
+ * One column of the notes stage, owned by ComposerRenderer's pool and REUSED: the pool is an
+ * OrdinalSlots keyed by the column's index (see ComposerRenderer.columnSlots), so a column keeps
+ * one view for as long as it is in the drawn window, a column entering the window takes the view
+ * at its place in the ring, and a column leaving it PARKS its view (park(), PARKED_X) - which stays
+ * a child of the notes group, so neither adds nor removes one. Views are destroyed only with the
+ * texture cache they borrow from. Before the pool existed, drawNotesStage destroyed and rebuilt
+ * every display object in the window on every update - ~276 of them per playback tick at the
+ * default columnsPerCanvas; before the views were kept by index, a view entering or leaving was
+ * added to or removed from the group, and pixi rebuilt the group's instructions for each.
  *
  * Four child slots are fixed for the life of the view - background, selection overlay, breakpoint
  * marker, tail Graphics - followed by note sprites grown on demand. THAT ORDER IS THE DRAW ORDER:
@@ -1739,26 +1746,25 @@ class ColumnView {
    * What this view last painted, or null for "there is nothing here to compare a column against".
    * Owned by ComposerRenderer rather than by paint(): it is written by paintColumn immediately
    * after paint() + paintTails, so the key and the pixels are recorded in one place, and cleared by
-   * releaseColumnView.
+   * park().
    *
-   * WHAT MAKES A NON-NULL KEY MEAN "this view is showing that column, at the index it is mapped to"
-   * is the acquire/paint pairing: columnIsAlreadyPainted only ever reads a view found in
-   * `columnViews`, a view only enters that map through acquireColumnView, and acquireColumnView's
-   * one caller is paintColumn, which paints it at that index and writes this field on the next
-   * line. So the key cannot describe a different column, a different index, or a moment before the
-   * view's current occupancy.
+   * WHAT MAKES A NON-NULL KEY MEAN "this view is showing that column, at the index it is held for"
+   * is the hold/paint pairing: columnIsAlreadyPainted only ever reads a view the pool says it
+   * HOLDS for that index (OrdinalSlots.holding), and the pool hands a view to a new index only
+   * through `show`, whose callers in ComposerRenderer.paintWindow paint every view they did not find
+   * held for its index, writing this field on the line after the paint. So the key cannot describe
+   * a different column, a different index, or a moment before the view's current occupancy.
    *
-   * It carries no index for that reason - the map key is the index - and the index-derived half of
-   * a column's paint (its x, its bar-group slot, the every-4th larger variant) cannot have moved
-   * under a view that has been at one map index since it was painted.
+   * It carries no index for that reason - the pool's ordinal is the index - and the index-derived
+   * half of a column's paint (its x, its bar-group slot, the every-4th larger variant) cannot have
+   * moved under a view that has been held for one index since it was painted.
    *
-   * CLEARING IT ON RELEASE IS REDUNDANT AGAINST THAT PAIRING, and kept anyway: a released view
-   * keeps every pixel it painted and can wait out arbitrarily many updates outside the scene graph,
-   * including the full repaints that would have corrected it, so if a future path ever acquired a
-   * view WITHOUT painting it, a stale key would be the difference between a repaint and another
-   * column's pixels. Stated as a redundancy rather than as the mechanism because no test in
-   * test/composerRenderer.test.ts distinguishes the two - measured: removing this line alone leaves
-   * the file green.
+   * CLEARING IT ON PARK IS REDUNDANT AGAINST THAT PAIRING, and kept anyway: a parked view keeps
+   * every pixel it painted and can wait out arbitrarily many updates off the canvas, including the
+   * full repaints that would have corrected it, so if a future path ever showed a view WITHOUT
+   * painting it, a stale key would be the difference between a repaint and another column's
+   * pixels. Stated as a redundancy rather than as the mechanism because no test in
+   * test/composerRenderer.test.ts distinguishes the two.
    */
   paintKey: ColumnPaintKey | null = null;
   private readonly background: Sprite;
@@ -1768,11 +1774,16 @@ class ColumnView {
   /** How many of noteSprites are currently shown; the rest are hidden, not removed. */
   private paintedNotes = 0;
 
-  constructor(cache: ComposerCacheData) {
-    this.background = new Sprite(cache.standard[0]);
-    this.overlay = new Sprite(cache.standard[2]);
+  /**
+   * `cache` is the texture cache the pool's first paint draws from (the pool makes its whole ring
+   * then, OrdinalSlots), so that a view's sprites start on textures of the cache the batch is
+   * already drawing. Undefined only if a view were made with no cache, which nothing paints.
+   */
+  constructor(cache: ComposerCacheData | undefined) {
+    this.background = new Sprite(cache?.standard[0]);
+    this.overlay = new Sprite(cache?.standard[2]);
     this.overlay.visible = false;
-    this.breakpointMarker = new Sprite(cache.breakpoints[1]);
+    this.breakpointMarker = new Sprite(cache?.breakpoints[1]);
     this.breakpointMarker.visible = false;
     this.container.addChild(this.background);
     this.container.addChild(this.overlay);
@@ -1786,8 +1797,8 @@ class ColumnView {
     // The other three of the container's own presentation properties, written for the same reason
     // the child properties below are: this object outlives the column it is painting for, and the
     // pool is keyed on it. Nothing in this class writes them elsewhere today, so these are writes
-    // of the values they already hold - which is the point: a release/acquire cycle that starts
-    // hiding or fading a view does not need a matching restore added somewhere else to be safe.
+    // of the values they already hold - which is the point: a park that starts hiding or fading a
+    // view does not need a matching restore added somewhere else to be safe.
     this.container.y = 0;
     this.container.alpha = 1;
     this.container.visible = true;
@@ -1938,6 +1949,19 @@ class ColumnView {
     return sprite;
   }
 
+  /**
+   * TAKEN OFF THE CANVAS when its column leaves the drawn window (the pool's SlotKind.park): moved
+   * to PARKED_X and left in the notes group, where it is still in its batch and draws nowhere -
+   * which costs pixi a transform update of this view, where removing it rebuilt the whole group's
+   * instructions. Its pointer state is not touched: the notes group hit-tests its own hitArea and
+   * none of its children (`interactiveChildren = false`). paint() writes `x` again, which is what
+   * brings it back. The key goes, for the reason paintKey gives.
+   */
+  park(): void {
+    this.container.x = PARKED_X;
+    this.paintKey = null;
+  }
+
   destroy(): void {
     // `context: true` also destroys the tail Graphics' own GraphicsContext (and its GPU geometry);
     // Container.destroy hands the same options to every child. There is no `texture` key, so the
@@ -1982,8 +2006,9 @@ export class ComposerRenderer {
   // Persistent scene objects, created once per renderer instance - in FIELD INITIALISERS rather than
   // in init(), which test/composerRenderer.test.ts relies on: it counts plain Container
   // constructions after mounting to mean "the pool grew", so a container built inside init() would
-  // read as a pooled view against nothing. notesColumnsContainer's children are the pooled
-  // ColumnViews currently on screen (see the pool below); timelineContentContainer's are rebuilt by
+  // read as a pooled view against nothing. notesColumnsContainer's children are the column pool's
+  // two half-containers, which hold every ColumnView the pool has made, drawn or parked (see the
+  // pool below, columnSlots); timelineContentContainer's are rebuilt by
   // drawTimelineStage, which only runs from draw() - on the full repaint and on the narrowed one
   // alike, which is why draw()'s own docstring lists the whole timeline rebuild among the things
   // narrowing does not save.
@@ -2081,7 +2106,7 @@ export class ComposerRenderer {
    * THE ADD-PAGE BUTTON past the last column (ADD_PAGE_FILL_ALPHA): the page-sized card in one
    * container on the notes stage, in BOTH views, and its plus in a second one (addPagePlusLayer). A
    * sibling of notesColumnsContainer rather than a child, because that container's children are the
-   * column pool in index order; so it is MOVED by its `x` on every scroll the way the Column Ruler's
+   * column pool's alone (columnSlots); so it is MOVED by its `x` on every scroll the way the Column Ruler's
    * content is (see syncAddPage), and redrawn only when the page's width, the region's height, the
    * view or the theme's ink changes.
    *
@@ -2494,20 +2519,35 @@ export class ComposerRenderer {
   private proViewLocked: boolean;
 
   /**
-   * The column pool. `columnViews` is what is ON SCREEN, keyed by column index; `freeColumnViews`
-   * holds detached views waiting to be reused. The invariant, maintained by acquire/release and
-   * nothing else: a view is in exactly one of the two, views in the map are children of
-   * notesColumnsContainer in ASCENDING INDEX ORDER, and views in the free list have no parent.
+   * THE COLUMN POOL, KEYED BY COLUMN INDEX (OrdinalSlots, src/lib/components/pixiSpriteSlots.ts):
+   * the drawn window is a contiguous ascending range of indexes, which is exactly the ordinal
+   * window that pool is made for. A column keeps one view for as long as it is drawn; one entering
+   * the window takes the view at its place in the ring and one leaving it parks its view, so a
+   * column crossed adds and removes no child of the notes group and changes nothing pixi has to
+   * rebuild its instructions for. Only paintWindow opens a paint of it.
    *
-   * Ascending order is not cosmetic bookkeeping - it is what makes the pooled scene graph the same
-   * tree the pre-pool rebuild produced, so "the pool changed nothing visible" is a claim about the
-   * tree rather than about columns happening not to overlap.
+   * DRAW ORDER IS ASCENDING INDEX ORDER, as it was when the views were kept in the group in counted
+   * order, and that is not cosmetic: a view's sprites can reach past its column's edge, so which of
+   * two neighbours is on top is part of the picture, and it is what makes the pooled scene graph
+   * draw what the pre-pool rebuild drew. The pool keeps it for every two indexes less than its size
+   * apart - its two half-containers, each in slot order, the newer generation's on top (see
+   * OrdinalSlots) - and the window is always narrower than that, since the pool is sized from the
+   * window's widest (windowCapacity) and grows by its own reseat if a window is ever wider.
    *
    * Every view holds textures from the CURRENT ComposerCache, so cache regeneration destroys the
-   * pool outright (dropColumnPool) rather than releasing it - see recalculateCacheAndSizes.
+   * pool's views outright (dropColumnPool) rather than parking them - see recalculateCacheAndSizes.
+   * Its two half-containers outlive that, in the notes group, empty until the next paint.
    */
-  private readonly columnViews = new Map<number, ColumnView>();
-  private readonly freeColumnViews: ColumnView[] = [];
+  private readonly columnKind: SlotKind<ColumnView> = {
+    //the whole ring is made at the pool's first paint, which only paints with a cache in hand
+    create: () => new ColumnView(this.cache?.cache),
+    node: (view) => view.container,
+    park: (view) => view.park(),
+    //nothing to give back: paint() writes the place park() took, and every property beside it
+    unpark: () => {},
+    destroy: (view) => view.destroy(),
+  };
+  private readonly columnSlots = new OrdinalSlots(this.notesColumnsContainer, 1, this.columnKind);
 
   private state: ComposerRendererState;
   /**
@@ -2918,13 +2958,14 @@ export class ComposerRenderer {
      * holds.
      *
      * What it costs back: the group cannot merge into the stage's batch, so the playhead and the
-     * timeline strip beside it are a second draw call. And a column entering or leaving the pool
-     * now sets structureDidChange on THIS group rather than on the stage's, so the instruction
-     * rebuild it forces no longer invalidates the playhead's - the pool churn is if anything
-     * cheaper than before.
+     * timeline strip beside it are a second draw call. And whatever changes the group's structure -
+     * the pool's generation swap once every pool-size columns, a cache rebuild's new ring - sets
+     * structureDidChange on THIS group rather than on the stage's, so the instruction rebuild it
+     * forces leaves the playhead's alone. A column entering or leaving the window changes no
+     * structure at all: its view is shown or parked in place (columnSlots).
      *
      * Not cacheAsTexture: that also enables a render group, but its texture is only refreshed by an
-     * explicit updateCacheTexture() call, so the pool adding and removing views would show stale
+     * explicit updateCacheTexture() call, so the pool painting and parking views would show stale
      * pixels until something asked.
      */
     this.notesColumnsContainer.enableRenderGroup();
@@ -3769,13 +3810,8 @@ export class ComposerRenderer {
     if (!this.notesApp || this.contextLost || this.replacingLostRenderer) return;
     const cacheData = this.cache?.cache;
     if (!cacheData || this.state.isRecordingAudio) return;
-    const pro = this.proGeometry();
-    const counterLimit = this.counterLimit();
     const { first, last } = this.visibleColumnRange();
-    this.releaseColumnViewsOutside(first, last);
-    for (let index = first; index <= last; index++) {
-      this.paintColumn(index, cacheData, this.columnSize, counterLimit, pro);
-    }
+    this.paintWindow(first, last, cacheData, 'all');
     this.syncOverlayColumn(cacheData);
     this.drawProZone();
     this.drawProArrows();
@@ -5165,9 +5201,11 @@ export class ComposerRenderer {
       // EVERY input to a pooled view changed here: the column geometry AND every texture it holds
       // (the old cache's textures are destroyed 500ms below, so a surviving pool would end up
       // pointing at destroyed GPU resources). Nothing in the state diff can see any of this - theme
-      // and resize have no props channel - so the pool is dropped outright rather than released for
-      // reuse, and draw() below repaints from nothing.
+      // and resize have no props channel - so the pool's views are dropped outright rather than
+      // parked for reuse, the pool is sized for the new window (windowCapacity), and draw() below
+      // repaints from nothing.
       this.dropColumnPool();
+      this.columnSlots.reserve(this.windowCapacity());
       // ...and the accent the pool paints tails in moves here, with the repaint below, rather than
       // when handleThemeChange replaced this.theme - see the field.
       this.paintTailAccent = this.theme.tailAccent;
@@ -6122,15 +6160,11 @@ export class ComposerRenderer {
     this.notesColumnsContainer.x = this.containerX();
     this.syncAddPage();
     const { first, last } = this.visibleColumnRange();
-    this.releaseColumnViewsOutside(first, last);
-    const counterLimit = this.counterLimit();
-    const pro = this.proGeometry();
-    for (let index = first; index <= last; index++) {
-      // Columns that were already in the window keep what they painted: their content, their
-      // index-derived background and their tails are all unchanged by a window shift.
-      if (!this.columnViews.has(index))
-        this.paintColumn(index, cacheData, this.columnSize, counterLimit, pro);
-    }
+    // Columns that were already in the window keep what they painted: their content, their
+    // index-derived background and their tails are all unchanged by a window shift. Only a column
+    // entering it is painted, and one leaving it is parked; neither changes the notes group's
+    // structure (columnSlots).
+    this.paintWindow(first, last, cacheData, 'entering');
     this.syncOverlayColumn(cacheData);
     this.syncTimelineViewport();
     //...and the Column Ruler with them, which is where the band gets its scroll offset: the ticks
@@ -7652,9 +7686,10 @@ export class ComposerRenderer {
     const pro = this.proGeometry();
     const end = Math.min(toExclusive, this.state.columns.length);
     for (let index = Math.max(0, from); index < end; index++) {
-      const view = this.columnViews.get(index);
+      //a column out of the window has no view to repaint, and is painted whole when it enters
+      const view = this.columnSlots.holding(index);
       if (!view) continue;
-      this.paintColumn(index, cacheData, this.columnSize, counterLimit, pro);
+      this.paintColumn(index, view, cacheData, this.columnSize, counterLimit, pro);
       if (provisional) view.paintKey = null;
     }
   }
@@ -9095,45 +9130,73 @@ export class ComposerRenderer {
     };
   }
 
-  private acquireColumnView(index: number, cacheData: ComposerCacheData): ColumnView {
-    const view = this.freeColumnViews.pop() ?? new ColumnView(cacheData);
-    //counted, not searched: the map holds only the drawn window, so this is at most a few dozen
-    //integer comparisons, and it is what keeps the container's children in ascending index order
-    let position = 0;
-    for (const attached of this.columnViews.keys()) if (attached < index) position++;
-    this.notesColumnsContainer.addChildAt(view.container, position);
-    this.columnViews.set(index, view);
-    return view;
+  /**
+   * THE WIDEST THE DRAWN WINDOW GETS, in columns, at the current canvas and column width: what the
+   * pool is sized to (OrdinalSlots' room), so that no paint of it ever has to grow it. From
+   * visibleColumnRange's closed form: the window holds the integers strictly between two bounds
+   * `width / columnWidth + 2 * WINDOW_BLEED_COLUMNS + 1` apart, which are fewer than that span plus
+   * one. A wider window still draws right - the pool grows by its own reseat - at the cost of one
+   * frame that rebuilds the group.
+   */
+  private windowCapacity(): number {
+    return Math.ceil(this.width / this.columnSize.width) + 2 * WINDOW_BLEED_COLUMNS + 1;
   }
 
-  private releaseColumnView(index: number, view: ColumnView): void {
-    this.notesColumnsContainer.removeChild(view.container);
-    this.columnViews.delete(index);
-    // The view keeps its pixels - that is the pool - but it stops claiming to be showing a column,
-    // because nothing repaints it while it waits outside the scene graph. Redundant against the
-    // acquire/paint pairing today, and kept for the reason written at ColumnView.paintKey.
-    view.paintKey = null;
-    this.freeColumnViews.push(view);
-  }
-
-  /** Release every view outside [first, last]; the survivors keep whatever they last painted. */
-  private releaseColumnViewsOutside(first: number, last: number): void {
-    for (const [index, view] of this.columnViews) {
-      if (index < first || index > last) this.releaseColumnView(index, view);
+  /**
+   * THE DRAWN WINDOW, BROUGHT INTO THE POOL: every column from `first` to `last` drawn on its view,
+   * in one paint of the pool, and every view the last paint drew outside them parked at its end.
+   * The only place a paint of the pool is opened, so every path that moves or repaints the window
+   * goes through the same begin/show/end and none can leave a view drawn that it did not mean to.
+   *
+   * WHICH OF THEM ARE PAINTED is `repaint`'s, and every column is SHOWN whichever it is - a view the
+   * pool holds and that is not shown in a paint is parked at its end:
+   *  - 'entering' paints only a column the pool does not hold a view for, and leaves every view
+   *    that stays in the window as it is - applyScrollPosition's rule: what a column paints is a
+   *    function of its index and its content, and a window shift moves neither;
+   *  - 'changed' also leaves a held view that already shows its column (columnIsAlreadyPainted) -
+   *    the narrowed repaint;
+   *  - 'all' paints every column of the window.
+   * A view is asked for AFTER begin, because a begin that had to grow the pool has taken every view
+   * off the ring and holds none: the window is then painted whole whatever `repaint` says.
+   */
+  private paintWindow(
+    first: number,
+    last: number,
+    cacheData: ComposerCacheData,
+    repaint: 'entering' | 'changed' | 'all'
+  ): void {
+    const slots = this.columnSlots;
+    const columns = this.state.columns;
+    const sizes = this.columnSize;
+    const counterLimit = this.counterLimit();
+    //hoisted rather than derived per column: every column of one paint is painted at ONE camera
+    const pro = this.proGeometry();
+    slots.begin(first, last);
+    for (let index = first; index <= last; index++) {
+      if (repaint !== 'all') {
+        const held = slots.holding(index);
+        // The skip is HERE, before paintColumn, and never inside ColumnView.paint: paint() writing
+        // every property it owns unconditionally is what makes a reused view safe (see that class),
+        // and a "set it only if it changed" paint would invert exactly that.
+        if (
+          held !== undefined &&
+          (repaint === 'entering' || this.columnIsAlreadyPainted(held, columns[index]))
+        ) {
+          slots.show(index);
+          continue;
+        }
+      }
+      this.paintColumn(index, slots.show(index), cacheData, sizes, counterLimit, pro);
     }
+    slots.end();
   }
 
-  /** The on-screen half of the pool, back into the free list. Deleting from a Map being iterated is
-   *  defined behaviour - an already-visited entry stays visited, an unvisited one is skipped. */
-  private releaseAllColumnViews(): void {
-    for (const [index, view] of this.columnViews) this.releaseColumnView(index, view);
-  }
-
-  /** Destroy the pool outright - both halves. Used when the textures the views hold stop existing. */
+  /**
+   * Destroy the pool's views outright. Used when the textures the views hold stop existing; the
+   * pool's two half-containers stay in the notes group, empty, and the next paint makes a ring.
+   */
   private dropColumnPool(): void {
-    this.releaseAllColumnViews();
-    for (const view of this.freeColumnViews) view.destroy();
-    this.freeColumnViews.length = 0;
+    this.columnSlots.destroy();
     // The pool and the paint baseline describe the same thing - "this window has been painted for
     // this state" - so they are invalidated together and cannot drift apart. Its callers today
     // either redraw immediately afterwards (recalculateCacheAndSizes) or are on their way out
@@ -9147,6 +9210,7 @@ export class ComposerRenderer {
 
   private paintColumn(
     index: number,
+    view: ColumnView,
     cacheData: ComposerCacheData,
     sizes: { width: number; height: number },
     counterLimit: number,
@@ -9162,7 +9226,6 @@ export class ComposerRenderer {
       column.tempoChanger === 0
         ? standardCache[Number(index % (counterLimit * 2) >= counterLimit)]
         : tempoChangersCache[column.tempoChanger];
-    const view = this.columnViews.get(index) ?? this.acquireColumnView(index, cacheData);
     //a note a right drag has lifted is drawn under the pointer, not here (CONTEXT.md: Carried Note)
     const hidden = this.carryHidden;
     const notes =
@@ -9224,8 +9287,8 @@ export class ComposerRenderer {
    * `currentLayer` or `songPitch` moving with it (all three unconditional); and the camera is only
    * ever written by applyCameraY, which repaints every drawn column itself and never narrows.
    */
-  private columnIsAlreadyPainted(index: number, column: NoteColumn): boolean {
-    const key = this.columnViews.get(index)?.paintKey;
+  private columnIsAlreadyPainted(view: ColumnView, column: NoteColumn): boolean {
+    const key = view.paintKey;
     if (!key) return false;
     // `!==`, never `>`: see ColumnPaintKey, and NoteColumn.version's CONSUMER CONTRACT.
     return key.column === column && key.version === column.version;
@@ -9343,7 +9406,8 @@ export class ComposerRenderer {
    * call cannot enable it - that path has just dropped the pool, and every key with it, but the
    * default is what makes "only update() narrows" a property of the signature rather than of its
    * call sites. Everything else here runs identically either way: the container offset, the
-   * release/acquire pass, the whole timeline rebuild, the render and the baseline record.
+   * pool's paint of the window (paintWindow), the whole timeline rebuild, the render and the
+   * baseline record.
    *
    * The render it asks for is unconditional (requestRender: made in the next frame, with whatever
    * else lands in it), and drawTimelineStage has just written the outline's EXACT x -
@@ -9353,12 +9417,11 @@ export class ComposerRenderer {
   private draw(narrowed: boolean = false): void {
     if (!this.notesApp || this.contextLost || this.replacingLostRenderer) return;
     const cacheData = this.cache?.cache;
-    const sizes = this.columnSize;
     const state = this.state;
     const relativeColumnWidth = this.timelineColumnWidth();
     const viewport = this.timelineViewport();
 
-    const painted = this.drawNotesStage(cacheData, sizes, this.containerX(), narrowed);
+    const painted = this.drawNotesStage(cacheData, this.containerX(), narrowed);
     const visibleTimeline = Boolean(cacheData) && !this.state.isRecordingAudio;
     this.timelineStrip.visible = visibleTimeline;
     //the same gate for the Pro View's layers: they exist to frame the columns, so they follow them
@@ -9380,7 +9443,6 @@ export class ComposerRenderer {
   /** @returns whether the notes stage actually painted (see draw() for what that decides). */
   private drawNotesStage(
     cacheData: ComposerCacheData | undefined,
-    sizes: { width: number; height: number },
     xPosition: number,
     narrowed: boolean
   ): boolean {
@@ -9396,32 +9458,23 @@ export class ComposerRenderer {
       // against and repaints every column of the window, whatever the views happen to be holding.
       return false;
     }
-    const counterLimit = this.counterLimit();
     const { first, last } = this.visibleColumnRange();
-    this.releaseColumnViewsOutside(first, last);
-    const pro = this.proGeometry();
     // Iterates the WINDOW, not the whole song. The pre-pool version walked every column of the
     // song and filtered with isColumnVisible inside the callback - a second O(song) pass per draw,
     // on top of the tail scan.
-    for (let index = first; index <= last; index++) {
-      // The skip is HERE, before paintColumn, and never inside ColumnView.paint: paint() writing
-      // every property it owns unconditionally is what makes a reused view safe (see that class),
-      // and a "set it only if it changed" paint would invert exactly that.
-      if (narrowed && this.columnIsAlreadyPainted(index, this.state.columns[index])) continue;
-      this.paintColumn(index, cacheData, sizes, counterLimit, pro);
-    }
+    this.paintWindow(first, last, cacheData, narrowed ? 'changed' : 'all');
     // The columns whose selection flag can have moved, in the same call applyScrollPosition uses -
     // needed only on the narrowed path, where a skipped column keeps the flag it last painted, and
     // harmless on the full one, where the loop has just painted every drawn column from the same
     // field and the comparison inside it holds.
     this.syncOverlayColumn(cacheData);
-    if (pro) {
+    if (this.state.proView) {
       // THE PRO VIEW'S OWN LAYERS, painted with the columns rather than beside them: the zone's
       // overlay/lines and the row-label strip are as much a function of (axis, camera, zone) as a
       // note's row is, and this is the one place all three are known to be current. `paintedAxis` is
       // recorded here for the same reason paintedState is recorded by draw() - it is the baseline
       // the next update's "did the axis move" question is asked against.
-      this.paintedAxis = pro.axis;
+      this.paintedAxis = this.proAxis();
       this.drawProZone();
       this.drawProArrows();
       this.syncProStrip();
@@ -9437,7 +9490,7 @@ export class ComposerRenderer {
   }
 
   private paintSelectionOverlay(index: number, cacheData: ComposerCacheData): void {
-    const view = this.columnViews.get(index);
+    const view = this.columnSlots.holding(index);
     if (!view) return;
     view.paintSelection(
       cacheData,
@@ -9639,8 +9692,9 @@ export class ComposerRenderer {
     this.cancelWheelSettle();
     this.wheelCanvas?.removeEventListener('wheel', this.handleWheel);
     this.themeDispose?.();
-    // Before the Application goes: app.destroy({children: true}) only reaches what hangs off the
-    // STAGE, and a released view is parked outside the scene graph entirely.
+    // Before the Application goes, and not left to app.destroy({children: true}): a view the pool's
+    // last reseat took off the ring waits in its spares outside the scene graph, where that cannot
+    // reach it.
     this.dropColumnPool();
     this.destroyTimelineMinimap();
     this.cache?.destroy();
