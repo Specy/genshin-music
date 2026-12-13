@@ -111,6 +111,12 @@ const pixi = vi.hoisted(() => {
         constructor(_x: number, _y: number, _width: number, _height: number) {}
     }
 
+    interface InitOptions {
+        preference?: string | string[]
+        autoStart?: boolean
+        powerPreference?: string
+    }
+
     const applications: FakeApplication[] = []
 
     class FakeApplication {
@@ -120,14 +126,14 @@ const pixi = vi.hoisted(() => {
             resize: vi.fn(),
             generateTexture: vi.fn(() => new FakeTexture()),
         }
-        initOptions: {preference?: string | string[], autoStart?: boolean} | undefined
+        initOptions: InitOptions | undefined
         readonly render = vi.fn()
 
         constructor() {
             applications.push(this)
         }
 
-        async init(options?: {preference?: string | string[], autoStart?: boolean}) {
+        async init(options?: InitOptions) {
             this.initOptions = options
         }
 
@@ -1051,6 +1057,18 @@ describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
             harness.position.ms = 1500
             vsrgPlayerStore.pressKey(2)
             expect(harness.hits).toEqual([{lane: 2, timestamp: 1500, instrumentIndex: 0}])
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
+/** A run is a game drawn at the display's rate for minutes, so it asks for the faster of two GPUs. */
+describe('VsrgPlayerRenderer asks for the faster GPU', () => {
+    it('passes the high-performance hint to pixi', async () => {
+        const harness = await mount()
+        try {
+            expect(harness.app.initOptions?.powerPreference).toBe('high-performance')
         } finally {
             harness.destroy()
         }

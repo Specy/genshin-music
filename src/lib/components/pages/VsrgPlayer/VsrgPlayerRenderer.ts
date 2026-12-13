@@ -353,6 +353,10 @@ export class VsrgPlayerRenderer {
       // else draws.
       autoStart: false,
       resolution: pixiResolution(),
+      // A run is a game drawn at the display's rate for minutes on end: on a device with two GPUs
+      // this asks for the faster one. A hint only, and only here: the VSRG Composer's canvas is an
+      // editor that draws on demand most of the time it is open.
+      powerPreference: 'high-performance',
     });
     return app;
   }
