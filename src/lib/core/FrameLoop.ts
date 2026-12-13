@@ -1,5 +1,6 @@
-// The frame loop of both VSRG canvases (VsrgComposerRenderer, VsrgPlayerRenderer): it runs while a
-// run plays, and between runs it hands out single frames to whatever changed the scene.
+// The frame loop of the three pixi canvases (VsrgComposerRenderer, VsrgPlayerRenderer and the
+// Composer's ComposerRenderer): it runs while something on the canvas moves - a VSRG run playing, the
+// Composer's scroll in motion - and otherwise hands out single frames to whatever changed the scene.
 //
 // NO CAP (ADR-0028). While started it calls back on every animation frame, at the display's own
 // rate, whatever that is: 60, 120, 144 or 240 Hz. A browser never delivers more frames than its
@@ -23,6 +24,12 @@
 // clocks whenever visibility changes, since a frame requested while the page was shown is not
 // delivered until it is shown again.
 //
+// THAT TIMER IS AN OPTION (`stepWhileHidden`, on by default), and the Composer turns it off. Its
+// frames only draw: its playback advances on the audio transport's own worker-timer ticks, which
+// keep coming in a background tab, so a step nobody can see would only render unseen. With the
+// option off a running loop simply waits on its animation frame while the page is hidden, and the
+// first frame after the page is shown carries on from wherever the song has got to by then.
+//
 // ONE FRAME, ONCE (requestFrame): a canvas renders only in a frame, so that a playback tick, a
 // pointer move and a prop change landing in the same frame render it once rather than three times
 // (in some browsers pointer moves arrive faster than frames). Requests made before the frame runs
@@ -41,12 +48,22 @@ const HIDDEN_STEP_MS = 8
 /** Called once per frame, with the frame's time in ms on the performance.now() timeline. */
 export type FrameCallback = (frameTimeMs: number) => void
 
+export interface FrameLoopOptions {
+    /**
+     * Whether a RUNNING loop keeps stepping on a timer while the page is hidden (true, the default:
+     * the VSRG canvases), or waits on its animation frame until the page is shown again (false: the
+     * Composer, whose frames only draw). A single frame asked for while hidden waits either way.
+     */
+    stepWhileHidden?: boolean
+}
+
 function pageIsHidden(): boolean {
     return typeof document !== 'undefined' && document.visibilityState === 'hidden'
 }
 
 export class FrameLoop {
     private readonly callback: FrameCallback
+    private readonly stepsWhileHidden: boolean
     /** Started, and not stopped since: the callback runs on every frame. */
     private running = false
     /** One frame was asked for (requestFrame) and has not run yet. */
@@ -58,8 +75,9 @@ export class FrameLoop {
     private watchingVisibility = false
     private destroyed = false
 
-    constructor(callback: FrameCallback) {
+    constructor(callback: FrameCallback, options: FrameLoopOptions = {}) {
         this.callback = callback
+        this.stepsWhileHidden = options.stepWhileHidden ?? true
     }
 
     get isRunning(): boolean {
@@ -108,14 +126,17 @@ export class FrameLoop {
     private schedule(): void {
         this.cancelPending()
         // Watched from the first step to destroy() rather than added and removed per step: a single
-        // frame requested on every pointer move would otherwise add a listener each time.
-        if (!this.watchingVisibility && typeof document !== 'undefined') {
+        // frame requested on every pointer move would otherwise add a listener each time. Only a
+        // loop that steps on the timer has anything to move when visibility changes, so one that
+        // does not never watches.
+        if (this.stepsWhileHidden && !this.watchingVisibility && typeof document !== 'undefined') {
             document.addEventListener('visibilitychange', this.onVisibilityChange)
             this.watchingVisibility = true
         }
-        // Only a running loop steps on the timer: a single frame asked for while the page is hidden
+        // Only a running loop steps on the timer, and only if it was asked to: a single frame asked
+        // for while the page is hidden, and every frame of a loop that does not step while hidden,
         // waits on rAF, which delivers it once the page is shown.
-        if (this.running && pageIsHidden()) {
+        if (this.running && this.stepsWhileHidden && pageIsHidden()) {
             this.hiddenTimer = setTimeout(this.onTimer, HIDDEN_STEP_MS)
         } else {
             this.frameRequest = requestAnimationFrame(this.onFrame)

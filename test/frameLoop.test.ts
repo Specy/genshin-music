@@ -67,8 +67,8 @@ describe('a hidden page', () => {
     }
 
     const loops: FrameLoop[] = []
-    function loopOf(callback: (frameTimeMs: number) => void) {
-        const loop = new FrameLoop(callback)
+    function loopOf(callback: (frameTimeMs: number) => void, options?: {stepWhileHidden?: boolean}) {
+        const loop = new FrameLoop(callback, options)
         loops.push(loop)
         return loop
     }
@@ -185,6 +185,77 @@ describe('a hidden page', () => {
         setVisibility('visible')
         display.frames(5, HZ_60)
         expect(calls).toBe(running + 1)
+    })
+
+    //THE COMPOSER'S LOOP (stepWhileHidden: false): its frames only draw, so a hidden page gets none
+    it('with stepWhileHidden off, a loop started while hidden waits on its frame, and runs from the first one once shown', () => {
+        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']})
+        const display = fakeDisplay()
+        const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+        const times: number[] = []
+        const loop = loopOf((frameTimeMs) => {
+            times.push(frameTimeMs)
+        }, {stepWhileHidden: false})
+        setVisibility('hidden')
+        loop.start()
+        vi.advanceTimersByTime(1000)
+        //no step at all while hidden: no timer, no call, one frame asked for and waiting
+        expect(stepTimers(setTimeoutSpy)).toHaveLength(0)
+        expect(times).toEqual([])
+        expect(display.pending).toBe(1)
+        expect(loop.isRunning).toBe(true)
+
+        setVisibility('visible')
+        //the frame already asked for is the one the shown page delivers: nothing is re-requested
+        expect(display.pending).toBe(1)
+        display.frames(3, HZ_60)
+        //...with the frame's own time, and on every frame from then on
+        expect(times).toHaveLength(3)
+        expect(times.at(-1)).toBe(display.now)
+        loop.stop()
+        expect(display.pending).toBe(0)
+    })
+
+    it('with stepWhileHidden off, a running loop hidden mid-run keeps its one frame and starts no timer', () => {
+        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']})
+        const display = fakeDisplay()
+        let calls = 0
+        const loop = loopOf(() => {
+            calls++
+        }, {stepWhileHidden: false})
+        loop.start()
+        display.frames(10, HZ_60)
+        expect(calls).toBe(10)
+
+        const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+        setVisibility('hidden')
+        vi.advanceTimersByTime(5000)
+        expect(stepTimers(setTimeoutSpy)).toHaveLength(0)
+        expect(calls).toBe(10)
+        expect(display.pending).toBe(1)
+        //a single frame asked for while hidden is the same frame, still waiting
+        loop.requestFrame()
+        expect(display.pending).toBe(1)
+
+        setVisibility('visible')
+        display.frames(2, HZ_60)
+        expect(calls).toBe(12)
+        loop.stop()
+        expect(display.pending).toBe(0)
+        expect(stepTimers(setTimeoutSpy)).toHaveLength(0)
+    })
+
+    it('with stepWhileHidden off, never watches the page at all, since it has nothing to move when it is hidden', () => {
+        const display = fakeDisplay()
+        const addListener = vi.spyOn(document, 'addEventListener')
+        const loop = loopOf(() => {}, {stepWhileHidden: false})
+        loop.start()
+        display.frames(3, HZ_60)
+        loop.stop()
+        loop.requestFrame()
+        display.frames(1, HZ_60)
+        const watched = addListener.mock.calls.filter(([type]) => type === 'visibilitychange')
+        expect(watched).toHaveLength(0)
     })
 
     it('stops watching the page once destroyed', () => {
