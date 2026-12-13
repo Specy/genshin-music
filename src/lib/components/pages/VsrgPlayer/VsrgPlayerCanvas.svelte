@@ -145,9 +145,11 @@
     display: flex;
   }
 
+  /* No border-radius: the canvas is opaque in the wrapper's own colour (VsrgPlayerRenderer), and
+     nothing is drawn in its corners, so rounding them showed nothing and only made the browser
+     clip the canvas on every frame. */
   .vsrg-player-canvas :global(canvas) {
     position: absolute;
-    border-radius: 0.6rem;
   }
 
   /* UPRIGHT, THE COLUMN IS THE WHOLE WIDTH (still capped at 35rem, so a portrait tablet keeps it

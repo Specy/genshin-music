@@ -114,6 +114,8 @@ const pixi = vi.hoisted(() => {
     interface InitOptions {
         preference?: string | string[]
         autoStart?: boolean
+        background?: unknown
+        backgroundAlpha?: number
         powerPreference?: string
     }
 
@@ -123,6 +125,7 @@ const pixi = vi.hoisted(() => {
         readonly canvas = document.createElement('canvas')
         readonly stage = new FakeContainer()
         readonly renderer = {
+            background: {color: 0 as unknown},
             resize: vi.fn(),
             generateTexture: vi.fn(() => new FakeTexture()),
         }
@@ -154,6 +157,8 @@ const pixi = vi.hoisted(() => {
 vi.mock('pixi.js', () => pixi)
 
 import {INSTRUMENTS, VsrgSong} from './imports'
+import {ThemeProvider} from '$core/theme/ThemeProvider.svelte'
+import {vsrgPlayfield} from '$cmp/pages/VsrgPlayer/vsrgPlayfield'
 import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
 import {vsrgPlayerStore} from '$stores/VsrgPlayerStore.svelte'
 import {
@@ -1071,6 +1076,49 @@ describe('VsrgPlayerRenderer asks for the faster GPU', () => {
             expect(harness.app.initOptions?.powerPreference).toBe('high-performance')
         } finally {
             harness.destroy()
+        }
+    })
+})
+
+/**
+ * The canvas is OPAQUE, cleared to the play column's colour, which is also the colour of the
+ * wrapper under it: the same picture as a transparent canvas over that wrapper, and one the
+ * browser composites without blending. pixi picks a WebGL context without alpha when the background
+ * is opaque at init, so the colour has to be there at init and follow the theme after it; both
+ * come from vsrgPlayfield, the one function ThemeVars' `--vsrg-playfield` comes from too.
+ */
+describe('VsrgPlayerRenderer clears an opaque canvas to the play column\'s colour', () => {
+    it('starts opaque in the theme\'s play column colour', async () => {
+        const harness = await mount()
+        try {
+            const options = harness.app.initOptions
+            expect(options?.backgroundAlpha).toBe(1)
+            expect(options?.background).toBe(vsrgPlayfield(ThemeProvider).toString())
+            expect(harness.app.renderer.background.color).toBe(vsrgPlayfield(ThemeProvider).toString())
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('follows a change of theme', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        const original = ThemeProvider.getValue('background')
+        try {
+            display.frames(1)
+            const before = harness.app.renderer.background.color
+            ThemeProvider.set('background', '#205080')
+            flushSync()
+            //the theme reaches the renderer through subscribeTheme's 50 ms debounce
+            await new Promise(resolve => setTimeout(resolve, 80))
+            display.frames(1)
+            const after = vsrgPlayfield(ThemeProvider).toString()
+            expect(after).not.toBe(before)
+            expect(harness.app.renderer.background.color).toBe(after)
+        } finally {
+            harness.destroy()
+            ThemeProvider.set('background', original)
+            flushSync()
         }
     })
 })

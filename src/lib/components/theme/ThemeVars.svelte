@@ -2,6 +2,7 @@
   import Color, { type ColorInstance } from 'color';
   import { SvelteMap } from 'svelte/reactivity';
   import { composerGridPalette } from '$cmp/pages/Composer/composerGridPalette';
+  import { vsrgPlayfield } from '$cmp/pages/VsrgPlayer/vsrgPlayfield';
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { game } from '$game';
   import { colorToRGB } from '$core/utils/Utilities';
@@ -109,8 +110,8 @@
     const tempoFill = primary.darken(0.1).alpha(1);
     map.set('--tempo-panel-fill', tempoFill.toString());
     map.set('--tempo-panel-text', theme.getTextColorFromBackground(tempoFill).toString());
-    // Match the opaque canvas background in VsrgPlayerRenderer.handleThemeChange.
-    const playfield = theme.layer('background', 0.18, 0.06).alpha(1);
+    // The VSRG Player's play column: its canvas is cleared to this very string (vsrgPlayfield).
+    const playfield = vsrgPlayfield(theme);
     map.set('--vsrg-playfield', playfield.toString());
     map.set('--vsrg-playfield-text', theme.getTextColorFromBackground(playfield).toString());
     map.set('--vsrg-judgment-text-mix', playfield.isDark() ? '22%' : '55%');

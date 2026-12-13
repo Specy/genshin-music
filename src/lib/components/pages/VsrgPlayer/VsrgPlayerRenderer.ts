@@ -32,13 +32,13 @@ import { VsrgSong } from '$core/Songs/VsrgSong.svelte';
 import type { VsrgAccuracyBounds, VsrgHitObject } from '$core/Songs/VsrgSong.svelte';
 import type { VsrgKeyboardLayout } from './VsrgPlayerKeyboard.svelte';
 import { VsrgPlayerCache } from './VsrgPlayerCache';
+import { vsrgPlayfield } from './vsrgPlayfield';
 import { vsrgRunStartMs } from './runStart';
 import { COMBO_BREAK_MIN } from '$lib/audio/VsrgEffectSounds';
 import { HitObjectStatus, pressTarget, releaseTarget } from './pressTarget';
 
 export type VsrgPlayerCanvasColors = {
   background_plain: [string, number];
-  background_layer_10: [string, number];
   background: [string, number];
   background_10: [string, number];
   secondary: [string, number];
@@ -255,7 +255,6 @@ export class VsrgPlayerRenderer {
   private sizes: VsrgPlayerCanvasSizes = { ...defaultVsrgPlayerSizes };
   private colors: VsrgPlayerCanvasColors = {
     background_plain: ['#000000', 0],
-    background_layer_10: ['#000000', 0],
     background: ['#000000', 0],
     background_10: ['#000000', 0],
     secondary: ['#000000', 0],
@@ -280,6 +279,8 @@ export class VsrgPlayerRenderer {
   /** One past the last note to have come into view. */
   private tail = 0;
   private accuracyBounds: VsrgAccuracyBounds = [0, 0, 0, 0, 0];
+  /** The play column's colour as CSS (vsrgPlayfield), which the canvas is cleared to. */
+  private playfield = '#000000';
 
   constructor(
     private readonly container: HTMLElement,
@@ -341,7 +342,13 @@ export class VsrgPlayerRenderer {
       preference,
       width: this.sizes.rawWidth,
       height: this.sizes.rawHeight,
-      backgroundAlpha: 0,
+      // OPAQUE, in the play column's own colour (vsrgPlayfield): the wrapper under the canvas is
+      // that colour too, so the picture is the one a transparent canvas over it showed, and an
+      // opaque canvas is one the browser composites without blending it with what is under it.
+      // pixi asks for a WebGL context without alpha when the background is opaque at init, so it
+      // has to be opaque here, not only once the theme is set (generateCache follows the theme).
+      background: this.playfield,
+      backgroundAlpha: 1,
       autoDensity: false,
       antialias: true,
       // ON DEMAND, as in VsrgComposerRenderer. pixi's TickerPlugin defaults this to true and puts
@@ -559,6 +566,8 @@ export class VsrgPlayerRenderer {
   private generateCache = () => {
     const app = this.app;
     if (!app || this.contextLost || this.replacingLostRenderer) return;
+    // the theme's play column colour; a replaced renderer was created with the current one already
+    app.renderer.background.color = this.playfield;
     const newCache = new VsrgPlayerCache({
       app,
       colors: this.colors,
@@ -603,14 +612,12 @@ export class VsrgPlayerRenderer {
     const bgPlain = theme.get('primary');
     const bgLine = theme.getText('primary');
     const bgLine10 = bgLine.darken(0.5).desaturate(1);
-    const bgLayer10 = theme.layer('background', 0.18, 0.06);
     const bg = bgPlain.darken(0.15);
     const bg10 = bg.darken(0.1);
     const secondary = theme.get('secondary');
     const accent = theme.get('accent');
     this.colors = {
       background_plain: [bgPlain.hex(), bgPlain.rgb().rgbNumber()],
-      background_layer_10: [bgLayer10.hex(), bgLayer10.rgb().rgbNumber()],
       background: [bg.hex(), bg.rgb().rgbNumber()],
       background_10: [bg10.hex(), bg10.rgb().rgbNumber()],
       secondary: [secondary.hex(), secondary.rgb().rgbNumber()],
@@ -618,6 +625,7 @@ export class VsrgPlayerRenderer {
       lineColor_10: [bgLine10.hex(), bgLine10.rgb().rgbNumber()],
       accent: [accent.hex(), accent.rgb().rgbNumber()],
     };
+    this.playfield = vsrgPlayfield(theme).toString();
     this.generateCache();
   };
 
