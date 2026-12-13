@@ -122,7 +122,7 @@
   } from '$lib/audio/HeldNoteRegistry';
   import { spanForHeldMs } from '$core/Songs/sustainQuantize';
   import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
-  import { calculateSongLength, clamp, formatMs } from '$core/utils/Utilities';
+  import { clamp, formatMs, songLengthAt, songLengthPrefix } from '$core/utils/Utilities';
   import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
@@ -496,7 +496,15 @@
   });
 
   const currentInstrument = $derived(layers[layer]);
-  const songLength = $derived(calculateSongLength(song.columns, settings.bpm.value, song.selected));
+  /**
+   * THE TIME READOUT (`song-info`), in two halves so that a column advance costs nothing that grows
+   * with the song: the running sums are rebuilt only when the song's content or the tempo changes
+   * (`song.columns` subscribes to the structure version and not to `selected`), and the selected
+   * column only reads its entry out of them. The values are calculateSongLength's to the last bit -
+   * see songLengthPrefix - which walked the whole song on every advance to get them.
+   */
+  const songLengthSums = $derived(songLengthPrefix(song.columns, settings.bpm.value));
+  const songLength = $derived(songLengthAt(songLengthSums, song.selected));
   const usedLayersInSelectedColumn = $derived.by(() => {
     // Rebuilt as one immutable value whenever the song graph or selected column changes; the
     // instrument panel only needs membership checks, not a reactive collection of its own.
