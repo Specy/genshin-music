@@ -4047,6 +4047,90 @@ describe('the pooled column views', () => {
  * rows read the flattened draw order of the views that draw (drawnViews) after every step of a long
  * run and compare the picture with a freshly mounted renderer's wherever the canvas rests.
  */
+/**
+ * WHAT A FRAME MAKES, as far as a test can see it: the allocating array methods, the iterators of
+ * arrays, maps and sets (a `for...of` over any of them makes one), Object's own list builders, and
+ * a Map or Set constructed - each counted from a spy, so a reading is a number of calls. What it
+ * cannot see is an object or array LITERAL, which no hook observes; the frame's own reused objects
+ * are pinned by identity beside it instead. `read()` is a snapshot to take before and after the call
+ * being measured, so that whatever runs between two measurements (an input handler, the harness)
+ * counts for nothing.
+ */
+function allocationSpies() {
+    //COUNTED BY HAND rather than with vi.spyOn: the iterators are among what is counted, and a
+    //spy's own bookkeeping iterates arrays, which would count itself and recurse. These wrappers
+    //take their arguments as a rest parameter and pass them on with Reflect.apply, neither of
+    //which runs an iterator.
+    const counts: number[] = []
+    const restores: (() => void)[] = []
+    const count = (target: object, key: PropertyKey) => {
+        const descriptor = Object.getOwnPropertyDescriptor(target, key)
+        const original: unknown = descriptor?.value
+        if (descriptor === undefined || typeof original !== 'function') {
+            throw new Error(`nothing to count at ${String(key)}`)
+        }
+        const slot = counts.length
+        counts.push(0)
+        Object.defineProperty(target, key, {
+            ...descriptor,
+            value: function (this: unknown, ...args: unknown[]) {
+                counts[slot]++
+                return Reflect.apply(original, this, args)
+            },
+        })
+        restores.push(() => Object.defineProperty(target, key, descriptor))
+    }
+    for (const key of [
+        'map', 'flat', 'flatMap', 'concat', 'filter', 'slice', 'splice', 'some', 'find',
+        'findIndex', 'forEach', 'reduce', 'sort', 'entries', 'keys', 'values',
+    ]) count(Array.prototype, key)
+    count(Array.prototype, Symbol.iterator)
+    count(Array, 'from')
+    for (const key of ['entries', 'keys', 'values', 'forEach']) count(Map.prototype, key)
+    count(Map.prototype, Symbol.iterator)
+    for (const key of ['entries', 'values', 'forEach']) count(Set.prototype, key)
+    count(Set.prototype, Symbol.iterator)
+    for (const key of ['keys', 'values', 'entries', 'assign']) count(Object, key)
+    let collectionsMade = 0
+    const OriginalMap = Map
+    const OriginalSet = Set
+    class CountingMap<K, V> extends OriginalMap<K, V> {
+        constructor(entries?: Iterable<readonly [K, V]> | null) {
+            super(entries)
+            collectionsMade++
+        }
+    }
+    class CountingSet<T> extends OriginalSet<T> {
+        constructor(values?: Iterable<T> | null) {
+            super(values)
+            collectionsMade++
+        }
+    }
+    vi.stubGlobal('Map', CountingMap)
+    vi.stubGlobal('Set', CountingSet)
+    return {
+        /** Every count, in the order they were set up and then the collections made. */
+        read(): number[] {
+            const reading: number[] = []
+            for (let i = 0; i < counts.length; i++) reading.push(counts[i])
+            reading.push(collectionsMade)
+            return reading
+        },
+        restore() {
+            for (let i = restores.length - 1; i >= 0; i--) restores[i]()
+            vi.stubGlobal('Map', OriginalMap)
+            vi.stubGlobal('Set', OriginalSet)
+        },
+    }
+}
+
+/** What changed between two readings of allocationSpies, as a list of zeroes when nothing did. */
+function countsBetween(before: number[], after: number[]): number[] {
+    const delta: number[] = []
+    for (let i = 0; i < after.length; i++) delta.push(after[i] - before[i])
+    return delta
+}
+
 describe('the column pool kept by index', () => {
     /** The drawn columns, in draw order: ascending, contiguous, and the window at this position. */
     function expectAscending(harness: Harness, atDefaultSize = true) {
@@ -4322,6 +4406,64 @@ describe('the column pool kept by index', () => {
                 .toEqual([61, 74].filter(index => drawnAfter.includes(index)))
             expect(scene.filter(column => column.overlay !== null).map(column => column.index))
                 .toEqual([66, 67, 83].filter(index => drawnAfter.includes(index)))
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('builds no list, map, set or iterator in a steady frame of a glide, and reuses what it answers in', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        try {
+            harness.push()
+            const song = harness.context.song
+            const props = harness.context.props
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            for (let column = 0; column < 3; column++) {
+                await vi.advanceTimersByTimeAsync(WHOLE)
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+            }
+            //THE FRAMES ARE CALLED HERE, at times inside the column the last tick scheduled, rather
+            //than taken off the fake clock, whose own bookkeeping would count among what is read
+            const renderer = harness.renderer
+            const onFrame: (frameTimeMs: number) => void = renderer['onFrame']
+            const start = performance.now()
+            const window = renderer['drawnWindow']
+            const spies = allocationSpies()
+            const steady: number[][] = []
+            let crossings = 0
+            try {
+                for (let frame = 1; frame * 8 < WHOLE; frame++) {
+                    const first = window.first
+                    const last = window.last
+                    const x = harness.notesGroup().x
+                    const renders = harness.renders()
+                    const before = spies.read()
+                    onFrame(start + frame * 8)
+                    const made = countsBetween(before, spies.read())
+                    //a frame that moved the canvas and rendered it: not vacuous
+                    expect(harness.notesGroup().x).not.toBe(x)
+                    expect(harness.renders()).toBe(renders + 1)
+                    if (window.first === first && window.last === last) steady.push(made)
+                    else crossings++
+                }
+            } finally {
+                spies.restore()
+            }
+            //most frames of a column cross nothing; the ones that do paint a column that entered
+            expect(steady.length).toBeGreaterThan(20)
+            expect(crossings).toBeLessThanOrEqual(2)
+            for (const made of steady) expect(made).toEqual(made.map(() => 0))
+            //...and what the frame answers in is the one object every frame writes
+            expect(renderer['drawnWindow']).toBe(window)
         } finally {
             harness.destroy()
         }
@@ -10196,6 +10338,10 @@ describe('the Column Ruler', () => {
             bandVisible: () => band?.visible ?? null,
             timelineVisible: () => app.stage.children[app.stage.children.length - 1].visible,
             notesVisible: () => notesColumns.visible,
+            /** The notes group and the renderer, for the row that reads what a frame makes. */
+            notesGroup: () => notesColumns,
+            renderer,
+            renders: () => app.renders,
             contentX: () => content?.x ?? null,
             notesX: () => notesColumns.x,
             flagX: () => flag?.x ?? null,
@@ -10735,6 +10881,51 @@ describe('the Column Ruler', () => {
             harness.push()
             expect(harness.bandVisible()).toBe(true)
             expect(harness.notesVisible()).toBe(true)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('builds no list, map, set or iterator in a steady frame of a wheel, the band and the camera included', async () => {
+        const harness = await mountRuler({smoothScroll: true})
+        try {
+            harness.push()
+            const renderer = harness.renderer
+            const onFrame: (frameTimeMs: number) => void = renderer['onFrame']
+            const window = renderer['drawnWindow']
+            //a wheel's first event starts the motion; its frames apply where the events have put it
+            harness.wheelOverNotes(3)
+            onFrame(performance.now())
+            const pro = renderer['proPaint']
+            expect(pro).not.toBeNull()
+            const spies = allocationSpies()
+            const steady: number[][] = []
+            let crossings = 0
+            try {
+                for (let frame = 1; frame <= 40; frame++) {
+                    //the event between two frames is the hand's, and is not measured
+                    harness.wheelOverNotes(3)
+                    const first = window.first
+                    const last = window.last
+                    const x = harness.notesX()
+                    const renders = harness.renders()
+                    const before = spies.read()
+                    onFrame(performance.now() + frame)
+                    const made = countsBetween(before, spies.read())
+                    expect(harness.notesX()).not.toBe(x)
+                    expect(harness.renders()).toBe(renders + 1)
+                    if (window.first === first && window.last === last) steady.push(made)
+                    else crossings++
+                }
+            } finally {
+                spies.restore()
+            }
+            expect(steady.length).toBeGreaterThan(30)
+            expect(crossings).toBeGreaterThan(0)
+            for (const made of steady) expect(made).toEqual(made.map(() => 0))
+            //...and the Pro View's paint geometry is the one object every paint writes
+            expect(renderer['proPaint']).toBe(pro)
+            expect(renderer['drawnWindow']).toBe(window)
         } finally {
             harness.destroy()
         }

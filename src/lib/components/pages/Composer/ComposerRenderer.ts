@@ -90,7 +90,6 @@ import {
   proViewAxis,
   rowForNumber,
   visibleRowRange,
-  yForNumber,
   zoomedCameraY,
   type EditableZone,
   type ProScroll,
@@ -1472,9 +1471,13 @@ interface ColumnPaintParams {
  * never above the one read now. `!==` is what keeps that from being load-bearing - the equivalence
  * disappears the moment the object half does, and both version-only forms (with `!==` and with `>`)
  * fail the collision rows.
+ *
+ * `column` NULL IS "THERE IS NOTHING HERE TO COMPARE A COLUMN AGAINST", which no column equals. A
+ * view owns ONE key and its painter writes both halves in place: a key object per painted column
+ * was garbage made for every column entering the window.
  */
 interface ColumnPaintKey {
-  column: NoteColumn;
+  column: NoteColumn | null;
   version: number;
 }
 
@@ -1754,12 +1757,12 @@ class ColumnView {
   /** Cleared and refilled by ComposerRenderer.paintTails - the view owns the object, not the drawing. */
   readonly tailGraphics = new Graphics();
   /**
-   * What this view last painted, or null for "there is nothing here to compare a column against".
-   * Owned by ComposerRenderer rather than by paint(): it is written by paintColumn immediately
-   * after paint() + paintTails, so the key and the pixels are recorded in one place, and cleared by
-   * park().
+   * What this view last painted, its `column` null for "there is nothing here to compare a column
+   * against". Owned by ComposerRenderer rather than by paint(): it is written by paintColumn
+   * immediately after paint() + paintTails, so the key and the pixels are recorded in one place, and
+   * cleared by park().
    *
-   * WHAT MAKES A NON-NULL KEY MEAN "this view is showing that column, at the index it is held for"
+   * WHAT MAKES A KEY WITH A COLUMN MEAN "this view is showing that column, at the index it is held for"
    * is the hold/paint pairing: columnIsAlreadyPainted only ever reads a view the pool says it
    * HOLDS for that index (OrdinalSlots.holding), and the pool hands a view to a new index only
    * through `show`, whose callers in ComposerRenderer.paintWindow paint every view they did not find
@@ -1777,7 +1780,7 @@ class ColumnView {
    * pixels. Stated as a redundancy rather than as the mechanism because no test in
    * test/composerRenderer.test.ts distinguishes the two.
    */
-  paintKey: ColumnPaintKey | null = null;
+  readonly paintKey: ColumnPaintKey = { column: null, version: 0 };
   private readonly background: Sprite;
   private readonly overlay: Sprite;
   private readonly breakpointMarker: Sprite;
@@ -1887,12 +1890,9 @@ class ColumnView {
       instruments
     )) {
       if (layerStatus === 0) continue;
-      const y = yForNumber({
-        axis: pro.axis,
-        number,
-        rowHeight: pro.rowHeight,
-        cameraY: pro.cameraY,
-      });
+      //yForNumber's statement, without the object its call takes, once per note of every column
+      //entering the window
+      const y = rowForNumber(pro.axis, number) * pro.rowHeight - pro.cameraY;
       if (y <= -pro.rowHeight - pro.topBleed || y >= sizes.height) continue;
       const mark = strandedNumbers.get(number);
       const texture =
@@ -1975,7 +1975,7 @@ class ColumnView {
    */
   park(): void {
     this.container.x = PARKED_X;
-    this.paintKey = null;
+    this.paintKey.column = null;
   }
 
   destroy(): void {
@@ -2300,6 +2300,10 @@ export class ComposerRenderer {
    * (syncProCamera's 'relock').
    */
   private proZoom = 1;
+  /** proRowHeightPx's answer and the height and zoom it was worked out for (NaN: never). */
+  private readonly rowHeightFor = { height: Number.NaN, zoom: Number.NaN, rowHeight: 0 };
+  /** The object proGeometry() writes its answer into, made at its first call in the Pro View. */
+  private proPaint: ProPaintGeometry | null = null;
   /**
    * THE PINCH IN PROGRESS, or null. Two fingers on the notes stage, the distance between them as it
    * was last measured, and nothing else: the zoom itself lives in `proZoom` above, so an interrupted
@@ -2396,6 +2400,8 @@ export class ComposerRenderer {
    * resize) or the theme does - see drawColumnRulerSelection.
    */
   private readonly columnRulerSelection = new Graphics();
+  /** columnRulerLabelStepFor's answer and the two inputs it was worked out for (NaN: never). */
+  private readonly labelStepFor = { columnWidth: Number.NaN, barLength: Number.NaN, labelStep: 0 };
   /** The column width columnRulerSelection was last drawn at; 0 until its first draw. */
   private columnRulerSelectionWidth = 0;
   /**
@@ -2564,6 +2570,10 @@ export class ComposerRenderer {
     destroy: (view) => view.destroy(),
   };
   private readonly columnSlots = new OrdinalSlots(this.notesColumnsContainer, 1, this.columnKind);
+  /** The object paintColumn hands every ColumnView.paint, made at the first paint - see there. */
+  private paintParams: ColumnPaintParams | null = null;
+  /** What visibleColumnRange answers in, rewritten by every call - see there. */
+  private readonly drawnWindow = { first: 0, last: -1 };
 
   private state: ComposerRendererState;
   /**
@@ -3422,10 +3432,17 @@ export class ComposerRenderer {
    * already goes through, so nothing else in this class has to know a gesture happened.
    */
   private proRowHeightPx(): number {
-    return proRowHeight({
-      notesRegionHeight: this.height,
-      zoom: this.proZoom,
-    });
+    //REMEMBERED against its two inputs, since every frame that moves the Pro View's canvas asks for
+    //it and the call takes an object; any other read of the same height and zoom is this number
+    if (this.rowHeightFor.height !== this.height || this.rowHeightFor.zoom !== this.proZoom) {
+      this.rowHeightFor.height = this.height;
+      this.rowHeightFor.zoom = this.proZoom;
+      this.rowHeightFor.rowHeight = proRowHeight({
+        notesRegionHeight: this.height,
+        zoom: this.proZoom,
+      });
+    }
+    return this.rowHeightFor.rowHeight;
   }
 
   /**
@@ -3583,15 +3600,27 @@ export class ComposerRenderer {
     this.panProCameraBy(this.shiftedWheelDeltaPx(e));
   }
 
-  /** What a column view needs to place its notes, or null in the Compressed View. */
+  /**
+   * What a column view needs to place its notes, or null in the Compressed View.
+   *
+   * ONE OBJECT, WRITTEN IN PLACE on every call (proPaint): it is asked by every paint of the window,
+   * which in the Pro View is every frame that moves the canvas, and a frame of a steady glide builds
+   * nothing. Its holders use it for the paint that asked for it and keep nothing of it - drawNotesStage
+   * records the axis itself (proAxis), not this object.
+   */
   private proGeometry(): ProPaintGeometry | null {
     if (!this.state.proView) return null;
-    return {
-      axis: this.proAxis(),
-      cameraY: this.cameraY,
-      rowHeight: this.proRowHeightPx(),
-      topBleed: COLUMN_RULER_HEIGHT,
-    };
+    const axis = this.proAxis();
+    const rowHeight = this.proRowHeightPx();
+    const pro = this.proPaint;
+    if (!pro) {
+      this.proPaint = { axis, cameraY: this.cameraY, rowHeight, topBleed: COLUMN_RULER_HEIGHT };
+      return this.proPaint;
+    }
+    pro.axis = axis;
+    pro.cameraY = this.cameraY;
+    pro.rowHeight = rowHeight;
+    return pro;
   }
 
   /** The current layer's instrument name and effective Basepoint - what the zone and the strip both ask. */
@@ -4590,6 +4619,21 @@ export class ComposerRenderer {
   }
 
   /**
+   * columnRulerLabelStep for this column width and bar length, REMEMBERED against the two: the
+   * ladder is asked on every frame that moves the Pro View's canvas (syncColumnRuler), its argument
+   * is an object, and its answer moves only with a resize or a beat-marks change.
+   */
+  private columnRulerLabelStepFor(columnWidth: number, barLength: number): number {
+    const remembered = this.labelStepFor;
+    if (remembered.columnWidth !== columnWidth || remembered.barLength !== barLength) {
+      remembered.columnWidth = columnWidth;
+      remembered.barLength = barLength;
+      remembered.labelStep = columnRulerLabelStep({ columnWidth, barLength });
+    }
+    return remembered.labelStep;
+  }
+
+  /**
    * THE BAND, BROUGHT INTO AGREEMENT WITH THE SCROLL - applyScrollPosition's Column Ruler half, and
    * called from the three seams the notes region is painted from: the frame path
    * (applyScrollPosition), the full repaint (drawNotesStage's pro branch), and the tempo flip
@@ -4676,7 +4720,7 @@ export class ComposerRenderer {
     if (!TextClass) return false;
     const columnWidth = this.columnSize.width;
     const { first, last } = this.visibleColumnRange();
-    const labelStep = columnRulerLabelStep({ columnWidth, barLength: this.counterLimit() });
+    const labelStep = this.columnRulerLabelStepFor(columnWidth, this.counterLimit());
     const { columns, structureVersion, bpm, breakpoints } = this.state;
     const ink = this.theme.pro.stripText;
     const breakpointInk = this.paintBreakpointColor;
@@ -5036,10 +5080,6 @@ export class ComposerRenderer {
    */
   private playheadX(): number {
     return this.width * this.playheadXFraction();
-  }
-
-  private windowGeometry(): ColumnWindowGeometry {
-    return { width: this.width, columnWidth: this.columnSize.width, playheadX: this.playheadX() };
   }
 
   /** The notes container's offset that puts `scrollPosition` under the playhead. */
@@ -6251,7 +6291,7 @@ export class ComposerRenderer {
    * that reached for `viewportGraphics.x` would be reading a position up to a pixel old.
    */
   private syncTimelineViewport(): void {
-    const x = this.timelineViewport().x;
+    const x = this.timelineViewportX();
     const rounded = Math.round(x);
     if (rounded === this.writtenViewportX) return;
     this.writtenViewportX = rounded;
@@ -6267,15 +6307,24 @@ export class ComposerRenderer {
    */
   private timelineViewport(): { x: number; width: number } {
     const relativeColumnWidth = this.timelineColumnWidth();
-    //...while THESE two stay canvas quantities: they answer "which columns is the canvas showing",
-    //not "where on the strip", so scaling them by the inset as well would shrink the outline's span
-    //twice and make the rectangle report a different set of columns than the canvas holds
+    //...while THIS stays a canvas quantity: it answers "which columns is the canvas showing", not
+    //"where on the strip", so scaling it by the inset as well would shrink the outline's span twice
+    //and make the rectangle report a different set of columns than the canvas holds
     const columnsOnScreen = this.width / this.columnSize.width;
-    const firstVisible = this.scrollPosition - this.playheadX() / this.columnSize.width;
     return {
-      x: relativeColumnWidth * firstVisible,
+      x: this.timelineViewportX(),
       width: Math.floor(relativeColumnWidth * columnsOnScreen),
     };
+  }
+
+  /**
+   * timelineViewport's `x` alone, which is all the frame reads (syncTimelineViewport): a number,
+   * where the pair is an object a frame of a steady glide would build to read one field of.
+   */
+  private timelineViewportX(): number {
+    //a canvas quantity, for timelineViewport's reason
+    const firstVisible = this.scrollPosition - this.playheadX() / this.columnSize.width;
+    return this.timelineColumnWidth() * firstVisible;
   }
 
   /**
@@ -6960,8 +7009,12 @@ export class ComposerRenderer {
    * `topBleed`; the band paints no backing of its own, so the page shows through it like they do).
    */
   private addPageRect(): { left: number; right: number; top: number; bottom: number } {
-    const top = this.state.proView ? -COLUMN_RULER_HEIGHT : 0;
-    return { left: 0, right: this.addPagePageWidth(), top, bottom: this.height };
+    return { left: 0, right: this.addPagePageWidth(), top: this.addPageTop(), bottom: this.height };
+  }
+
+  /** The card's top: addPageRect's, read alone by the frame, which builds no rect to compare. */
+  private addPageTop(): number {
+    return this.state.proView ? -COLUMN_RULER_HEIGHT : 0;
   }
 
   /**
@@ -6975,6 +7028,10 @@ export class ComposerRenderer {
    * from drawNotesStage (every repaint, which is where a resize, a theme edit, a view switch, a page
    * added or a lock flip arrive); the GraphicsContexts are rebuilt only when the rect or the ink
    * they were drawn at moved.
+   *
+   * THE FRAME BUILDS NOTHING HERE: the rect is compared as four numbers against the one it was
+   * drawn at, and is built as an object (addPageRect) only on the call that redraws it, and the
+   * plus' middle is written from the same numbers addPageMiddle states it with.
    */
   private syncAddPage(): void {
     const shown = this.addPageShown();
@@ -6984,7 +7041,9 @@ export class ComposerRenderer {
       this.setAddPageHover(false);
       return;
     }
-    const card = this.addPageRect();
+    const right = this.addPagePageWidth();
+    const top = this.addPageTop();
+    const bottom = this.height;
     const ink = this.theme.pro.stripText;
     //with the rect's width, the column width decides how many dividers it holds (a page of 12
     //columns and one of 16 can be equally wide)
@@ -6993,23 +7052,24 @@ export class ComposerRenderer {
     const drawn = this.addPageDrawn;
     if (
       !drawn ||
-      drawn.left !== card.left ||
-      drawn.right !== card.right ||
-      drawn.top !== card.top ||
-      drawn.bottom !== card.bottom ||
+      drawn.left !== 0 ||
+      drawn.right !== right ||
+      drawn.top !== top ||
+      drawn.bottom !== bottom ||
       drawn.ink !== ink ||
       drawn.backing !== backing ||
       drawn.columnWidth !== columnWidth
     ) {
+      const card = this.addPageRect();
       this.addPageDrawn = { ...card, ink, backing, columnWidth };
       this.drawAddPage(card, ink, backing, columnWidth);
     }
     const x = this.notesColumnsContainer.x + this.state.columns.length * this.columnSize.width;
     this.addPageContainer.x = x;
     this.addPagePlusLayer.x = x;
-    const middle = addPageMiddle(card);
-    this.addPagePlus.x = middle.x;
-    this.addPagePlus.y = middle.y;
+    //addPageMiddle's statement, for the card at (0, top, right, bottom)
+    this.addPagePlus.x = right / 2;
+    this.addPagePlus.y = (top + bottom) / 2;
   }
 
   /**
@@ -7706,7 +7766,7 @@ export class ComposerRenderer {
       const view = this.columnSlots.holding(index);
       if (!view) continue;
       this.paintColumn(index, view, cacheData, this.columnSize, counterLimit, pro);
-      if (provisional) view.paintKey = null;
+      if (provisional) view.paintKey.column = null;
     }
   }
 
@@ -9133,17 +9193,23 @@ export class ComposerRenderer {
    * than assumed equal, over every shipped columnsPerCanvas option and over fractional scroll
    * positions - a column-counting form that is exact on integers is where the two stop agreeing
    * once the scroll glides.
+   *
+   * ANSWERED IN ONE OBJECT WRITTEN IN PLACE (drawnWindow), not a new one per call: it is asked on
+   * every frame that moves the canvas, twice in the Pro View, and a frame of a steady glide builds
+   * nothing. Every caller destructures it at once and keeps neither it nor a reference to it.
    */
-  private visibleColumnRange(): { first: number; last: number } {
-    const { width, columnWidth, playheadX } = this.windowGeometry();
+  private visibleColumnRange(): { readonly first: number; readonly last: number } {
+    const width = this.width;
+    const columnWidth = this.columnSize.width;
+    const playheadX = this.playheadX();
     const bleed = WINDOW_BLEED_COLUMNS * columnWidth;
     const position = this.scrollPosition;
     const low = position - (playheadX + bleed) / columnWidth - 1;
     const high = position + (width + bleed - playheadX) / columnWidth;
-    return {
-      first: Math.max(0, Math.floor(low) + 1),
-      last: Math.min(this.state.columns.length - 1, Math.ceil(high) - 1),
-    };
+    const window = this.drawnWindow;
+    window.first = Math.max(0, Math.floor(low) + 1);
+    window.last = Math.min(this.state.columns.length - 1, Math.ceil(high) - 1);
+    return window;
   }
 
   /**
@@ -9213,6 +9279,8 @@ export class ComposerRenderer {
    */
   private dropColumnPool(): void {
     this.columnSlots.destroy();
+    //...and the parameter object the last paint was handed, which still names the cache going away
+    this.paintParams = null;
     // The pool and the paint baseline describe the same thing - "this window has been painted for
     // this state" - so they are invalidated together and cannot drift apart. Its callers today
     // either redraw immediately afterwards (recalculateCacheAndSizes) or are on their way out
@@ -9250,30 +9318,57 @@ export class ComposerRenderer {
             (note) => note.trackIndex !== hidden.trackIndex || note.id !== hidden.number
           )
         : column.notes;
-    view.paint({
-      index,
-      notes,
-      currentLayer: state.currentLayer,
-      instruments: state.instruments,
-      songPitch: state.songPitch,
-      sizes,
-      cache: cacheData,
-      background,
-      isToolsSelected: state.selectedColumns.includes(index),
-      cutEdges: this.cutEdgesAt(index),
-      //false everywhere while smooth scrolling is on - see the overlayColumn field
-      isSelected: index === this.overlayColumn,
-      //isFixedBreakpoint rather than withFixedBreakpoints: this runs once per painted column, and
-      //unioning the arrays here would allocate a Set per column per draw. Never in the Pro View,
-      //whose breakpoints are drawn over the playhead by drawBreakpointFlags instead.
-      isBreakpoint:
-        !state.proView &&
-        (state.breakpoints.includes(index) || isFixedBreakpoint(index, state.columns.length)),
-      pro,
-    });
+    const isToolsSelected = state.selectedColumns.includes(index);
+    const cutEdges = this.cutEdgesAt(index);
+    //false everywhere while smooth scrolling is on - see the overlayColumn field
+    const isSelected = index === this.overlayColumn;
+    //isFixedBreakpoint rather than withFixedBreakpoints: this runs once per painted column, and
+    //unioning the arrays here would allocate a Set per column per draw. Never in the Pro View,
+    //whose breakpoints are drawn over the playhead by drawBreakpointFlags instead.
+    const isBreakpoint =
+      !state.proView &&
+      (state.breakpoints.includes(index) || isFixedBreakpoint(index, state.columns.length));
+    //ONE parameter object for every paint, written in place, where one per painted column was
+    //garbage made for every column entering the window. paint() reads it and keeps none of it.
+    let params = this.paintParams;
+    if (!params) {
+      params = {
+        index,
+        notes,
+        currentLayer: state.currentLayer,
+        instruments: state.instruments,
+        songPitch: state.songPitch,
+        sizes,
+        cache: cacheData,
+        background,
+        isToolsSelected,
+        cutEdges,
+        isSelected,
+        isBreakpoint,
+        pro,
+      };
+      this.paintParams = params;
+    } else {
+      params.index = index;
+      params.notes = notes;
+      params.currentLayer = state.currentLayer;
+      params.instruments = state.instruments;
+      params.songPitch = state.songPitch;
+      params.sizes = sizes;
+      params.cache = cacheData;
+      params.background = background;
+      params.isToolsSelected = isToolsSelected;
+      params.cutEdges = cutEdges;
+      params.isSelected = isSelected;
+      params.isBreakpoint = isBreakpoint;
+      params.pro = pro;
+    }
+    view.paint(params);
     this.paintTails(view.tailGraphics, index, sizes, pro);
-    // Recorded with the pixels, in one place, rather than by whoever asked for the paint.
-    view.paintKey = { column, version: column.version };
+    // Recorded with the pixels, in one place, rather than by whoever asked for the paint - and
+    // written into the view's own key, which a paint does not replace (see ColumnPaintKey).
+    view.paintKey.column = column;
+    view.paintKey.version = column.version;
   }
 
   /**
@@ -9305,8 +9400,8 @@ export class ComposerRenderer {
    */
   private columnIsAlreadyPainted(view: ColumnView, column: NoteColumn): boolean {
     const key = view.paintKey;
-    if (!key) return false;
-    // `!==`, never `>`: see ColumnPaintKey, and NoteColumn.version's CONSUMER CONTRACT.
+    // `!==`, never `>`: see ColumnPaintKey, and NoteColumn.version's CONSUMER CONTRACT. A key
+    // whose column is null equals no column.
     return key.column === column && key.version === column.version;
   }
 
@@ -9361,12 +9456,8 @@ export class ComposerRenderer {
         if (pro) {
           //the Pro View's own placement, which is the note sprite's: a tail must start under its
           //own head, so it is culled against the same camera window the head is
-          const top = yForNumber({
-            axis: pro.axis,
-            number: note.id,
-            rowHeight,
-            cameraY: pro.cameraY,
-          });
+          //yForNumber's statement, without the object its call takes (see paintProNotes)
+          const top = rowForNumber(pro.axis, note.id) * rowHeight - pro.cameraY;
           if (top <= -rowHeight - pro.topBleed || top >= sizes.height) continue;
           y = top + (rowHeight - tailHeight) / 2;
         } else {
