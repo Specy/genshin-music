@@ -1403,6 +1403,9 @@ interface SceneNode {
     textureWrites?: number
     /** the band mesh's quads and tint (FakeMesh) */
     geometry?: {positions: Float32Array, uvs: Float32Array}
+    /** a tail sprite's size and tint, written by the renderer onto the fake as plain properties */
+    width?: number
+    height?: number
     tint?: number
     /** what pixi would stencil this node against, set by production code and never by the fakes */
     mask?: unknown
@@ -1851,7 +1854,12 @@ function describeColumn(
     //reordering fail HERE rather than silently shifting every field of the record by one.
     const [background, overlay, marker, ...rest] = column.children
     const bandMesh = rest[0]?.kind === 'meshes' ? rest[0] : null
-    const [tails, ...notes] = bandMesh ? rest.slice(1) : rest
+    const [tails, ...sprites] = bandMesh ? rest.slice(1) : rest
+    //the held notes' tails are sprites of pixi's white texture, between the tail Graphics and the
+    //note sprites, which never take that texture
+    const tailCount = sprites.findIndex(sprite => sprite.texture !== pixi.Texture.WHITE)
+    const tailSprites = tailCount === -1 ? sprites : sprites.slice(0, tailCount)
+    const notes = tailCount === -1 ? [] : sprites.slice(tailCount)
     expect([background.kind, overlay.kind, marker.kind, tails.kind]).toEqual([
         'sprites',
         'sprites',
@@ -1876,8 +1884,26 @@ function describeColumn(
         breakpoint: describeSprite(marker, slots),
         notes: shownNotes,
         bands: shownBands,
-        tails: describeGraphics(tails),
+        tails: describeTails(tails, tailSprites),
     }
+}
+
+/**
+ * The tails a column view draws, as the ops of the tail Graphics they used to be drawn into - a
+ * rect and its fill for each SHOWN tail sprite, in its order - after whatever the Graphics itself
+ * holds (the row bands, on pixi's Canvas renderer only). So a tail is stated as the rect it is,
+ * whatever object draws it.
+ */
+function describeTails(graphics: SceneNode, tails: SceneNode[]): PaintedGraphics {
+    const described = describeGraphics(graphics)
+    for (const tail of tails) {
+        if (!draws(tail)) continue
+        described.ops.push(
+            ['rect', tail.x, tail.y, tail.width ?? Number.NaN, tail.height ?? Number.NaN],
+            ['fill', {color: tail.tint ?? Number.NaN, alpha: tail.alpha}]
+        )
+    }
+    return described
 }
 
 /** The quads a band mesh shows, in paint order; a quad collapsed to a point shows nothing. */
@@ -4665,15 +4691,12 @@ describe('the column pool kept by index', () => {
         }
     })
 
-    it('leaves the tail Graphics of a view alone when neither its column nor the last one has a tail', async () => {
+    it('draws the held notes\' tails without touching a Graphics or adding a child as columns with and without tails enter', async () => {
         const context = makeContext()
         context.props.smoothScroll = true
         context.props.isPlaying = false
-        //no held note anywhere: makeSong's spans every eighth column, taken back to one column
+        //makeSong's spans every eighth column: one tail on three columns in eight, none on the rest
         const song = context.song
-        for (let column = 0; column < song.columns.length; column += 8) {
-            song.setNoteSpan(column, 0, numberOf(column % 7, 0), 1)
-        }
         const harness = await mount(context)
         try {
             harness.push()
@@ -4705,15 +4728,31 @@ describe('the column pool kept by index', () => {
             await vi.advanceTimersByTimeAsync(WHOLE)
             counters.watched = harness.notesGroup()
             await glide(20)
-            //twenty columns entered and none touched a Graphics: no rebuild for any of them
+            //twenty columns entered, with tails and without, and none touched a Graphics or added a
+            //child: no rebuild for any of them
             expect(counters.graphicsRedrawn).toBe(0)
             expect(counters.structure).toMatchObject({added: 0, removed: 0, visibleFlips: 0})
-            //...and a held note ahead of the window is drawn when its columns enter
+            //not vacuous: the window shows tails, on some columns and not on others
+            const tailed = harness.paintedScene().notes.columns.filter(column => column.tails.ops.length > 0)
+            expect(tailed.length).toBeGreaterThan(0)
+            expect(tailed.length).toBeLessThan(harness.paintedScene().notes.columns.length)
+            //...and a held note ahead of the window, which gives column 66 a third note and a second
+            //tail beside the one of 64's note: every view grows a note sprite and a tail sprite, all
+            //in the one paint that draws them
             song.addNoteAt(66, 0, numberOf(12, 0), 3)
             harness.push()
+            const added: number[] = []
+            for (let column = 0; column < 10; column++) {
+                const before = counters.structure.added
+                await glide(1)
+                added.push(counters.structure.added - before)
+            }
             expect(counters.graphicsRedrawn).toBe(0)
-            await glide(10)
-            expect(counters.graphicsRedrawn).toBeGreaterThan(0)
+            expect(added.filter(count => count > 0)).toEqual([2 * harness.poolSize()])
+            expect(counters.structure).toMatchObject({removed: 0, visibleFlips: 0})
+            expect(
+                harness.paintedScene().notes.columns.find(column => column.index === 66)?.tails.ops
+            ).toHaveLength(4)
             expectAscending(harness)
             props.isPlaying = false
             harness.push()
@@ -9140,10 +9179,11 @@ describe('the Pro View pointer', () => {
                 const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
-                //the note sprites come after the tail Graphics, which comes after the row bands
+                //the note sprites come after the tail Graphics and the tail sprites, which are the
+                //ones on pixi's white texture
                 const children = column?.children ?? []
                 const tailsAt = children.findIndex(child => child.kind === 'graphics')
-                return children.slice(tailsAt + 1).map(sprite => ({
+                return children.slice(tailsAt + 1).filter(child => child.texture !== pixi.Texture.WHITE).map(sprite => ({
                     y: sprite.y,
                     height: (sprite as unknown as {height: number}).height,
                     visible: draws(sprite),
@@ -9153,9 +9193,12 @@ describe('the Pro View pointer', () => {
                 const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
-                const tails = column?.children.find(child => child.kind === 'graphics')
-                return (tails?.ops ?? [])
-                    .filter((op): op is unknown[] => Array.isArray(op) && op[0] === 'rect')
+                const children = column?.children ?? []
+                const tailsAt = children.findIndex(child => child.kind === 'graphics')
+                if (tailsAt === -1) return []
+                const tails = children.slice(tailsAt + 1).filter(child => child.texture === pixi.Texture.WHITE)
+                return describeTails(children[tailsAt], tails)
+                    .ops.filter((op): op is unknown[] => Array.isArray(op) && op[0] === 'rect')
                     .map(op => op.slice(1) as number[])
             },
             /** The SHOWN row bands of a column as [x, y, width, height], in paint order. */

@@ -1800,7 +1800,12 @@ interface ScrollSegment {
  */
 class ColumnView {
   readonly container = new Container();
-  /** Redrawn by ComposerRenderer.paintTails - the view owns the object, not the drawing. */
+  /**
+   * Redrawn by ComposerRenderer.paintTails - the view owns the object, not the drawing. It held the
+   * held notes' tails and the Pro View's row bands; both are drawn by objects pixi only moves now
+   * (tailSprites, the band mesh), and it holds the bands only on pixi's Canvas renderer, which has
+   * no pipe for a mesh. Its place among the children is where the tails and the bands were drawn.
+   */
   readonly tailGraphics = new Graphics();
   /**
    * Whether tailGraphics holds any shape, as of the last paint's closeTails(); a new Graphics holds
@@ -1808,6 +1813,14 @@ class ColumnView {
    * leave the Graphics untouched (see tails()).
    */
   private tailsHeld = false;
+  /** Whether this paint has drawn into tailGraphics yet - see tails(). */
+  /**
+   * The held notes' tails, one sprite per tail the column shows, after the tail Graphics and before
+   * the note sprites: grown by growTails and never shrunk, the ones a paint does not use parked.
+   */
+  private readonly tailSprites: Sprite[] = [];
+  /** How many of tailSprites the last paint showed. */
+  private paintedTails = 0;
   /** Whether this paint has drawn into tailGraphics yet - see tails(). */
   private tailsStarted = false;
   /**
@@ -2168,6 +2181,52 @@ class ColumnView {
   /** Opens a paint of the tail Graphics: nothing in it is cleared until tails() is first asked. */
   openTails(): void {
     this.tailsStarted = false;
+  }
+
+  /** How many tail sprites the view holds, shown or parked - see ComposerRenderer.ensureTailCapacity. */
+  get tailCapacity(): number {
+    return this.tailSprites.length;
+  }
+
+  /**
+   * Makes the view hold at least `count` tail sprites, each parked and added after the tail
+   * Graphics and the tail sprites before it, so before every note sprite: tails draw under notes.
+   */
+  growTails(count: number): void {
+    while (this.tailSprites.length < count) {
+      const sprite = new Sprite(Texture.WHITE);
+      sprite.x = PARKED_X;
+      const at = this.container.getChildIndex(this.tailGraphics) + 1 + this.tailSprites.length;
+      this.container.addChildAt(sprite, at);
+      this.tailSprites.push(sprite);
+    }
+  }
+
+  /**
+   * THE `shown`th HELD-NOTE TAIL OF THIS PAINT, a bar `width` by `height` at `x`, `y` in `color` at
+   * `alpha`: a sprite of pixi's white texture, scaled and tinted, written whole as the paint rule
+   * writes every child (ComposerRenderer.paintTails). It is the rect and fill the tail Graphics drew,
+   * vertex for vertex - the sprite's left and top are the rect's `x` and `y`, its right and bottom
+   * the rect's far edges, under the same column transform - and in the same colour and alpha, which
+   * pixi packs into the vertices the same way for both; and a white texel is white wherever it is
+   * sampled. Only its place, size, tint and alpha change, never its texture, so pixi rebuilds
+   * nothing for it.
+   */
+  showTail(shown: number, x: number, y: number, width: number, height: number, color: number, alpha: number): void {
+    if (shown >= this.tailSprites.length) this.growTails(shown + 1);
+    const tail = this.tailSprites[shown];
+    tail.x = x;
+    tail.y = y;
+    tail.width = width;
+    tail.height = height;
+    tail.tint = color;
+    tail.alpha = alpha;
+  }
+
+  /** Parks the tail sprites past the `shown` this paint used that the last paint showed. */
+  parkTails(shown: number): void {
+    for (let i = shown; i < this.paintedTails; i++) this.tailSprites[i].x = PARKED_X;
+    this.paintedTails = shown;
   }
 
   /**
@@ -2806,6 +2865,7 @@ export class ComposerRenderer {
       const view = new ColumnView(this.cache?.cache, this.bandsAsMeshes() ? this.bandCapacity : 0);
       //...and as many note sprites (ensureNoteCapacity)
       if (this.noteGrowTexture) view.growNotes(this.noteCapacity, this.noteGrowTexture);
+      view.growTails(this.tailCapacity);
       this.columnViews.push(view);
       return view;
     },
@@ -2839,6 +2899,12 @@ export class ComposerRenderer {
   private noteCapacity = 0;
   /** The note texture the views last grew their note sprites on, from the current cache. */
   private noteGrowTexture: Texture | null = null;
+  /**
+   * HOW MANY TAIL SPRITES EVERY VIEW HOLDS: the most tails a column painted on this pool has shown,
+   * grown on every view at once for the reason noteCapacity is (ensureTailCapacity). Reset with the
+   * pool.
+   */
+  private tailCapacity = 0;
   /** The inert rows on screen, written in place by proRowBands - see ProRowBands. */
   private readonly rowBands: ProRowBands = {
     axis: null,
@@ -4483,6 +4549,17 @@ export class ComposerRenderer {
     this.noteGrowTexture = texture;
     const views = this.columnViews;
     for (let i = 0; i < views.length; i++) views[i].growNotes(this.noteCapacity, texture);
+  }
+
+  /**
+   * Makes every view of the pool hold `count` tail sprites, in this one paint, as ensureNoteCapacity
+   * does for note sprites: a view adding one is a change of the notes group's structure, which is
+   * paid once for the pool rather than once for each view as a column with more tails reaches it.
+   */
+  private ensureTailCapacity(count: number): void {
+    this.tailCapacity = count;
+    const views = this.columnViews;
+    for (let i = 0; i < views.length; i++) views[i].growTails(count);
   }
 
   /**
@@ -9699,6 +9776,7 @@ export class ComposerRenderer {
     //...and the note sprites they were grown to, on a texture of the cache going away
     this.noteCapacity = 0;
     this.noteGrowTexture = null;
+    this.tailCapacity = 0;
     //...and the parameter object the last paint was handed, which still names the cache going away
     this.paintParams = null;
     // The pool and the paint baseline describe the same thing - "this window has been painted for
@@ -9841,11 +9919,15 @@ export class ComposerRenderer {
    * changes nothing inside a column that stays visible, which is what lets the fast path repaint
    * only the column that entered.
    *
-   * EVERY SHAPE IS DRAWN INTO `view.tails()`, which clears the view's Graphics before the first one
-   * only if it held any, and `closeTails` clears one that held shapes and got none: a column with
-   * nothing to draw on a view that held nothing leaves the Graphics untouched, which is what keeps
-   * such a column entering the window from rebuilding the notes group's instructions (see
-   * ColumnView.tails).
+   * EVERY TAIL IS A SPRITE OF THE VIEW'S OWN (ColumnView.showTail), the `shown`th of the paint, and
+   * the ones past the last shown are parked. They were rects in the view's tail Graphics, and pixi
+   * rebuilds the notes group's instructions for any change to a batchable Graphics, so every column
+   * that drew a tail, or was painted on a view that had held one, rebuilt the group as it entered:
+   * in fast playback of the seeded song, three rebuilds in four (2026-12-13). A sprite is only
+   * moved, sized, tinted and faded, and every view holds as many as the most a column has shown
+   * (ensureTailCapacity). The tail Graphics is still opened and closed here: on pixi's Canvas
+   * renderer the row bands are its shapes (see paintProRowBands), and `view.tails()` clears it only
+   * when it held any, so elsewhere it is never touched.
    */
   private paintTails(
     view: ColumnView,
@@ -9864,6 +9946,9 @@ export class ComposerRenderer {
     const accentColor = this.paintTailAccent;
     const first = Math.max(0, index - this.maxSpan() + 1);
     const hidden = this.carryHidden;
+    //how many tails this column has shown so far, in the order the Graphics drew them, which is the
+    //order they overlap in
+    let shown = 0;
     for (let start = first; start <= index; start++) {
       const notes = columns[start].notes;
       for (const note of notes) {
@@ -9899,16 +9984,21 @@ export class ComposerRenderer {
           y = COMPOSER_NOTE_POSITIONS[row] * rowHeight + (rowHeight - tailHeight) / 2;
         }
         const x = index === start ? sizes.width * 0.55 : 0;
-        view
-          .tails()
-          .rect(x, y, sizes.width - x, tailHeight)
-          .fill({
-            color: isCurrentLayer ? accentColor : 0x888888,
-            alpha: isCurrentLayer ? 0.75 : 0.35,
-          });
+        view.showTail(
+          shown,
+          x,
+          y,
+          sizes.width - x,
+          tailHeight,
+          isCurrentLayer ? accentColor : 0x888888,
+          isCurrentLayer ? 0.75 : 0.35
+        );
+        shown++;
       }
     }
+    view.parkTails(shown);
     view.closeTails();
+    if (view.tailCapacity > this.tailCapacity) this.ensureTailCapacity(view.tailCapacity);
   }
 
   /**
