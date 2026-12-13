@@ -9647,10 +9647,11 @@ export class ComposerRenderer {
     //the button follows the columns' own gate (and the song lock) - see addPageShown
     this.syncAddPage();
     if (!visible || !cacheData) {
-      // The pool is left exactly as it is - hidden, not released and not destroyed, so the stage
-      // costs nothing to bring back. What keeps that from showing a stale window is draw()'s rule
-      // that a run reaching here records NO baseline: the next paintable update has nothing to diff
-      // against and repaints every column of the window, whatever the views happen to be holding.
+      // The pool is left exactly as it is - hidden with the notes group, not parked and not
+      // destroyed, so the stage costs nothing to bring back. What keeps that from showing a stale
+      // window is draw()'s rule that a run reaching here records NO baseline: the next paintable
+      // update has nothing to diff against and repaints every column of the window, whatever the
+      // views happen to be holding.
       return false;
     }
     const { first, last } = this.visibleColumnRange();
