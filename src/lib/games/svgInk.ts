@@ -101,8 +101,7 @@ function cubicExtrema(
   for (const t of roots) {
     if (t <= 0 || t >= 1) continue;
     const mt = 1 - t;
-    const v =
-      mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
+    const v = mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
     if (axis === 'x') {
       if (v < b.minX) b.minX = v;
       if (v > b.maxX) b.maxX = v;
@@ -183,10 +182,7 @@ function addArcBounds(
   const maxT = Math.max(theta1, theta2);
 
   // Analytical extrema of x(t) and y(t) on the rotated ellipse
-  const baseAngles = [
-    Math.atan2(-ry * sinPhi, rx * cosPhi),
-    Math.atan2(ry * cosPhi, rx * sinPhi),
-  ];
+  const baseAngles = [Math.atan2(-ry * sinPhi, rx * cosPhi), Math.atan2(ry * cosPhi, rx * sinPhi)];
   for (const base of baseAngles) {
     for (let k = -4; k <= 4; k++) {
       const t = base + k * Math.PI;
@@ -205,7 +201,10 @@ function pathBounds(d: string): Bounds {
   const len = d.length;
 
   const skipSep = (): void => {
-    while (i < len && (d[i] === ' ' || d[i] === '\t' || d[i] === '\n' || d[i] === '\r' || d[i] === ',')) {
+    while (
+      i < len &&
+      (d[i] === ' ' || d[i] === '\t' || d[i] === '\n' || d[i] === '\r' || d[i] === ',')
+    ) {
       i++;
     }
   };
@@ -385,8 +384,7 @@ function pathBounds(d: string): Bounds {
           const x = readNumber();
           const y = readNumber();
           if (Number.isNaN(y)) break;
-          const prevQuad =
-            lastCmd === 'Q' || lastCmd === 'q' || lastCmd === 'T' || lastCmd === 't';
+          const prevQuad = lastCmd === 'Q' || lastCmd === 'q' || lastCmd === 'T' || lastCmd === 't';
           const ax1 = prevQuad ? 2 * cx - lastCtrlX : cx;
           const ay1 = prevQuad ? 2 * cy - lastCtrlY : cy;
           const ax = rel ? cx + x : x;

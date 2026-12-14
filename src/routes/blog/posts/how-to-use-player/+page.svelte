@@ -15,8 +15,8 @@
 
 <BaseBlogPost metadata={playerTutorialMetadata}>
   <p class="blog-p">
-    Play & Practice is meant to help you record a song by hand or practice an existing song with the two
-    practice tools. <br />
+    Play & Practice is meant to help you record a song by hand or practice an existing song with the
+    two practice tools. <br />
     You can also import sheets made in the app / record audio of the keyboard and play freely, you also
     have a metronome to help you with the tempo. <br />
     If you want a simpler keyboard you can use the <AppLink href="/zen-keyboard"
@@ -36,7 +36,11 @@
       The images below are from the genshin version of the app, but the functionality is the same
     </p>
   {/if}
-  <BlogImage src={asset('assets/blog/help-player.webp')} alt="The Play & Practice page" height="30rem" />
+  <BlogImage
+    src={asset('assets/blog/help-player.webp')}
+    alt="The Play & Practice page"
+    height="30rem"
+  />
   <ol class="blog-ol">
     <li>
       Chooses how the selected song plays: the note plays it for you, the target starts the practice
@@ -83,7 +87,11 @@
     into a new song, and "Record audio" records the sound of everything you play and downloads it as
     an audio file.
   </p>
-  <BlogImage src={asset('assets/blog/help-player-2.webp')} alt="The Play & Practice menu" height="36rem" />
+  <BlogImage
+    src={asset('assets/blog/help-player-2.webp')}
+    alt="The Play & Practice menu"
+    height="36rem"
+  />
   <p class="blog-p">
     When you open the songs menu, you will be shown this window. Your songs are split between
     composed and recorded songs, and the folders you create. The recorded songs are the ones which
@@ -127,7 +135,11 @@
     <li>Downloads all your songs at once, as a backup</li>
   </ol>
   <Header type="h2" textSize="2rem" margin="1rem 0">Settings</Header>
-  <BlogImage src={asset('assets/blog/help-player-3.webp')} alt="The Play & Practice settings" height="36rem" />
+  <BlogImage
+    src={asset('assets/blog/help-player-3.webp')}
+    alt="The Play & Practice settings"
+    height="36rem"
+  />
   <ol class="blog-ol">
     <li>
       <b class="blog-b">Instrument</b>: The instrument of the keyboard, and its volume under it

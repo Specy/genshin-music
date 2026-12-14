@@ -1362,10 +1362,13 @@ describe('VsrgComposerRenderer keeps each snap point and timeline note on its ow
     })
 })
 
-/** The end-of-song buttons' labels, add then remove: the Text of each view in the buttons' layer. */
-function timeLabels(tracks: FakeNode): FakeNode[] {
-    //the scene's layers in their z-order: snap points, empty, hit objects, buttons
-    return tracks.children[3].children.map(view => {
+/**
+ * The end-of-song buttons' labels, add then remove: the Text of each view in the buttons' layer,
+ * which stands in the KEYS scene, over the lanes' lines and under the play bar: its second child,
+ * after the lanes' own drawing.
+ */
+function timeLabels(keys: FakeNode): FakeNode[] {
+    return keys.children[1].children.map(view => {
         const label = view.children.find(child => child instanceof pixi.Text)
         if (label === undefined) throw new Error('an end-of-song button has no label')
         return label
@@ -1432,7 +1435,7 @@ describe('VsrgComposerRenderer makes nothing in a steady frame', () => {
             //screen, each button labelled
             expect(harness.app.render.mock.calls.length).toBe(renders + 40)
             expect(hitObjectViews(scenes.tracks).filter(shown).length).toBeGreaterThan(0)
-            const labels = timeLabels(scenes.tracks)
+            const labels = timeLabels(scenes.keys)
             expect(labels.length).toBe(2)
             for (const label of labels) expect(Reflect.get(label, 'text')).not.toBe('')
             expect(calls).toEqual(spies.map(() => 0))
@@ -1446,7 +1449,7 @@ describe('VsrgComposerRenderer makes nothing in a steady frame', () => {
         const harness = await mount(SIZED)
         try {
             harness.seek(9500)
-            const [add, remove] = timeLabels(pixi.findScenes(harness.app.stage).tracks)
+            const [add, remove] = timeLabels(pixi.findScenes(harness.app.stage).keys)
             const english = {
                 add: i18n.t('vsrg_composer:click_to_add_time'),
                 remove: i18n.t('vsrg_composer:click_to_remove_time'),

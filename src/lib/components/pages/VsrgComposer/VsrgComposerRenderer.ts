@@ -47,6 +47,7 @@ import {
   BEAT_LINE_PX,
   PLAY_BAR_WIDTH_PX,
   RULER_TICK_PX,
+  TIME_BUTTON_ICON_PX,
   SNAP_LINE_PX,
   selectionRingSize,
   SNAP_LINE_BOX_PX,
@@ -348,6 +349,9 @@ class HitObjectView {
   }
 }
 
+/** The room between an end-of-song card's icon and its words. */
+const TIME_BUTTON_ICON_GAP_PX = 6;
+
 /**
  * The "click to add/remove time" button at the end of the song: a sprite and a label that only
  * exist within one screen of the song's end, kept rather than rebuilt for the same reason as
@@ -357,25 +361,39 @@ class HitObjectView {
 class TimeButtonView {
   readonly container = new Container();
   private readonly sprite = new Sprite();
+  private readonly icon = new Sprite();
   private readonly label: Text;
 
   constructor(style: TextStyle, onTap: () => void) {
     this.label = new Text({ text: '', style, anchor: 0.5 });
-    this.container.addChild(this.sprite, this.label);
+    this.icon.anchor = 0.5;
+    this.container.addChild(this.sprite, this.icon, this.label);
     this.container.eventMode = 'static';
     this.container.on('pointertap', onTap);
   }
 
-  paint(texture: Texture, text: string, x: number, y: number, width: number, height: number): void {
+  paint(
+    texture: Texture,
+    icon: Texture,
+    text: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): void {
     this.container.eventMode = 'static';
     this.container.x = x;
     this.container.y = y;
     this.sprite.texture = texture;
+    this.icon.texture = icon;
     // the string the renderer keeps (see its timeLabels): pixi's Text setter early-returns on an
     // unchanged string, so this rasterizes nothing until the language moves
     this.label.text = text;
+    // the icon over its words, the pair centred in the card
+    this.icon.x = width / 2;
+    this.icon.y = height / 2 - TIME_BUTTON_ICON_PX / 2 - TIME_BUTTON_ICON_GAP_PX / 2;
     this.label.x = width / 2;
-    this.label.y = height / 2;
+    this.label.y = height / 2 + TIME_BUTTON_ICON_PX / 2 + TIME_BUTTON_ICON_GAP_PX / 2;
   }
 
   /** Parked rather than hidden, as a hit object's view is (see HitObjectView). */
@@ -609,8 +627,8 @@ export class VsrgComposerRenderer {
    * The scenes' LAYERS, one per pool, added to their scene container once in init() and never
    * touched again. They exist so the pools can be slot-ordered independently while the flattened
    * draw order stays byte-for-byte the one the pre-pool rebuild produced - pixi renders a
-   * container's children in array order depth-first, so [snap points][empty][hit objects][buttons]
-   * nested is the same sequence as the flat list those four groups were appended to.
+   * container's children in array order depth-first, so [snap points][empty][hit objects] nested
+   * is the same sequence as the flat list those three groups were appended to.
    *
    * Ordering requirement, exactly as for the scene containers above: the addChild order in init()
    * is the z-order.
@@ -618,6 +636,13 @@ export class VsrgComposerRenderer {
   private readonly snapPointsLayer = new Container();
   private readonly emptySnapPointLayer = new Container();
   private readonly hitObjectsLayer = new Container();
+  /**
+   * THE END-OF-SONG CARDS, in the KEYS scene although they scroll with the tracks: between the
+   * lanes' lines, which used to be drawn across them, and the play bar, which still crosses them.
+   * drawKeys keeps this layer through its rebuild and puts it back at that depth, and
+   * drawScrollableTracks moves it by the tracks' own numbers. A card never reaches the keys' strip:
+   * the song's end stops at the play bar.
+   */
   private readonly timeButtonsLayer = new Container();
   private readonly timelineSquareLayer = new Container();
   private readonly timelineNotesLayer = new Container();
@@ -911,8 +936,7 @@ export class VsrgComposerRenderer {
     this.scrollableTrackContainer.addChild(
       this.snapPointsLayer,
       this.emptySnapPointLayer,
-      this.hitObjectsLayer,
-      this.timeButtonsLayer
+      this.hitObjectsLayer
     );
     this.timelineContainer.addChild(
       this.timelineSquareLayer,
@@ -924,7 +948,7 @@ export class VsrgComposerRenderer {
     this.rulerLayer.addChild(this.rulerBandLayer, this.rulerScrollLayer, this.rulerPlayBarLayer);
     this.rulerLayer.eventMode = 'static';
     this.rulerLayer.hitArea = this.rulerHitArea;
-    this.keysContainer.addChild(this.rulerLayer);
+    this.keysContainer.addChild(this.timeButtonsLayer, this.rulerLayer);
     this.scrollableTrackContainer.eventMode = 'static';
     this.timelineContainer.eventMode = 'static';
     this.timelineContainer.hitArea = this.timelineHitArea;
@@ -2032,7 +2056,9 @@ export class VsrgComposerRenderer {
     // as well; Container.destroy hands the same options to every child, and a Text ignores it. The
     // time ruler is kept, and put back on top at the end.
     for (const child of this.keysContainer.removeChildren()) {
-      if (child !== this.rulerLayer) child.destroy({ children: true, context: true });
+      if (child !== this.rulerLayer && child !== this.timeButtonsLayer) {
+        child.destroy({ children: true, context: true });
+      }
     }
     const sizes = this.sizes;
     // drawn from the lanes' corner: the time ruler is beside them, the top strip above
@@ -2073,6 +2099,8 @@ export class VsrgComposerRenderer {
       background.stroke({ width: 2, color: colors.secondary[1] });
     }
     this.keysContainer.addChild(background);
+    // the end-of-song cards: over the lanes' lines, under the play bar (see timeButtonsLayer)
+    this.keysContainer.addChild(this.timeButtonsLayer);
 
     const playbar = new Graphics();
     if (isHorizontal) {
@@ -2188,6 +2216,10 @@ export class VsrgComposerRenderer {
     this.scrollableTrackContainer.y = isHorizontal
       ? sizes.lanesY
       : timestamp * scale - PLAY_BAR_OFFSET;
+    // the end-of-song cards stand in the keys scene (timeButtonsLayer) and scroll with the tracks:
+    // the tracks' place, less the keys' own
+    this.timeButtonsLayer.x = this.scrollableTrackContainer.x - sizes.lanesX;
+    this.timeButtonsLayer.y = this.scrollableTrackContainer.y - sizes.lanesY;
 
     // A snap sprite's line is at its time and its hit area runs one interval towards later times
     // (snapHitArea): in the vertical layout that is upwards, from the line at the bottom of its box.
@@ -2244,6 +2276,7 @@ export class VsrgComposerRenderer {
       this.addTimeButton ??= this.createTimeButton(() => this.callbacks.onAddTime());
       this.addTimeButton.paint(
         buttons.time!,
+        buttons.plus!,
         labels.add,
         isHorizontal ? duration * scale : 0,
         isHorizontal ? 0 : -(duration * scale - sizes.height + buttons.height),
@@ -2253,6 +2286,7 @@ export class VsrgComposerRenderer {
       this.removeTimeButton ??= this.createTimeButton(() => this.callbacks.onRemoveTime());
       this.removeTimeButton.paint(
         buttons.time!,
+        buttons.minus!,
         labels.remove,
         isHorizontal ? duration * scale : sizes.lanesWidth / 2,
         isHorizontal ? sizes.lanesHeight / 2 : -(duration * scale - sizes.height + buttons.height),

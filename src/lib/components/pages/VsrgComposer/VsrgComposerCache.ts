@@ -30,6 +30,9 @@ export const PLAY_BAR_WIDTH_PX = 4;
  */
 export const SNAP_LINE_PX = 1;
 export const BEAT_LINE_PX = 2;
+/** The end-of-song cards' icon: its side, and how thick its bars are. */
+export const TIME_BUTTON_ICON_PX = 28;
+export const TIME_BUTTON_ICON_ARM_PX = 5;
 /** How long a time ruler's tick is, across the time axis from the band's edge by the lanes. */
 export const RULER_TICK_PX = 5;
 /** A breakpoint's mark on the ruler: a triangle this wide along the time axis, pointing at the lanes. */
@@ -73,6 +76,9 @@ export type VsrgComposerCanvasCache = {
     width: number;
     height: number;
     time: Texture | null;
+    /** The cards' icons, TIME_BUTTON_ICON_PX square: a plus to add time, a minus to remove it. */
+    plus: Texture | null;
+    minus: Texture | null;
   };
   timeline: {
     currentTime: Texture | null;
@@ -146,6 +152,8 @@ export class VsrgCanvasCache {
         width: 0,
         height: 0,
         time: null,
+        plus: null,
+        minus: null,
       },
       snapPoints: {
         small: null,
@@ -196,6 +204,8 @@ export class VsrgCanvasCache {
     Object.values(this.textures.timeline).forEach((texture) => texture?.destroy(true));
     Object.values(this.textures.ruler).forEach((texture) => texture?.destroy(true));
     this.textures.buttons.time?.destroy(true);
+    this.textures.buttons.plus?.destroy(true);
+    this.textures.buttons.minus?.destroy(true);
     this.app = null;
   };
 
@@ -343,6 +353,26 @@ export class VsrgCanvasCache {
     });
     this.textures.timeline.breakpoint = breakpointTexture;
     //buttons
+    // Their icons are drawn here as the Composer draws its add-page plus, from two bars with round
+    // ends, in the colour of the cards' text.
+    const arm = TIME_BUTTON_ICON_ARM_PX;
+    const icon = (vertical: boolean) => {
+      const graphics = new Graphics();
+      const middle = (TIME_BUTTON_ICON_PX - arm) / 2;
+      graphics.roundRect(0, middle, TIME_BUTTON_ICON_PX, arm, arm / 2);
+      if (vertical) graphics.roundRect(middle, 0, arm, TIME_BUTTON_ICON_PX, arm / 2);
+      graphics.fill({ color: colors.lineColor[1] });
+      const texture = app.renderer.generateTexture({
+        target: graphics,
+        resolution: 2,
+        frame: new Rectangle(0, 0, TIME_BUTTON_ICON_PX, TIME_BUTTON_ICON_PX),
+        textureSourceOptions: { scaleMode: 'linear' },
+      });
+      graphics.destroy(true);
+      return texture;
+    };
+    this.textures.buttons.plus = icon(true);
+    this.textures.buttons.minus = icon(false);
     const time = new Graphics();
 
     if (isHorizontal) {
