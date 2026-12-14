@@ -5466,6 +5466,20 @@ describe("the timeline outline's staleness is bounded by the gate's own rounding
  * both visible to a user rather than internal bookkeeping.
  */
 describe('the geometry the merged canvas reports', () => {
+    it('recovers after a resize narrower than one pixel per column', async () => {
+        const harness = await mount()
+        try {
+            const before = harness.geometry()
+            // The 70px body leaves 14px for the canvas and the harness requests 20 columns.
+            await harness.resize({width: 70, height: 432})
+            expect(harness.currentCache().width).toBe(2)
+            await harness.resize({width: 1920, height: 1080})
+            expect(harness.geometry()).toEqual(before)
+        } finally {
+            harness.destroy()
+        }
+    })
+
     it('arrives with the canvas rather than 50ms after it', async () => {
         const harness = await mount()
         try {

@@ -3657,7 +3657,7 @@ export class ComposerRenderer {
   private computeCanvasSize(): { width: number; height: number; columnWidth: number } {
     const sizes = document.body.getBoundingClientRect();
     this.remScale = rootFontScale();
-    const { width, height } = composerCanvasSize({
+    const { width: canvasWidth, height } = composerCanvasSize({
       remScale: this.remScale,
       bodyWidth: sizes.width,
       bodyHeight: sizes.height,
@@ -3673,7 +3673,10 @@ export class ComposerRenderer {
       //the same timeline height AND the same view, or the region and the canvas disagree by a band
       timelineHeight: this.timelineHeight,
     });
-    const columnWidth = nearestEven(width / this.numberOfColumnsPerCanvas);
+    // A collapsed preview or very narrow window can leave less than a pixel per column.
+    // Keep both sizes positive and even. The column width divides the pool and scroll geometry.
+    const width = Math.max(2, canvasWidth);
+    const columnWidth = Math.max(2, nearestEven(width / this.numberOfColumnsPerCanvas));
     return { width, height, columnWidth };
   }
 
