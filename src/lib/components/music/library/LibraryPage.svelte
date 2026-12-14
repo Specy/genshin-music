@@ -1060,7 +1060,11 @@
         <div class="library-results-head" tabindex="-1" bind:this={resultsHead}>
           <SectionHeading
             id="library-results"
-            title={t('library:results')}
+            title={!shownSectionWhole
+              ? t('library:results')
+              : allOf === shownKey
+                ? t('library:best_rated')
+                : t('library:newest')}
             aside={shownSectionWhole ? backAside : undefined}
           />
         </div>
