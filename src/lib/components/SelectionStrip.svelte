@@ -111,6 +111,14 @@
     );
   }
 
+  /* Without color-mix (Safari before 16.2) the strip would be drawn see-through over the rows
+     scrolling under it: it takes the menu's colour. */
+  @supports not (color: color-mix(in srgb, red, red)) {
+    .selection-strip {
+      background-color: rgb(var(--menu-background-rgb));
+    }
+  }
+
   /* The bar itself: a song row's colour, corners and padding, so that it reads as an element of
      its own over the list, with its buttons where a row's are. */
   .selection-strip-bar {

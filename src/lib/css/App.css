@@ -1088,6 +1088,14 @@ html:has(.default-page-scroll) {
   );
 }
 
+/* Without color-mix (Safari before 16.2) the tab's fill is no colour and SVG draws it black: it
+   takes the menu's own colour, opaque. */
+@supports not (color: color-mix(in srgb, red, red)) {
+  .menu {
+    --menu-tab-fill: rgb(var(--menu-background-rgb));
+  }
+}
+
 /* Once RailEdge has drawn the edge, the inset shadow steps aside for it (base `.menu`): the
    drawing's line is on whole device pixels, the shadow's is not, and both would show. Two classes'
    weight, so the portrait bar's own shadow gives way too. */
@@ -1380,6 +1388,18 @@ html:has(.default-page-scroll) {
    what decides them on a phone.
    ================================================================================== */
 @media screen and (orientation: portrait) {
+  /* THE PAGE IS AS TALL AS WHAT CAN BE SEEN (user, 2026-12-14). `100vh` on a phone is the height
+     with the browser's toolbar hidden, so while the toolbar shows, the page ran that much past the
+     bottom of the screen, and what a page stands at its foot (the VSRG player's keys, `bottom: 0`)
+     was cut off. A page that does not scroll never hides the toolbar, so they stayed cut off.
+     `dvh` follows the toolbar: the page fits it shown and grows when it goes. Upright only: the
+     composer sizes its canvas against a `100vh` body (composerCanvasGeometry's composerCanvasCssSize)
+     and is a landscape page. A browser without `dvh` drops this and keeps the base `100vh`. */
+  html,
+  body {
+    min-height: 100dvh;
+  }
+
   /* The rail's fixed box is what moves to the bottom edge; the panel inside it is
      `position: fixed` in its own right and is placed separately below.
      `height: auto` (against the base rule's 100%/min-height 100%) so the box is exactly the bar it
@@ -1459,18 +1479,18 @@ html:has(.default-page-scroll) {
      It stands there open and closed alike, and grows up out of the bar as the side panel grows out
      of the rail (the base rule's opening); its size and padding are the same in both states, so
      nothing is laid out again as it opens or closes.
-     `height: auto` + a 70vh cap makes the sheet hug short panels instead of always eating most of
-     the screen; `.panel-content-wrapper` (overflow-y: scroll, flex: 1) is what scrolls once the
-     content outgrows the cap. The rounded corners follow the edge it now enters from. */
+     ONE HEIGHT, 70vh, whatever the panel holds (user, 2026-12-14): a sheet that hugged its content
+     grew and shrank as a panel's content did (a folder opened, a search narrowed the songs, a tab
+     switched), moving its top edge under the finger. `.panel-content-wrapper` (overflow-y: scroll,
+     flex: 1) is what scrolls once the content outgrows it. The rounded corners follow the edge it
+     now enters from. */
   .side-menu {
     width: 100%;
     left: 0;
     right: 0;
     top: auto;
     bottom: var(--menu-size);
-    height: auto;
-    max-height: 70vh;
-    min-height: 60vh;
+    height: 70vh;
     --side-menu-pad-y: 1rem;
     --side-menu-pad-x: 1rem;
     border-radius: 0.5rem 0.5rem 0 0;
@@ -3203,6 +3223,17 @@ select {
   --text-quiet: color-mix(in srgb, currentColor 80%, transparent);
   --radius-panel: 1rem;
   --radius-card: 0.75rem;
+}
+
+/* Without color-mix (Safari before 16.2) these would be no colour: the docked bars and pills drawn
+   see-through, glass that lights nothing under the mouse, quiet text in the parent's colour. They
+   take the same colours, opaque. */
+@supports not (color: color-mix(in srgb, red, red)) {
+  .theme-vars-root {
+    --glass-hover: var(--primary-lighten-20);
+    --floating-bar: var(--background-darken-20);
+    --text-quiet: currentColor;
+  }
 }
 .glass,
 .glass-plain {
