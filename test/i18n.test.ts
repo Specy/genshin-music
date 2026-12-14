@@ -17,6 +17,28 @@ describe('i18n core', () => {
 })
 
 /**
+ * THE TRACK COLOUR PICKER'S WORDS (ADR-0031) in every language: the row's label and each swatch's
+ * name for screen readers, which carries its number because the same number is a different hue in
+ * every theme.
+ */
+describe('the Track Colour picker is named in every language', () => {
+    const LOCALES = 'static/locales'
+    for (const file of readdirSync(LOCALES).filter(name => name.endsWith('.json'))) {
+        it(file, () => {
+            const settings = JSON.parse(readFileSync(join(LOCALES, file), 'utf8')).instrument_settings
+            expect(settings.note_color).toBeTypeOf('string')
+            expect(settings.note_color.length).toBeGreaterThan(0)
+            expect(settings.note_color_option).toContain('{{number}}')
+        })
+    }
+
+    it('in English as the picker shows it', () => {
+        expect(i18n.t('instrument_settings:note_color')).toBe('Note color')
+        expect(i18n.t('instrument_settings:note_color_option', {number: 4})).toBe('Color 4')
+    })
+})
+
+/**
  * INTERPOLATED VALUES ARE NOT HTML-ESCAPED BY i18next, and the pair of tests below is the whole
  * reason that is safe (see i18n.ts's `interpolation` block).
  *

@@ -3,14 +3,27 @@ import {CANONICAL_NOTE_IDS, INSTRUMENTS, MIDI_BOUNDS, InstrumentData} from './im
 import type {ColumnNote} from './imports'
 import type {InstrumentNoteIcon} from '../src/lib/core/Songs/SongClasses'
 import {
-    songGridSlotForId, buttonToNumber, computeButtonLayerStatuses,
-    computeButtonLayerStatusesByGridRow, computeGridStrandedMarks,
+    songGridSlotForId, buttonToNumber, computeButtonCellMarks,
+    computeButtonCellMarksByGridRow, computeGridStrandedMarks,
     displayButtonForNumber, foldNumberIntoRange, getNoteIdTable, getSoundingTable,
     gridRowForNumber, nominalToNumber, noteIdToButton, numberToButton, snapMidiToGrid,
     snapMidiToGridPeriodically,
 } from '../src/lib/core/Songs/noteIds'
 import type {Pitch} from '../src/lib/core/legacyConfig'
 import type {InstrumentName} from '../src/lib/core/types'
+import {toLayerStatus, type CellMarks} from '../src/lib/core/Songs/cellMarks'
+
+/**
+ * The four LayerStatus bits of every entry, the colours dropped: the rows below pin WHICH marks a
+ * key shows, which is what these functions answered before Track Colours, and test/cellMarks.test.ts
+ * pins the colours.
+ */
+const statusesOf = (marks: Map<number, CellMarks>) =>
+    new Map([...marks].map(([key, value]) => [key, toLayerStatus(value)]))
+const buttonStatuses = (...args: Parameters<typeof computeButtonCellMarks>) =>
+    statusesOf(computeButtonCellMarks(...args))
+const buttonStatusesByGridRow = (...args: Parameters<typeof computeButtonCellMarksByGridRow>) =>
+    statusesOf(computeButtonCellMarksByGridRow(...args))
 
 describe('snapMidiToGridPeriodically', () => {
     const pitchClasses = new Set(CANONICAL_NOTE_IDS.map(id => ((id % 12) + 12) % 12))
@@ -139,11 +152,11 @@ describe('foldNumberIntoRange', () => {
 // draws), so every note - whatever track it sits on - is resolved against the DISPLAYED
 // instrument at the DISPLAYED instrument's Basepoint, and a number it cannot voice lights
 // nothing; the canvas, which places by grid row, is where those stay visible. Its Song-Grid
-// twin (computeGridRowLayerStatuses) is covered through the renderer oracles in
+// twin (computeGridRowCellMarks) is covered through the renderer oracles in
 // composerRenderer.test.ts; the bit rules themselves are pinned here, on the cheap side.
 // Written game-agnostically: nominals AND buttons come from the live tables, never hardcoded,
 // so the same assertions run under both PUBLIC_GAMEs.
-describe('computeButtonLayerStatuses', () => {
+describe('computeButtonCellMarks', () => {
     const DEFAULT_INSTRUMENT = INSTRUMENTS[0]
     const defaultTable = getNoteIdTable(DEFAULT_INSTRUMENT)
     /**
@@ -157,7 +170,7 @@ describe('computeButtonLayerStatuses', () => {
         new InstrumentData({name, icon, visible})
 
     it('sets bit 0 on the current layer note\'s button', () => {
-        const statuses = computeButtonLayerStatuses(
+        const statuses = buttonStatuses(
             [note(0, defaultTable[3])], 0, [track('circle')], DEFAULT_INSTRUMENT, 'C')
         expect(statuses).toEqual(new Map([[3, 1]]))
     })
@@ -167,9 +180,9 @@ describe('computeButtonLayerStatuses', () => {
         const otherIconBit = 1 << instruments[1].toNoteIcon()
         expect(otherIconBit).toBeGreaterThan(1)
 
-        expect(computeButtonLayerStatuses([note(1, defaultTable[5])], 0, instruments, DEFAULT_INSTRUMENT, 'C'))
+        expect(buttonStatuses([note(1, defaultTable[5])], 0, instruments, DEFAULT_INSTRUMENT, 'C'))
             .toEqual(new Map([[5, otherIconBit]]))
-        expect(computeButtonLayerStatuses(
+        expect(buttonStatuses(
             [note(0, defaultTable[5]), note(1, defaultTable[5])], 0, instruments, DEFAULT_INSTRUMENT, 'C'))
             .toEqual(new Map([[5, 1 | otherIconBit]]))
     })
@@ -177,18 +190,18 @@ describe('computeButtonLayerStatuses', () => {
     it('ignores a hidden other track, but never hides the current layer', () => {
         const instruments = [track('circle'), track('line', false)]
         //the button is still reported, with no bits: a hidden track contributes nothing to draw
-        expect(computeButtonLayerStatuses([note(1, defaultTable[2])], 0, instruments, DEFAULT_INSTRUMENT, 'C'))
+        expect(buttonStatuses([note(1, defaultTable[2])], 0, instruments, DEFAULT_INSTRUMENT, 'C'))
             .toEqual(new Map([[2, 0]]))
         //...but `visible` is only consulted for OTHER tracks - selecting the hidden track
         //still lights its own notes on the keyboard
-        expect(computeButtonLayerStatuses([note(1, defaultTable[2])], 1, instruments, DEFAULT_INSTRUMENT, 'C'))
+        expect(buttonStatuses([note(1, defaultTable[2])], 1, instruments, DEFAULT_INSTRUMENT, 'C'))
             .toEqual(new Map([[2, 1]]))
     })
 
     it('skips an id no instrument and no grid row owns', () => {
         const unknownId = Math.max(...CANONICAL_NOTE_IDS) + 1000
         expect(songGridSlotForId(unknownId)).toBe(-1)
-        expect(computeButtonLayerStatuses([note(0, unknownId)], 0, [track('circle')], DEFAULT_INSTRUMENT, 'C'))
+        expect(buttonStatuses([note(0, unknownId)], 0, [track('circle')], DEFAULT_INSTRUMENT, 'C'))
             .toEqual(new Map())
     })
 
@@ -200,13 +213,13 @@ describe('computeButtonLayerStatuses', () => {
         const raised: Pitch = 'Db'
         const button = 3
         const stored = nominalToNumber(DEFAULT_INSTRUMENT, raised, defaultTable[button])
-        expect(computeButtonLayerStatuses(
+        expect(buttonStatuses(
             [{trackIndex: 0, id: stored, span: 1}], 0, [track('circle')], DEFAULT_INSTRUMENT, raised))
             .toEqual(new Map([[button, 1]]))
         //at C the very same number is one semitone up, so it is either another button or nothing
         const atC = numberToButton(DEFAULT_INSTRUMENT, 'C', stored)
         expect(atC).not.toBe(button)
-        expect(computeButtonLayerStatuses(
+        expect(buttonStatuses(
             [{trackIndex: 0, id: stored, span: 1}], 0, [track('circle')], DEFAULT_INSTRUMENT, 'C'))
             .toEqual(atC === -1 ? new Map() : new Map([[atC, 1]]))
     })
@@ -244,7 +257,7 @@ describe('computeButtonLayerStatuses', () => {
             //fell back to and then indexed as a Button of this keyboard
             expect(songGridSlotForId(strandedId)).toBeGreaterThanOrEqual(0)
 
-            expect(computeButtonLayerStatuses(
+            expect(buttonStatuses(
                 [note(0, strandedId, keyboard)], 0, [track('circle', true, keyboard)], keyboard, 'C'))
                 .toEqual(new Map())
         })
@@ -279,7 +292,7 @@ describe('computeButtonLayerStatuses', () => {
                     && ownTrackButton !== ownButton && ownTrackButton !== sharedButton
             }) ?? foreignIds[0]
 
-            const statuses = computeButtonLayerStatuses([
+            const statuses = buttonStatuses([
                 note(0, ownId, keyboard), note(0, strandedId, keyboard),
                 note(1, sharedId, DEFAULT_INSTRUMENT), note(1, foreignId, DEFAULT_INSTRUMENT),
             ], 0, instruments, keyboard, 'C')
@@ -313,7 +326,7 @@ describe('computeButtonLayerStatuses', () => {
 // stays press-toggle-keyed. Register-anchored instruments (sky's Contrabass under a Guitar
 // track) are where this and the sounding-keyed variant part company; every pairing below is
 // derived from config capability, so each game exercises exactly what its roster can state.
-describe('computeButtonLayerStatusesByGridRow', () => {
+describe('computeButtonCellMarksByGridRow', () => {
     const DEFAULT_INSTRUMENT = INSTRUMENTS[0]
     const defaultTable = getNoteIdTable(DEFAULT_INSTRUMENT)
     const track = (icon: InstrumentNoteIcon, visible = true, name: InstrumentName = DEFAULT_INSTRUMENT, pitch: Pitch | '' = '') =>
@@ -321,10 +334,10 @@ describe('computeButtonLayerStatusesByGridRow', () => {
 
     it('marks the current layer on its own sounding button, exactly like the Pro variant', () => {
         const notes: ColumnNote[] = [{trackIndex: 0, id: nominalToNumber(DEFAULT_INSTRUMENT, 'C', defaultTable[3]), span: 1}]
-        const statuses = computeButtonLayerStatusesByGridRow(
+        const statuses = buttonStatusesByGridRow(
             notes, 0, [track('circle')], DEFAULT_INSTRUMENT, 'C', 'C')
         expect(statuses).toEqual(new Map([[3, 1]]))
-        expect(statuses).toEqual(computeButtonLayerStatuses(notes, 0, [track('circle')], DEFAULT_INSTRUMENT, 'C'))
+        expect(statuses).toEqual(buttonStatuses(notes, 0, [track('circle')], DEFAULT_INSTRUMENT, 'C'))
     })
 
     it('marks another track on the key sharing its canvas row, for every instrument and button', () => {
@@ -338,7 +351,7 @@ describe('computeButtonLayerStatusesByGridRow', () => {
                 const number = buttonToNumber(other, 'C', button)!
                 const row = gridRowForNumber(other, 'C', number).row
                 const key = row === -1 ? -1 : noteIdToButton(DEFAULT_INSTRUMENT, CANONICAL_NOTE_IDS[row])
-                const statuses = computeButtonLayerStatusesByGridRow(
+                const statuses = buttonStatusesByGridRow(
                     [{trackIndex: 1, id: number, span: 1}], 0, instruments, DEFAULT_INSTRUMENT, 'C', 'C')
                 expect(statuses, `${other} button ${button}`)
                     .toEqual(key === -1 ? new Map() : new Map([[key, iconBit]]))
@@ -377,10 +390,10 @@ describe('computeButtonLayerStatusesByGridRow', () => {
         const instruments = [track('circle', true, keyboardName), track('line', true, otherName)]
         const iconBit = 1 << instruments[1].toNoteIcon()
         const notes: ColumnNote[] = [{trackIndex: 1, id: number, span: 1}]
-        expect(computeButtonLayerStatusesByGridRow(notes, 0, instruments, keyboardName, 'C', 'C'))
+        expect(buttonStatusesByGridRow(notes, 0, instruments, keyboardName, 'C', 'C'))
             .toEqual(new Map([[sheetKey, iconBit]]))
         //...which is precisely where the Pro variant and this one part company
-        expect(computeButtonLayerStatuses(notes, 0, instruments, keyboardName, 'C'))
+        expect(buttonStatuses(notes, 0, instruments, keyboardName, 'C'))
             .toEqual(new Map([[unisonKey, iconBit]]))
     })
 
@@ -391,12 +404,12 @@ describe('computeButtonLayerStatusesByGridRow', () => {
         const iconBit = (instruments: InstrumentData[]) => 1 << instruments[1].toNoteIcon()
         //a per-track override: the note reads at D whatever the song says
         const overridden = [track('circle'), track('line', true, DEFAULT_INSTRUMENT, 'D')]
-        expect(computeButtonLayerStatusesByGridRow(
+        expect(buttonStatusesByGridRow(
             [{trackIndex: 1, id: raised, span: 1}], 0, overridden, DEFAULT_INSTRUMENT, 'C', 'C'))
             .toEqual(new Map([[expectedKey, iconBit(overridden)]]))
         //no override: the song's Basepoint is what the number means
         const following = [track('circle'), track('line')]
-        expect(computeButtonLayerStatusesByGridRow(
+        expect(buttonStatusesByGridRow(
             [{trackIndex: 1, id: raised, span: 1}], 0, following, DEFAULT_INSTRUMENT, 'C', 'D'))
             .toEqual(new Map([[expectedKey, iconBit(following)]]))
     })
@@ -410,7 +423,7 @@ describe('computeButtonLayerStatusesByGridRow', () => {
         const missing = CANONICAL_NOTE_IDS.find((id) => !getNoteIdTable(subGrid!).includes(id)
             && noteIdToButton(DEFAULT_INSTRUMENT, id) !== -1)!
         const instruments = [track('circle', true, subGrid!), track('line')]
-        expect(computeButtonLayerStatusesByGridRow(
+        expect(buttonStatusesByGridRow(
             [{trackIndex: 1, id: nominalToNumber(DEFAULT_INSTRUMENT, 'C', missing), span: 1}],
             0, instruments, subGrid!, 'C', 'C'))
             .toEqual(new Map())

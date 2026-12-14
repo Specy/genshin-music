@@ -70,12 +70,12 @@ import type { NoteColumn, ColumnNote, InstrumentData } from '$core/Songs/SongCla
 // import, so a value import of $core/Songs/ComposedSong.svelte would pull the whole model in with it.
 import { isFixedBreakpoint, withFixedBreakpoints } from '$core/Songs/breakpoints';
 // The canvas is the Song Grid, so it places through the *Grid* helpers (ADR-0004/ADR-0007: a
-// note's row is gridRowForNumber's answer for its OWN track), never computeButtonLayerStatuses,
+// note's row is gridRowForNumber's answer for its OWN track), never computeButtonCellMarks,
 // which the composer KEYBOARD uses - there a row genuinely IS a Button of the selected instrument,
 // and numbers it cannot voice are dropped rather than drawn. This surface is where those notes
 // stay visible.
 import {
-  computeGridRowLayerStatuses,
+  computeGridRowCellMarks,
   computeGridStrandedMarks,
   effectiveTrackPitch,
   gridRowForNumberCached,
@@ -120,8 +120,10 @@ import {
   type ProCellTarget,
   type ScreenRect,
 } from './composerInput';
+import { NO_MARKS, withBlock } from '$core/Songs/cellMarks';
+import { currentTrackPalette } from '$core/theme/trackPalette';
 import {
-  computeNumberLayerStatuses,
+  computeNumberCellMarks,
   computeNumberStrandedMarks,
   proRowLabel,
   songNumberSpan,
@@ -132,7 +134,7 @@ import {
   GRID_BAR_LINE_WIDTH,
   GRID_HATCH_SPACING,
   GRID_LINE_WIDTH,
-  noteTextureKey,
+  notePictureKey,
   type ComposerCacheData,
 } from './ComposerCache';
 import { composerGridPalette, type ComposerGridPalette } from './composerGridPalette';
@@ -935,6 +937,61 @@ interface MinimapIdleDeadline {
 
 type MinimapIdleSchedule = { kind: 'idle'; id: number } | { kind: 'timeout'; id: number };
 
+/**
+ * THE IDLE PREFILL OF CELL PICTURES (ADR-0031), its knobs. A picture is baked the first time a cell
+ * needs it; the paint of the columns on screen bakes what they need at once, and this walks the rest
+ * of the song in idle time so that a column entering the canvas later finds its picture ready.
+ * Both halves of the work are sliced: the walk works out each column's pictures (CPU), a bake is a
+ * generateTexture (GPU), and a song can have thousands of columns.
+ */
+export const COMPOSER_NOTE_PREFILL_CONFIG = {
+  /** The most pictures one slice bakes while the canvas rests and the song is stopped. */
+  maxBakesPerSlice: 4,
+  /** The most columns one slice walks. A column already walked costs one lookup. */
+  maxColumnsPerSlice: 256,
+  /** The most one slice spends, in ms, whatever idle time the browser offers. */
+  sliceBudgetMs: 6,
+  /** Where requestIdleCallback is missing (Safari): the wait before each timer slice. */
+  fallbackDelayMs: 8,
+  /** requestIdleCallback's own timeout, so that a page that is never idle still gets there. */
+  idleTimeoutMs: 250,
+  /**
+   * WHILE THE SONG PLAYS OR THE CANVAS MOVES, a slice works only in real idle time (a
+   * requestIdleCallback that did not time out) and only while at least this much of it is left,
+   * and bakes one picture at most: the time before the next frame is what keeps a slice from
+   * costing one. Where there is no idle time to read, it waits this long and looks again.
+   */
+  movingMinIdleMs: 6,
+  movingRetryMs: 250,
+} as const;
+
+/** The prefill's state - see ComposerRenderer.syncNotePrefill. */
+interface NotePrefill {
+  /** What the pictures depend on: a change of any of these starts a new walk from nothing. */
+  cache: ComposerCache;
+  currentLayer: number;
+  instruments: InstrumentData[];
+  songPitch: Pitch;
+  /** What the walk covers: a change of either starts the walk again, keeping what it knows. */
+  columns: NoteColumn[];
+  structureVersion: number;
+  /**
+   * EACH COLUMN WALKED, with the `version` it had (NoteColumn.version): a column whose version has
+   * not moved holds the same notes, so its pictures are already baked or queued. This is what makes
+   * a walk started again by an edit cost one lookup per column but the edited ones. Weak, so that a
+   * column removed from the song is not kept alive by it.
+   */
+  walked: WeakMap<NoteColumn, number>;
+  /** Keys (notePictureKey) found missing, baked in this order from `next` on. */
+  queue: number[];
+  next: number;
+  /** The keys in `queue` from `next` on, so that a key is queued once. */
+  queued: Set<number>;
+  /** The column the walk began at (where the canvas stood), and how many it has walked from it. */
+  start: number;
+  visited: number;
+}
+
 interface TimelineMinimapBuild {
   generation: number;
   graphics: Graphics;
@@ -1438,6 +1495,11 @@ interface ColumnPaintParams {
   songPitch: Pitch;
   sizes: { width: number; height: number };
   cache: ComposerCacheData;
+  /**
+   * The cache whose data `cache` is, asked for each cell's picture (ComposerCache.notePicture),
+   * which it bakes the first time a cell needs it (ADR-0031).
+   */
+  pictures: ComposerCache;
   background: Texture;
   isBreakpoint: boolean;
   isSelected: boolean;
@@ -1955,8 +2017,14 @@ class ColumnView {
     this.paintedBands = count;
   }
 
-  paint(params: ColumnPaintParams): void {
-    const { cache, notes, instruments, currentLayer, songPitch, sizes } = params;
+  /**
+   * Paints the view for one column. Returns false when a cell's picture could not be had (the
+   * cache may not bake while the page is hidden, ComposerCache.notePicture): that cell is left
+   * empty, and the caller paints the column again once a bake is possible (see
+   * ComposerRenderer.notePicturesMissed). True otherwise, which is every paint of a shown page.
+   */
+  paint(params: ColumnPaintParams): boolean {
+    const { cache, pictures, notes, instruments, currentLayer, songPitch, sizes } = params;
     this.container.x = sizes.width * params.index;
     // The other two of the container's own presentation properties, written for the same reason
     // the child properties below are: this object outlives the column it is painting for, and the
@@ -1986,20 +2054,28 @@ class ColumnView {
     //tuned button on the row its label prints and an off-scale strand on its nearest row.
     //The MARK carries both of the row's stranded facts: whether to dim it, and (for an off-scale
     //strand) which way its number sits off the row it is drawn on.
+    //THE SAME (marks, accidental) PAIR ComposerRenderer's idle prefill works out for every column
+    //of the song (prefillColumnPictures): change one and change the other, or the prefill bakes
+    //pictures this never asks for and misses the ones it does
     const strandedRows = computeGridStrandedMarks(notes, instruments, songPitch);
     let painted = 0;
-    for (const [row, layerStatus] of computeGridRowLayerStatuses(
+    let complete = true;
+    for (const [row, marks] of computeGridRowCellMarks(
       notes,
       currentLayer,
       instruments,
       songPitch
     )) {
-      if (layerStatus === 0) continue;
+      //a cell whose every note is on a hidden track shows nothing
+      if (marks === NO_MARKS) continue;
       const mark = strandedRows.get(row);
-      //the hint is part of the note's own icon (ComposerCache.noteTextureKey), so it repaints
+      //the hint is part of the note's own picture (ComposerCache.notePictureKey), so it repaints
       //with the sprite and needs no invalidation channel of its own
-      const texture =
-        cache.notes[noteTextureKey(layerStatus, mark ?? 0)] ?? cache.notes[layerStatus];
+      const texture = pictures.notePicture(marks, mark ?? 0);
+      if (texture === null) {
+        complete = false;
+        continue;
+      }
       const sprite = this.noteSpriteAt(painted, texture);
       sprite.texture = texture;
       sprite.y = (COMPOSER_NOTE_POSITIONS[row] * sizes.height) / NOTES_PER_COLUMN;
@@ -2011,6 +2087,7 @@ class ColumnView {
     }
     for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].x = PARKED_X;
     this.paintedNotes = painted;
+    return complete;
   }
 
   /**
@@ -2030,23 +2107,24 @@ class ColumnView {
    * Its TOP includes `pro.topBleed`: the Column Ruler is translucent and later in the scene, so a
    * row remains visible behind that band until its bottom clears the ruler's top edge.
    */
-  private paintProNotes(params: ColumnPaintParams, pro: ProPaintGeometry): void {
-    const { cache, notes, instruments, currentLayer, songPitch, sizes } = params;
+  private paintProNotes(params: ColumnPaintParams, pro: ProPaintGeometry): boolean {
+    const { pictures, notes, instruments, currentLayer, songPitch, sizes } = params;
+    //the idle prefill's pair as well, for this view (prefillColumnPictures): see paint()
     const strandedNumbers = computeNumberStrandedMarks(notes, instruments, songPitch);
     let painted = 0;
-    for (const [number, layerStatus] of computeNumberLayerStatuses(
-      notes,
-      currentLayer,
-      instruments
-    )) {
-      if (layerStatus === 0) continue;
+    let complete = true;
+    for (const [number, marks] of computeNumberCellMarks(notes, currentLayer, instruments)) {
+      if (marks === NO_MARKS) continue;
       //yForNumber's statement, without the object its call takes, once per note of every column
       //entering the window
       const y = rowForNumber(pro.axis, number) * pro.rowHeight - pro.cameraY;
       if (y <= -pro.rowHeight - pro.topBleed || y >= sizes.height) continue;
       const mark = strandedNumbers.get(number);
-      const texture =
-        cache.notes[noteTextureKey(layerStatus, mark ?? 0)] ?? cache.notes[layerStatus];
+      const texture = pictures.notePicture(marks, mark ?? 0);
+      if (texture === null) {
+        complete = false;
+        continue;
+      }
       const sprite = this.noteSpriteAt(painted, texture);
       sprite.texture = texture;
       sprite.y = y;
@@ -2066,6 +2144,7 @@ class ColumnView {
     }
     for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].x = PARKED_X;
     this.paintedNotes = painted;
+    return complete;
   }
 
   /**
@@ -2336,6 +2415,25 @@ export class ComposerRenderer {
     currentColor: number;
     visibleColor: number;
   } | null = null;
+  /**
+   * THE IDLE PREFILL OF CELL PICTURES (ADR-0031), null until a cache exists: what it was started
+   * for, how far its walk over the song has gone, and the pictures it found missing and has not
+   * baked yet. See syncNotePrefill.
+   */
+  private notePrefill: NotePrefill | null = null;
+  private notePrefillSchedule: MinimapIdleSchedule | null = null;
+  /** Bumped by every cancel, so a slice queued before it finds it is stale and does nothing. */
+  private notePrefillGeneration = 0;
+  /** A prefill slice stopped while the page was hidden; showing the page queues it again. */
+  private notePrefillParked = false;
+  /**
+   * A PAINT LEFT A CELL EMPTY because its picture could not be baked (the page was hidden, see
+   * ColumnView.paint), so the drawn window does not show what it should. Showing the page repaints
+   * it whole (handleVisibilityChange), and dropping the pool clears it, since everything is then
+   * painted again from nothing. Only a hidden page can set it: every paint path already stops while
+   * the context is lost, and a restored context rebuilds the cache and repaints everything.
+   */
+  private notePicturesMissed = false;
   /**
    * THE STRIP'S `overflow: hidden`, for the one child that needs it.
    *
@@ -3480,6 +3578,9 @@ export class ComposerRenderer {
     this.paintedState = null;
     this.timelineMinimapPending = true;
     this.cancelTimelineMinimapBuild();
+    //...and the note prefill, whose pictures go with the cache: the restore's rebuild starts it again
+    this.cancelNotePrefill();
+    this.notePrefill = null;
   };
 
   private handleContextRestored = () => {
@@ -3519,6 +3620,22 @@ export class ComposerRenderer {
     if (build && this.timelineMinimapParked) {
       this.timelineMinimapParked = false;
       this.scheduleTimelineMinimapSlice(build.generation);
+    }
+    //A PAINT WHILE HIDDEN LEFT CELLS EMPTY (a playback tick in snap mode paints the columns it
+    //brings in, and no picture may be baked then): the drawn window is painted again whole, now that
+    //their pictures can be baked, before the first frame of the shown page renders it. A rebuild
+    //above has already painted everything from nothing and cleared the flag.
+    if (this.notePicturesMissed) {
+      this.notePicturesMissed = false;
+      this.draw();
+    }
+    //...and a prefill slice that found the page hidden goes on from where it stopped
+    if (this.notePrefill && this.notePrefillParked) {
+      this.notePrefillParked = false;
+      this.scheduleNotePrefillSlice(
+        this.notePrefillGeneration,
+        COMPOSER_NOTE_PREFILL_CONFIG.fallbackDelayMs
+      );
     }
   };
 
@@ -3574,6 +3691,8 @@ export class ComposerRenderer {
 
     this.dropColumnPool();
     this.destroyTimelineMinimap();
+    this.cancelNotePrefill();
+    this.notePrefill = null;
     this.cache?.destroy();
     this.cache = null;
 
@@ -4105,8 +4224,9 @@ export class ComposerRenderer {
     if (rowHeightMoved) {
       this.cameraY *= rowHeight / this.cameraRowHeight;
       this.cameraEase = null;
-      //the same rebuild a resize takes, debounced with it: it re-bakes every note texture at the
-      //new cell height, drops the column pool and repaints. Not called on the two instant modes -
+      //the same rebuild a resize takes, debounced with it: it makes a cache at the new cell height,
+      //whose note pictures are baked as the repaint and the idle prefill ask for them, drops the
+      //column pool and repaints. Not called on the two instant modes -
       //'rebuild' IS that path (calling it from inside itself would re-arm its own debounce), and
       //'frame' runs in init() before the first cache exists.
       if (mode === 'ease' || mode === 'relock') this.recalculateCacheAndSizes();
@@ -5789,6 +5909,9 @@ export class ComposerRenderer {
       this.timelineHeight,
       breakpointColor
     );
+    //...and the one it replaces bakes nothing more and answers nothing more, through the 500ms it
+    //is kept below (ComposerCache.retire)
+    oldCache?.retire();
     // EVERY input to a pooled view changed here: the column geometry AND every texture it holds
     // (the old cache's textures are destroyed 500ms below, so a surviving pool would end up
     // pointing at destroyed GPU resources). Nothing in the state diff can see any of this - theme
@@ -5815,6 +5938,9 @@ export class ComposerRenderer {
     this.notifyGeometry();
     // draw() rebuilds and explicitly repaints the static scenes after cache regeneration.
     this.draw();
+    // The new cache holds no note picture: the draw above baked the ones the drawn columns need,
+    // and the rest of the song's are baked from idle time (syncNotePrefill sees the new cache).
+    this.syncNotePrefill();
     // Theme and dimensions both affect the raster. Keep the old sprite through the repaint and
     // replace it later from idle time (or defer the job outright while playback is active).
     this.invalidateTimelineMinimap();
@@ -5873,9 +5999,21 @@ export class ComposerRenderer {
           { color: ThemeProvider.get('composer_accent').negate().rgb().rgbNumber() }, //selected
         ],
         grid,
+        //the theme's Track Palette (ADR-0031), read with the theme it comes from: a theme change
+        //reaches this class only through this rebuild, which makes the palette again with it
+        trackPalette: currentTrackPalette(),
       },
+      canBake: this.canBakeNotePictures,
     });
   }
+
+  /**
+   * Whether the cache may bake a note picture now: never while the page is hidden or the context is
+   * lost or being replaced, for the reason rebuildCacheAndSizes gives (a generateTexture then fails
+   * to compile and throws), and never for a renderer that is gone.
+   */
+  private canBakeNotePictures = (): boolean =>
+    !this.destroyed && !this.contextLost && !this.replacingLostRenderer && !this.pageHidden;
 
   /**
    * Mark the static note bitmap stale and start a latest-state build when transport is stopped.
@@ -6090,6 +6228,264 @@ export class ComposerRenderer {
     this.timelineMinimapTexture = null;
     this.timelineMinimapPending = false;
     this.timelineMinimapInputKey = null;
+  }
+
+  /**
+   * THE IDLE PREFILL OF CELL PICTURES (ADR-0031), started again where what it depends on moved.
+   *
+   * Cell pictures are baked the first time a cell needs one (ComposerCache.notePicture). THE SCREEN
+   * FIRST is the paint itself: painting the drawn columns asks the cache for every cell, and the
+   * cache bakes what it lacks then and there. THE REST OF THE SONG is this: a walk over every
+   * column, from idle time, that works out the pictures each would be painted with and bakes the
+   * ones the cache does not hold, a few at a time, so that a column entering the canvas later finds
+   * its picture ready rather than baking it in the frame it enters.
+   *
+   * Which pictures a song needs depends on the cache (a new one holds none: a resize, a theme
+   * change and, in the Pro View, a zoom all make one), on which track is current (its own mark
+   * gives way to the block), on the roster (each track's colour, icon and visibility; `instruments`
+   * is replaced, never edited in place, see needsUnconditionalRepaint) and on the Basepoint (which
+   * notes strand, and so which pictures carry a hint). A change of any of them starts a walk from
+   * nothing. A change of the song's notes starts the walk again from where the canvas stands,
+   * keeping what it knows: the columns whose version has not moved are passed over at the cost of a
+   * lookup, and the pictures already queued stay queued. Nothing else touches a prefill that runs.
+   *
+   * Called at the head of every update, after a cache rebuild has painted the window, and from
+   * nowhere else.
+   */
+  private syncNotePrefill(): void {
+    const cache = this.cache;
+    if (cache === null || this.destroyed) {
+      this.cancelNotePrefill();
+      this.notePrefill = null;
+      return;
+    }
+    const state = this.state;
+    const prefill = this.notePrefill;
+    if (
+      prefill === null ||
+      prefill.cache !== cache ||
+      prefill.currentLayer !== state.currentLayer ||
+      prefill.instruments !== state.instruments ||
+      prefill.songPitch !== state.songPitch
+    ) {
+      this.notePrefill = {
+        cache,
+        currentLayer: state.currentLayer,
+        instruments: state.instruments,
+        songPitch: state.songPitch,
+        columns: state.columns,
+        structureVersion: state.structureVersion,
+        walked: new WeakMap<NoteColumn, number>(),
+        queue: [],
+        next: 0,
+        queued: new Set<number>(),
+        start: this.notePrefillStart(),
+        visited: 0,
+      };
+    } else if (
+      prefill.columns !== state.columns ||
+      prefill.structureVersion !== state.structureVersion
+    ) {
+      prefill.columns = state.columns;
+      prefill.structureVersion = state.structureVersion;
+      prefill.start = this.notePrefillStart();
+      prefill.visited = 0;
+    } else {
+      return;
+    }
+    this.cancelNotePrefill();
+    //no GPU work against a lost context: the rebuild its restore makes starts the prefill again
+    if (this.contextLost || this.replacingLostRenderer) return;
+    this.scheduleNotePrefillSlice(
+      this.notePrefillGeneration,
+      COMPOSER_NOTE_PREFILL_CONFIG.fallbackDelayMs
+    );
+  }
+
+  /**
+   * WHERE A WALK BEGINS: the column the canvas stands on, so that the columns about to enter it,
+   * the ones playback and a drag reach next, are walked first. It goes round to the song's start
+   * after its end.
+   */
+  private notePrefillStart(): number {
+    const position = Math.floor(this.scrollPosition);
+    return Number.isFinite(position) && position > 0 ? position : 0;
+  }
+
+  /** Drops the slice queued, if any; the prefill keeps its progress for the next one. */
+  private cancelNotePrefill(): void {
+    this.notePrefillGeneration++;
+    this.notePrefillParked = false;
+    const scheduled = this.notePrefillSchedule;
+    if (scheduled?.kind === 'idle' && typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(scheduled.id);
+    } else if (scheduled?.kind === 'timeout') {
+      window.clearTimeout(scheduled.id);
+    }
+    this.notePrefillSchedule = null;
+  }
+
+  /**
+   * One slice, as the timeline minimap queues its own: an idle callback where the browser has them,
+   * whose deadline is real idle time, else a timer after `fallbackDelayMs` with a deadline of the
+   * slice budget, which says nothing about the frame.
+   */
+  private scheduleNotePrefillSlice(generation: number, fallbackDelayMs: number): void {
+    const config = COMPOSER_NOTE_PREFILL_CONFIG;
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(
+        (deadline) => this.runNotePrefillSlice(generation, deadline, !deadline.didTimeout),
+        { timeout: config.idleTimeoutMs }
+      );
+      this.notePrefillSchedule = { kind: 'idle', id };
+      return;
+    }
+    const id = window.setTimeout(() => {
+      const started = performance.now();
+      this.runNotePrefillSlice(
+        generation,
+        {
+          timeRemaining: () => Math.max(0, config.sliceBudgetMs - (performance.now() - started)),
+        },
+        false
+      );
+    }, fallbackDelayMs);
+    this.notePrefillSchedule = { kind: 'timeout', id };
+  }
+
+  /**
+   * ONE SLICE OF THE PREFILL: bake what the walk has queued, a few pictures at most, and walk on
+   * while there is time, then queue the next slice if anything is left. `idle` says whether the
+   * deadline is real idle time before the next frame.
+   *
+   * WHILE THE SONG PLAYS OR THE CANVAS MOVES the prefill goes on, since baking the columns ahead of
+   * the playhead before they enter is exactly what it is for, but it must never cost a frame: it
+   * works only in real idle time with at least `movingMinIdleMs` of it left, and bakes one picture
+   * a slice. A timer has no idle time to read (Safari has no requestIdleCallback), so there it
+   * waits for the canvas to rest, looking again every `movingRetryMs`. A picture still missing when
+   * its column enters is baked by the paint, which is always correct, at the price of that frame.
+   *
+   * NO GPU WORK WHILE THE PAGE IS HIDDEN (see rebuildCacheAndSizes): a slice that finds it hidden
+   * parks, keeping its progress, and showing the page queues it again (handleVisibilityChange). A
+   * lost context cancels the prefill outright (handleContextLost), and the cache its restore
+   * rebuilds starts a new one.
+   */
+  private runNotePrefillSlice(
+    generation: number,
+    deadline: MinimapIdleDeadline,
+    idle: boolean
+  ): void {
+    this.notePrefillSchedule = null;
+    if (generation !== this.notePrefillGeneration) return;
+    const prefill = this.notePrefill;
+    const cache = this.cache;
+    if (prefill === null || cache === null || prefill.cache !== cache || this.destroyed) return;
+    if (this.contextLost || this.replacingLostRenderer) return;
+    if (this.pageHidden) {
+      this.notePrefillParked = true;
+      return;
+    }
+    const config = COMPOSER_NOTE_PREFILL_CONFIG;
+    const moving = this.state.isPlaying || this.motion.kind !== 'resting';
+    if (moving && !idle) {
+      this.scheduleNotePrefillSlice(generation, config.movingRetryMs);
+      return;
+    }
+    const columns = prefill.columns;
+    const reserve = moving ? config.movingMinIdleMs : 1;
+    const maxBakes = moving ? 1 : config.maxBakesPerSlice;
+    const started = performance.now();
+    let bakes = 0;
+    let walked = 0;
+    //at rest the first step of a slice always runs, so that a page that is never idle (its idle
+    //callbacks all time out) still gets through the song; while moving none runs without the time
+    let worked = false;
+    for (;;) {
+      if (
+        (worked || moving) &&
+        (performance.now() - started >= config.sliceBudgetMs || deadline.timeRemaining() < reserve)
+      )
+        break;
+      if (prefill.next < prefill.queue.length && bakes < maxBakes) {
+        const key = prefill.queue[prefill.next];
+        //the paint may have baked it since it was queued, which costs nothing here
+        if (!cache.holdsNotePicture(key)) {
+          if (cache.notePictureByKey(key) === null) {
+            //the cache may not bake now, which the checks above leave to its own Application
+            //being gone: wait for the page to be shown again rather than retrying on a timer
+            this.notePrefillParked = true;
+            return;
+          }
+          bakes++;
+        }
+        prefill.next++;
+        prefill.queued.delete(key);
+        worked = true;
+        continue;
+      }
+      if (prefill.visited < columns.length && walked < config.maxColumnsPerSlice) {
+        this.prefillColumnPictures(prefill, columns);
+        walked++;
+        worked = true;
+        continue;
+      }
+      break;
+    }
+    if (prefill.next === prefill.queue.length) {
+      prefill.queue.length = 0;
+      prefill.next = 0;
+    }
+    if (prefill.next < prefill.queue.length || prefill.visited < columns.length) {
+      this.scheduleNotePrefillSlice(generation, config.fallbackDelayMs);
+    }
+  }
+
+  /**
+   * ONE STEP OF THE WALK: the next column's pictures, queued where the cache lacks them.
+   *
+   * THE SAME (marks, accidental) PAIRS THE PAINT ASKS FOR, worked out by the same two functions
+   * for the view this renderer draws: computeGridRowCellMarks and computeGridStrandedMarks as
+   * ColumnView.paint uses them, computeNumberCellMarks and computeNumberStrandedMarks as
+   * paintProNotes does, a cell with no mark skipped by both. So the prefill bakes no picture the
+   * paint would not ask for and misses none it would. Two things the paint leaves out are walked
+   * anyway, since they are painted soon: the Pro View's rows off the camera, which a camera move
+   * brings in, and a note a right drag has lifted (paintColumn's `carryHidden`), which is back in
+   * its column when it lands. What a column shows while a note is lifted off it is the paint's to
+   * bake, as is anything else the walk has not reached.
+   */
+  private prefillColumnPictures(prefill: NotePrefill, columns: NoteColumn[]): void {
+    const index = (prefill.start + prefill.visited) % columns.length;
+    prefill.visited++;
+    const column = columns[index];
+    const notes = column.notes;
+    if (notes.length === 0) return;
+    if (prefill.walked.get(column) === column.version) return;
+    prefill.walked.set(column, column.version);
+    const { currentLayer, instruments, songPitch } = prefill;
+    if (this.state.proView) {
+      const strandedNumbers = computeNumberStrandedMarks(notes, instruments, songPitch);
+      for (const [number, marks] of computeNumberCellMarks(notes, currentLayer, instruments)) {
+        if (marks === NO_MARKS) continue;
+        this.queueNotePicture(prefill, notePictureKey(marks, strandedNumbers.get(number) ?? 0));
+      }
+      return;
+    }
+    const strandedRows = computeGridStrandedMarks(notes, instruments, songPitch);
+    for (const [row, marks] of computeGridRowCellMarks(
+      notes,
+      currentLayer,
+      instruments,
+      songPitch
+    )) {
+      if (marks === NO_MARKS) continue;
+      this.queueNotePicture(prefill, notePictureKey(marks, strandedRows.get(row) ?? 0));
+    }
+  }
+
+  private queueNotePicture(prefill: NotePrefill, key: number): void {
+    if (prefill.queued.has(key) || prefill.cache.holdsNotePicture(key)) return;
+    prefill.queued.add(key);
+    prefill.queue.push(key);
   }
 
   // The notes canvas' own CSS opacity, taken from the theme's background alpha. It is a DOM style
@@ -8169,12 +8565,12 @@ export class ComposerRenderer {
    */
   private drawCarry(): void {
     const press = this.rightPress;
-    const cacheData = this.cache?.cache;
+    const cache = this.cache;
     this.carryBack.clear();
     this.carryFront.clear();
     this.carrySprite.visible = false;
     const carrying =
-      press?.moved && cacheData && press.number !== null && press.row !== null ? press : null;
+      press?.moved && cache && press.number !== null && press.row !== null ? press : null;
     const grip =
       carrying?.kind === 'end'
         ? { column: carrying.column, span: carrying.span, row: carrying.row!, active: true }
@@ -8187,7 +8583,7 @@ export class ComposerRenderer {
     }
     this.mountCarryLayer();
     this.carryLayer.x = this.containerX();
-    if (carrying && cacheData) this.drawCarriedNote(carrying, cacheData);
+    if (carrying && cache) this.drawCarriedNote(carrying, cache);
     if (grip) this.drawEndGrip(grip);
     this.carryLayer.visible = true;
   }
@@ -8198,7 +8594,7 @@ export class ComposerRenderer {
   }
 
   /** The Carried Note (or the note an End Drag is pulling): crosshair, tail, head - see drawCarry. */
-  private drawCarriedNote(press: RightPressGesture, cacheData: ComposerCacheData): void {
+  private drawCarriedNote(press: RightPressGesture, pictures: ComposerCache): void {
     const width = this.columnSize.width;
     const rowHeight = this.carryRowHeight();
     const pro = this.state.proView;
@@ -8227,8 +8623,10 @@ export class ComposerRenderer {
         )
         .fill({ color: accent, alpha: 0.75 });
     }
-    //the current track's own note texture - layer status 1, as a note of this track alone draws
-    const texture = cacheData.notes[noteTextureKey(1, 0)] ?? cacheData.notes[1];
+    //the current track's own note picture, the block alone, as a note of this track alone draws:
+    //the picture of the cell under the pointer would hold other tracks' marks too, and those stay
+    //on the canvas. Null only while no picture can be baked, which no right drag outlives.
+    const texture = pictures.notePicture(withBlock(NO_MARKS), 0);
     this.carrySprite.visible = Boolean(texture);
     if (texture) {
       this.carrySprite.texture = texture;
@@ -9482,6 +9880,11 @@ export class ComposerRenderer {
     // FIRST, unconditionally, and before any early return: the pointer/wheel/hitarea handlers all
     // read this.state, and they must never see the state of a previous update.
     this.state = state;
+    // ...and the idle prefill of note pictures follows it at once, for the same reason: a slice
+    // reads the song this.state holds, and must never walk one the prefill was not started for. A
+    // track switch, a roster or Basepoint change and an edit each start it again; a playback tick
+    // moves none of what it compares and costs six comparisons.
+    this.syncNotePrefill();
     // BEFORE any repaint decision: every path below reads `scrollPosition` for the container offset
     // and `overlayColumn` for the overlay, and these are what move them. R1's two mode-gated values
     // are written unconditionally rather than behind a change test, for the reason ColumnView.paint
@@ -9644,11 +10047,11 @@ export class ComposerRenderer {
    * different reasons, so the bullets say which applies. The first six change the pixels of a
    * column whose own `version` counter did not move, so the per-column skip cannot see them; the
    * last two are cheap gates that a narrowed path would reach a different way:
-   *  - `instruments` decides note textures (computeGridRowLayerStatuses), the dimming of stranded
+   *  - `instruments` decides note textures (computeGridRowCellMarks), the dimming of stranded
    *    rows (computeGridStrandedMarks) and which tails draw at all, for every column. It no longer
    *    decides WHERE a note sits - placement is the Note Id's canonical row (ADR-0004) - but each
    *    of those three still changes the pixels of a column whose `version` counter did not move;
-   *  - `currentLayer` is bit 0 of every layer status plus the tail accent/dim, for every column;
+   *  - `currentLayer` is the block of every cell's marks plus the tail accent/dim, for every column;
    *  - `beatMarks` is the bar-group alternation, i.e. the background slot of every column;
    *  - `smoothScroll` decides whether the selected overlay exists at all and whether the playhead
    *    line is drawn (see the state field). Without it here, toggling the setting while the song is
@@ -9840,6 +10243,8 @@ export class ComposerRenderer {
     //...and so does the overlay's painted counterpart, for the same reason: the pool it described
     //has stopped existing
     this.paintedOverlayColumn = null;
+    //...and an empty cell a hidden page left, which no view shows any more
+    this.notePicturesMissed = false;
   }
 
   private paintColumn(
@@ -9854,6 +10259,9 @@ export class ComposerRenderer {
   ): void {
     const state = this.state;
     const column = state.columns[index];
+    //every caller hands `this.cache?.cache`, so the cache that owns `cacheData` is this one
+    const pictures = this.cache;
+    if (pictures === null) return;
     const tempoChangersCache = (index + 1) % 4 === 0 ? cacheData.columnsLarger : cacheData.columns;
     const standardCache = (index + 1) % 4 === 0 ? cacheData.standardLarger : cacheData.standard;
     const background =
@@ -9890,6 +10298,7 @@ export class ComposerRenderer {
         songPitch: state.songPitch,
         sizes,
         cache: cacheData,
+        pictures,
         background,
         isToolsSelected,
         cutEdges,
@@ -9906,6 +10315,7 @@ export class ComposerRenderer {
       params.songPitch = state.songPitch;
       params.sizes = sizes;
       params.cache = cacheData;
+      params.pictures = pictures;
       params.background = background;
       params.isToolsSelected = isToolsSelected;
       params.cutEdges = cutEdges;
@@ -9913,13 +10323,16 @@ export class ComposerRenderer {
       params.isBreakpoint = isBreakpoint;
       params.pro = pro;
     }
-    view.paint(params);
+    const complete = view.paint(params);
     if (view.noteCapacity > this.noteCapacity) this.ensureNoteCapacity(view);
     this.paintTails(view, index, sizes, pro);
     // Recorded with the pixels, in one place, rather than by whoever asked for the paint - and
-    // written into the view's own key, which a paint does not replace (see ColumnPaintKey).
-    view.paintKey.column = column;
+    // written into the view's own key, which a paint does not replace (see ColumnPaintKey). A
+    // paint that had to leave a cell empty records no column, so that no narrowed repaint takes
+    // the view for one that shows its column; showing the page repaints it (notePicturesMissed).
+    view.paintKey.column = complete ? column : null;
     view.paintKey.version = column.version;
+    if (!complete) this.notePicturesMissed = true;
   }
 
   /**
@@ -10380,7 +10793,10 @@ export class ComposerRenderer {
     // reach it.
     this.dropColumnPool();
     this.destroyTimelineMinimap();
+    this.cancelNotePrefill();
+    this.notePrefill = null;
     this.cache?.destroy();
+    this.cache = null;
     this.notesApp?.destroy(true, { children: true });
     this.notesApp = null;
     this.wheelCanvas = null;

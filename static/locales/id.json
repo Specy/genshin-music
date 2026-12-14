@@ -889,6 +889,8 @@
     "use_song_pitch": "Gunakan nada pitch lagu",
     "use_song_reverb": "Gunakan gema lagu",
     "note_icon": "Ikon note",
+    "note_color": "Warna note",
+    "note_color_option": "Warna {{number}}",
     "solo": "Solo",
     "volume": "Volume",
     "pan": "Posisi stereo",

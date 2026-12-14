@@ -4,6 +4,7 @@
   import { composerGridPalette } from '$cmp/pages/Composer/composerGridPalette';
   import { vsrgPlayfield } from '$cmp/pages/VsrgPlayer/vsrgPlayfield';
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
+  import { currentTrackPalette } from '$core/theme/trackPalette';
   import { game } from '$game';
   import { colorToRGB } from '$core/utils/Utilities';
   import { APP_NAME } from '$core/legacyConfig';
@@ -106,6 +107,19 @@
     map.set('--composer-preview-strip-inert', grid.inertRow(pitchStrip).hex());
     map.set('--composer-preview-strip-edge', grid.line(pitchStrip).hex());
     map.set('--composer-preview-opacity', String(Math.max(primary.alpha(), 0.8)));
+    // TRACK PALETTE (ADR-0031): the colours Track Colours 1 to 6 stand for in this theme, worked
+    // out from it ($core/theme/trackPalette), for the DOM's track marks: the keyboard under the
+    // composer, the layer list's Note icons, the picker's swatches. The composer canvas takes its
+    // colours from the same function, so that the two agree.
+    currentTrackPalette().forEach((color, index) =>
+      map.set(`--track-color-${index + 1}`, color.hex())
+    );
+    // The words and glyph drawn over a Track Colour's ball or line on the composer keyboard, chosen
+    // as every theme colour's `-text` is: light on a dark colour, dark on a light one. The palette
+    // is worked out once per theme (currentTrackPalette keeps it), so asking again costs nothing.
+    currentTrackPalette().forEach((color, index) =>
+      map.set(`--track-color-${index + 1}-text`, theme.getTextColorFromBackground(color).toString())
+    );
 
     const tempoFill = primary.darken(0.1).alpha(1);
     map.set('--tempo-panel-fill', tempoFill.toString());

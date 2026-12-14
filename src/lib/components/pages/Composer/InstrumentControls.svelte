@@ -4,6 +4,7 @@
   import type { Pitch } from '$lib/games/types';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { InstrumentData } from '$core/Songs/SongClasses';
+  import { drawnTrackColor } from '$core/Songs/trackColor';
   import { t, tInstrument } from '$i18n/binding.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import { instrumentIcon, instrumentIconStyle } from '$cmp/inputs/InstrumentSelect.svelte';
@@ -102,6 +103,16 @@
   // imported because the cue is about the solo SET, not about any one track's audibility (a
   // muted track is already marked by its own icon).
   const hasSolo = $derived(instruments.some((ins) => ins.solo));
+
+  /**
+   * The colour of a row's Note icon mark: its track's drawn Track Colour, colour 1 included, so
+   * the list is the key to the canvas's colours (ADR-0031). The mark alone takes it; the rest of
+   * the row keeps its passive grey. The fallback is for a first-paint theme copy saved before the
+   * palette.
+   */
+  function trackMarkColor(color: number): string {
+    return `var(--track-color-${drawnTrackColor(color)}, var(--composer-secondary-layer))`;
+  }
 
   function setNotEditing() {
     isEditing = false;
@@ -494,6 +505,7 @@
       ? passiveIconBase.lighten(0.2)
       : passiveIconBase.darken(0.15)}
     {@const LayerIcon = instrumentIcon(ins.name)}
+    {@const noteMarkColor = trackMarkColor(ins.color)}
     <div
       class={[
         'instrument-button',
@@ -556,7 +568,7 @@
               height="8"
               width="8"
               xmlns="http://www.w3.org/2000/svg"
-              style="color:{passiveIcon.hex()};display:block"
+              style="color:{noteMarkColor};display:block"
               ><path
                 d="M256 8C119 8 8 119 8 256s111 248 248 248 248-111 248-248S393 8 256 8z"
               /></svg
@@ -572,7 +584,7 @@
               height="12"
               width="12"
               xmlns="http://www.w3.org/2000/svg"
-              style="color:{passiveIcon.hex()};display:block;margin-right:-2px;margin-top:-2px;stroke-width:2px"
+              style="color:{noteMarkColor};display:block;margin-right:-2px;margin-top:-2px;stroke-width:2px"
               ><path
                 d="M17 2H7C4.243 2 2 4.243 2 7v10c0 2.757 2.243 5 5 5h10c2.757 0 5-2.243 5-5V7c0-2.757-2.243-5-5-5zm3 15c0 1.654-1.346 3-3 3H7c-1.654 0-3-1.346-3-3V7c0-1.654 1.346-3 3-3h10c1.654 0 3 1.346 3 3v10z"
               /></svg
@@ -587,7 +599,7 @@
               height="8"
               width="8"
               xmlns="http://www.w3.org/2000/svg"
-              style="color:{passiveIcon.hex()};display:block"
+              style="color:{noteMarkColor};display:block"
               ><path
                 d="M416 208H32c-17.67 0-32 14.33-32 32v32c0 17.67 14.33 32 32 32h384c17.67 0 32-14.33 32-32v-32c0-17.67-14.33-32-32-32z"
               /></svg

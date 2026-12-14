@@ -2,6 +2,7 @@ import {APP_NAME, INSTRUMENTS, type Pitch, TEMPO_CHANGERS, type TempoChanger} fr
 import type {InstrumentName} from "$core/types"
 import {declaredSettings, normalizeStoredSettings, resolveInstrumentSettings, type InstrumentSettingValues} from "$lib/games/instrumentSettings"
 import {normalizePan} from "$lib/audio/panning"
+import {DEFAULT_TRACK_COLOR, normalizeTrackColor} from "./trackColor"
 // InstrumentNoteIcon used to live in Songs/ComposedSong.svelte.ts (old SongClasses.ts imported it
 // FROM there). Task 5 relocated the canonical definition here instead (needed for
 // InstrumentData/SerializedInstrumentData before ComposedSong was ported). Task 7's
@@ -159,7 +160,7 @@ export class NoteColumn {
     }
 }
 
-const instrumentNoteMap = new Map<InstrumentNoteIcon, number>([['border', 1], ['circle', 2], ['line', 3]])
+const instrumentNoteMap = new Map<InstrumentNoteIcon, 1 | 2 | 3>([['border', 1], ['circle', 2], ['line', 3]])
 
 export interface SerializedInstrumentData {
     name: InstrumentName
@@ -173,6 +174,12 @@ export interface SerializedInstrumentData {
     muted: boolean
     solo: boolean
     reverbOverride: boolean | null
+    /**
+     * The Track Colour (ADR-0031), as stored. Left out when it is colour 1, which is every Track
+     * nobody picked a colour for, so a song without colours serializes byte-identically to before
+     * and an older app that reads one with them ignores the field.
+     */
+    color?: number
     /**
      * Instrument Settings (ADR-0018), written only for an instrument that declares any - and then
      * every declared value, defaults included. Absent for every other instrument, which is why
@@ -201,6 +208,13 @@ export class InstrumentData {
     muted = false
     solo = false
     /**
+     * The Track Colour in its STORED form (trackColor.ts): 1 to TRACK_COLOR_STORED_MAX, kept as it
+     * was read, so a number past this version's palette survives being opened and saved here. Every
+     * surface that draws it asks drawnTrackColor. It belongs to the Track, as `icon` does, so an
+     * instrument swap, a clone, a reorder and a merge into this Track all keep it.
+     */
+    color: number = DEFAULT_TRACK_COLOR
+    /**
      * Instrument Settings by setting id (ADR-0018). In memory a missing id means "the declared
      * default" - every read goes through resolveInstrumentSettings. Always this instance's own
      * object: the constructor (and so clone()) and set() copy it, because Object.assign would share
@@ -211,6 +225,9 @@ export class InstrumentData {
     constructor(data: Partial<InstrumentData> = {}) {
         Object.assign(this, data)
         this.pan = normalizePan(data.pan)
+        //Object.assign copies whatever the caller held, so a value from outside the class is
+        //checked here as it is in set(): a missing one is colour 1, an invalid one too
+        this.color = normalizeTrackColor(data.color)
         this.settings = {...(data.settings ?? {})}
     }
 
@@ -228,6 +245,10 @@ export class InstrumentData {
         }
         const pan = normalizePan(this.pan)
         if (pan !== 0) serialized.pan = pan
+        //left out at colour 1, as `pan` is when centred: written, it would change the bytes of every
+        //song saved from now on without changing what any of them looks like
+        const color = normalizeTrackColor(this.color)
+        if (color !== DEFAULT_TRACK_COLOR) serialized.color = color
         //every declared value, defaults included (ADR-0018): a song records what it sounded like,
         //so changing an instrument's declared default later re-voices no saved song. The key is
         //left out entirely - not written as undefined - for an instrument that declares nothing
@@ -261,6 +282,9 @@ export class InstrumentData {
             //an older app reading a file that has it ignores it and plays every unmuted track
             solo: source.solo ?? false,
             reverbOverride: source.reverbOverride ?? null,
+            //no version bump either: a file without it (every song written before Track Colours)
+            //reads as colour 1, and a number past this version's palette is kept as it was stored
+            color: normalizeTrackColor(source.color),
             //checked against what `name` declares in the running game: unknown ids and invalid values
             //drop out, which is how they fall back to the default. No version bump either: a file
             //without the field (every song saved before settings existed) plays the defaults
@@ -271,6 +295,7 @@ export class InstrumentData {
     set(data: Partial<InstrumentData>) {
         Object.assign(this, data)
         if ('pan' in data) this.pan = normalizePan(data.pan)
+        if ('color' in data) this.color = normalizeTrackColor(data.color)
         //an explicit `settings: undefined` means none (= all defaults), never a missing map
         if ('settings' in data) this.settings = {...(data.settings ?? {})}
         return this
@@ -286,7 +311,8 @@ export class InstrumentData {
         return this.clone().set({name, settings: {}})
     }
 
-    toNoteIcon() {
+    /** 1 border, 2 circle, 3 line (the numbers CellMarks keys its marks by); 0 for an icon this version does not know. */
+    toNoteIcon(): 0 | 1 | 2 | 3 {
         return instrumentNoteMap.get(this.icon) || 0
     }
 

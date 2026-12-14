@@ -1,7 +1,7 @@
 /**
  * ONE SHARED CONTENT BOX FOR THE NOTE MARKS (spec §2, 2026-08-22).
  *
- * ComposerCache bakes one texture per layer combination, framed to the whole column, and three of
+ * ComposerCache bakes one texture per cell picture (the marks a cell shows), framed to the whole column, and three of
  * the four marks are drawn inside `[margin/2, noteWidth - margin/2]` by construction - the filled
  * rect, the border rect and the line all take `noteWidth - margin` as their width. The circle was
  * the exception: its radius was derived from the ROW HEIGHT alone, so on a cell taller than it is

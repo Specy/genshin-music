@@ -2,18 +2,18 @@
 // proViewGeometry's song-facing sibling (that module is numbers and pixels only, and says so).
 //
 // THE COMPRESSED VIEW'S COUNTERPARTS ARE noteIds' *Grid* helpers, and the difference is one line
-// each: computeGridRowLayerStatuses folds a note onto the Song-Grid row its own track's instrument
+// each: computeGridRowCellMarks folds a note onto the Song-Grid row its own track's instrument
 // puts it on, while here a Note Number IS its row (CONTEXT.md: Note Number; ADR-0007 for the axis).
-// Nothing else moves — the layer-status bits, the "a healthy contributor un-dims the row" rule and
-// the dimmed-strand look are the Compressed View's, so the two views disagree about placement and
-// about nothing else.
+// Nothing else moves — the cell marks and their colours, the "a healthy contributor un-dims the
+// row" rule and the dimmed-strand look are the Compressed View's, so the two views disagree about
+// placement and about nothing else.
 //
 // SAME IMPORT DISCIPLINE as proViewGeometry beside it: no pixi (ComposerRenderer is behind a dynamic
 // import), no DOM, and the game data comes through noteIds/legacyConfig rather than `$game`, so the
 // whole module loads in plain vitest.
 import type { Pitch } from '$core/legacyConfig';
 import type { ColumnNote, InstrumentData, NoteColumn } from '$core/Songs/SongClasses';
-import type { LayerStatus } from '$core/Songs/Layer';
+import { addNoteMarks, NO_MARKS, startCellMarks, type CellMarks } from '$core/Songs/cellMarks';
 import {
   effectiveTrackPitch,
   isAccidentalMidi,
@@ -21,11 +21,6 @@ import {
   numberToButton,
 } from '$core/Songs/noteIds';
 import { spanOfNumbers, type NumberSpan } from './proViewGeometry';
-
-// The validated cast noteIds' own status builders use, restated rather than exported from there:
-// every status this file produces is a 4-bit combination by construction, and the table is what
-// turns "a number" into the union without an `as` that would also accept 17.
-const LAYER_STATUSES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const;
 
 /**
  * THE SONG'S OWN SPAN of Note Numbers, or null for a song holding none — what widens the axis when a
@@ -44,29 +39,26 @@ function* numbersOf(columns: readonly NoteColumn[]): Iterable<number> {
 }
 
 /**
- * The Pro View's counterpart of noteIds.computeGridRowLayerStatuses: identical texture/status bits —
- * bit 0 = the current layer has a note at this Note Number, bits 1-3 = the icon classes of the other
- * VISIBLE tracks that do — keyed by the NUMBER itself.
+ * The Pro View's counterpart of noteIds.computeGridRowCellMarks: identical CellMarks (cellMarks.ts),
+ * keyed by the NUMBER itself. The block when the current layer has a note at this Note Number, and
+ * the Note icon of every other VISIBLE track that does, in its drawn Track Colour; where two such
+ * tracks share an icon, the one higher in the layer list gives the mark its colour.
  *
  * NOTHING IS DROPPED, which is the whole point of the view: the grid version skips a number with no
  * canonical row and folds an off-scale one onto its nearest, while every number here has a row of its
  * own — including one no instrument in the game can voice at any Basepoint, which is exactly the note
  * this canvas exists to make visible.
  */
-export function computeNumberLayerStatuses(
+export function computeNumberCellMarks(
   notes: readonly ColumnNote[],
   currentLayer: number,
   instruments: InstrumentData[]
-): Map<number, LayerStatus> {
-  const numbers = new Map<number, LayerStatus>();
+): Map<number, CellMarks> {
+  const numbers = new Map<number, CellMarks>();
+  startCellMarks();
   for (const note of notes) {
-    let status: number = numbers.get(note.id) ?? 0;
-    if (note.trackIndex === currentLayer) {
-      status |= 1;
-    } else if (instruments[note.trackIndex]?.visible) {
-      status |= 1 << instruments[note.trackIndex].toNoteIcon();
-    }
-    numbers.set(note.id, LAYER_STATUSES[status] ?? 0);
+    const marks = numbers.get(note.id) ?? NO_MARKS;
+    numbers.set(note.id, addNoteMarks(marks, note.id, note.trackIndex, currentLayer, instruments));
   }
   return numbers;
 }

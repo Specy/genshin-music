@@ -135,7 +135,7 @@ const isRowBandWidth = (width: number) =>
  *  - teardown: nothing requires the Application to be destroyed, though destroy()'s own comment
  *    calls that a hard requirement against a WebGL leak on remount.
  *  - the rules this file imports from production rather than restating - nearestEven,
- *    computeGridRowLayerStatuses, computeGridStrandedMarks, gridRowForNumber, isColumnVisible. A
+ *    computeGridRowCellMarks, computeGridStrandedMarks, gridRowForNumber, isColumnVisible. A
  *    defect inside one of those is followed by the reference rather than caught, EXCEPT where a
  *    second, independent statement pins it (the closed-form window range does this for
  *    isColumnVisible; 'one Note Id, one row, whatever the track's instrument' does it for the
@@ -195,7 +195,7 @@ const isRowBandWidth = (width: number) =>
  *    are what "the idle case does no per-frame work" is stated in, since a loop that runs and paints
  *    nothing moves no other counter here.
  *
- * Textures are named by the CACHE SLOT they came from (`standardLarger[1]`, `notes[3]`), which is
+ * Textures are named by the CACHE SLOT they came from (`standardLarger[1]`, `notes[33]`), which is
  * what lets two renderers with two separate ComposerCaches be compared at all, and what lets the
  * content part say which slot it expects instead of which object. The mock below records every
  * ComposerCache the renderers build so the harness can read those slots; the sizes that cache was
@@ -940,30 +940,34 @@ import {
 import {formatMs, nearestEven} from '$core/utils/Utilities'
 //the CANVAS placement rules (ADR-0004 under ADR-0007): a row is gridRowForNumber's answer for the
 //note's OWN track at its own Basepoint, so the oracles below take the *Grid* helpers.
-//computeButtonLayerStatuses, keyed by the Buttons of the keyboard on screen, belongs to the composer
+//computeButtonCellMarks, keyed by the Buttons of the keyboard on screen, belongs to the composer
 //KEYBOARD and deliberately does not appear in this file.
 //
 //Every song here sits at the default Basepoint C, so a note's number equals the Sounding Pitch of
 //the button it is entered from; the helpers below still go through the real conversion rather than
 //assuming that, because "C makes the two axes coincide" is a property of the fixture, not a rule.
 import {
-    computeGridRowLayerStatuses,
+    computeGridRowCellMarks,
     computeGridStrandedMarks,
     effectiveTrackPitch,
     gridRowForNumber,
     nominalToNumber,
     numberToButton,
 } from '$core/Songs/noteIds'
-//the note icon's cache key, which is where the OFF-SCALE hint lives: one texture per (layer
-//status, accidental), so the sprite that carries the ♯/♭ is the note's own sprite
-import {noteTextureKey} from '$cmp/pages/Composer/ComposerCache'
+//a cell picture's key, which is where the OFF-SCALE hint lives: one picture per (marks, accidental),
+//the marks carrying each mark's Track Colour, so the sprite that carries the ♯/♭ is the note's own
+import {notePictureKey} from '$cmp/pages/Composer/ComposerCache'
+import {NO_MARKS, withBlock, withMark} from '$core/Songs/cellMarks'
 import {
     ComposerRenderer,
+    COMPOSER_NOTE_PREFILL_CONFIG,
     COMPOSER_PLAYHEAD_CONFIG,
     isColumnVisible,
     type ColumnWindowGeometry,
     type ComposerRendererState,
 } from '$cmp/pages/Composer/ComposerRenderer'
+//the colours a cell picture's marks are drawn in (ADR-0031), as the theme in use works them out
+import {currentTrackPalette} from '$core/theme/trackPalette'
 //the slicing thresholds themselves, so the timing rows below state the CONTRACT (work is yielded,
 //the sprite appears once the slices have run) instead of hard-coding whatever the knobs are today
 import {COMPOSER_TIMELINE_MINIMAP_CONFIG} from '$cmp/pages/Composer/composerTimelineMinimap'
@@ -1457,7 +1461,7 @@ interface Geometry {
 
 /** A sprite that draws: the cache slot its texture came from, and where and how it draws it. */
 interface PaintedSpriteData {
-    /** cache slot, e.g. 'standard[0]' or 'notes[3]' */
+    /** cache slot, e.g. 'standard[0]' or 'notes[33]' (a cell picture, by notePictureKey) */
     texture: string
     x: number
     y: number
@@ -1768,7 +1772,9 @@ function textureSlots(cache: ComposerCache): Map<unknown, string> {
         ['cut', cache.cache.cut],
     ]
     for (const [name, list] of lists) list.forEach((texture, i) => slots.set(texture, `${name}[${i}]`))
-    for (const [key, texture] of Object.entries(cache.cache.notes)) slots.set(texture, `notes[${key}]`)
+    //the cell pictures the cache has baked so far, by key (notePictureKey): every one a sprite can
+    //hold, since the paint bakes a picture into the cache before it hands it to a sprite
+    for (const [key, texture] of cache.notePictures) slots.set(texture, `notes[${key}]`)
     if (cache.cache.hatch) slots.set(cache.cache.hatch, 'hatch')
     return slots
 }
@@ -2508,7 +2514,7 @@ function expectedTails(context: Context, index: number, geometry: Geometry, acce
  *    decision;
  *  - a breakpoint column shows the marker, and the song's FIRST and LAST columns always are
  *    breakpoints whether or not `song.breakpoints` holds them (see expectedBreakpoints);
- *  - one note sprite per Song Grid row that computeGridRowLayerStatuses gives a non-zero status, at
+ *  - one note sprite per Song Grid row that computeGridRowCellMarks gives any mark, at
  *    that row's y, dimmed to 0.45 when every note contributing to the row is stranded on its own
  *    instrument, and taking the ♯/♭ VARIANT of its icon texture when those notes are also OFF-SCALE
  *    (ADR-0007 phase D: the hint is baked into the note's own texture, so it is the sprite's
@@ -2569,16 +2575,16 @@ function expectedWindow(
             (props.cutColumns.includes(index - 1) ? 0 : 1) | (props.cutColumns.includes(index + 1) ? 0 : 2)
         const stranded = computeGridStrandedMarks(column.notes, song.instruments, song.pitch)
         const notes: PaintedSpriteData[] = []
-        for (const [row, status] of computeGridRowLayerStatuses(
+        for (const [row, marks] of computeGridRowCellMarks(
             column.notes,
             props.currentLayer,
             song.instruments,
             song.pitch
         )) {
-            if (status === 0) continue
+            if (marks === NO_MARKS) continue
             const mark = stranded.get(row)
             notes.push({
-                texture: `notes[${noteTextureKey(status, mark ?? 0)}]`,
+                texture: `notes[${notePictureKey(marks, mark ?? 0)}]`,
                 x: 0,
                 y: (COMPOSER_NOTE_POSITIONS[row] * height) / NOTES_PER_COLUMN,
                 alpha: mark === undefined ? 1 : 0.45,
@@ -3776,7 +3782,7 @@ describe('the painted scene is what the drawing rules say it is', () => {
 /**
  * ADR-0004, stated INDEPENDENTLY of the helper the renderer places with.
  *
- * The table above compares the scene against computeGridRowLayerStatuses/computeGridStrandedMarks, so
+ * The table above compares the scene against computeGridRowCellMarks/computeGridStrandedMarks, so
  * a defect inside either is followed rather than caught - the header says so. This states the rows
  * the other way round, from game.json's two positionally-paired lists: row N of the Song Grid holds
  * Note Id CANONICAL_NOTE_IDS[N] and draws at COMPOSER_NOTE_POSITIONS[N]. A canvas that went back to
@@ -3820,17 +3826,22 @@ describe('the canvas places every note at its Note Id row, on every track', () =
                 return column.notes
             }
             const y = rowY(playableId, geometry)
+            //the current track's block alone, and the second track's circle in Track Colour 1
+            const block = `notes[${notePictureKey(withBlock(NO_MARKS), 0)}]`
+            const circle = `notes[${notePictureKey(withMark(NO_MARKS, 2, 1), 0)}]`
             //the full-size track, where own button and canonical row agree - the row both rules give
-            expect(notesAt(SELECTED - 2)).toEqual([{texture: 'notes[1]', x: 0, y, alpha: 1}])
-            //...and the SAME y from the sub-grid track, whose own button says otherwise. notes[4] is
-            //the circle icon of a visible track that is not the current layer
-            expect(notesAt(SELECTED - 1)).toEqual([{texture: 'notes[4]', x: 0, y, alpha: 1}])
-            //both tracks in one column: ONE sprite, carrying both layers' bits (1 | 1<<2). Two
-            //sprites here would be the two coordinate systems the ADR collapsed, still on screen
-            expect(notesAt(SELECTED)).toEqual([{texture: 'notes[5]', x: 0, y, alpha: 1}])
+            expect(notesAt(SELECTED - 2)).toEqual([{texture: block, x: 0, y, alpha: 1}])
+            //...and the SAME y from the sub-grid track, whose own button says otherwise: the circle
+            //icon of a visible track that is not the current layer
+            expect(notesAt(SELECTED - 1)).toEqual([{texture: circle, x: 0, y, alpha: 1}])
+            //both tracks in one column: ONE sprite, carrying both marks. Two sprites here would be
+            //the two coordinate systems the ADR collapsed, still on screen
+            expect(notesAt(SELECTED)).toEqual([
+                {texture: `notes[${notePictureKey(withMark(withBlock(NO_MARKS), 2, 1), 0)}]`, x: 0, y, alpha: 1},
+            ])
             //an id the sub-grid instrument cannot play: drawn at the row the ID owns, dimmed
             expect(notesAt(SELECTED + 1)).toEqual([
-                {texture: 'notes[4]', x: 0, y: rowY(strandedId, geometry), alpha: 0.45},
+                {texture: circle, x: 0, y: rowY(strandedId, geometry), alpha: 0.45},
             ])
             //a stranded id no longer lands on a row a healthy note of the same track could take
             expect(rowY(strandedId, geometry)).not.toBe(y)
@@ -3871,19 +3882,22 @@ describe('the canvas places every note at its Note Id row, on every track', () =
 /**
  * ADR-0007 PHASE D, the half the scene table cannot state on its own.
  *
- * The table compares the painted texture against `noteTextureKey`, so it would follow the production
+ * The table compares the painted texture against `notePictureKey`, so it would follow the production
  * key straight into a variant that drew nothing at all. These rows say the other two things: that
  * the three variants are three DIFFERENT PICTURES (the hint is ink on the canvas, not a second name
  * for the same icon), and that a note which stops being off-scale stops carrying it - the end of the
  * un-strand flow, on the surface the user watches.
  */
 describe('an off-scale note draws the accidental hint into its own icon', () => {
-    /** The draw ops behind the plain / sharp / flat variants of one layer status. */
-    function variants(harness: Harness, status: number): {plain: unknown[], sharp: unknown[], flat: unknown[]} {
-        const notes = harness.currentCache().cache.notes as unknown as Record<string, {ops: unknown[]}>
+    /**
+     * The draw ops behind the plain / sharp / flat pictures of one cell's marks, asked of the cache,
+     * which bakes the ones this song has not needed yet.
+     */
+    function variants(harness: Harness, marks: number): {plain: unknown[], sharp: unknown[], flat: unknown[]} {
+        const cache = harness.currentCache()
         const at = (accidental: -1 | 0 | 1) => {
-            const texture = notes[noteTextureKey(status, accidental)]
-            if (!texture) throw new Error(`the cache holds no ${noteTextureKey(status, accidental)} icon`)
+            const texture = cache.notePicture(marks, accidental) as unknown as {ops: unknown[]} | null
+            if (!texture) throw new Error(`the cache gave no ${notePictureKey(marks, accidental)} picture`)
             return texture.ops
         }
         return {plain: at(0), sharp: at(1), flat: at(-1)}
@@ -3892,8 +3906,8 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
     it('the sharp and the flat variant each draw MORE than the plain icon, and differ from each other', async () => {
         const harness = await mount()
         try {
-            //status 1 is the current layer's filled note - the icon nearly every drawn note takes
-            const {plain, sharp, flat} = variants(harness, 1)
+            //the current layer's block - the picture nearly every drawn note takes
+            const {plain, sharp, flat} = variants(harness, withBlock(NO_MARKS))
             //the glyph goes ON TOP, so each variant opens with every op the plain icon has
             expect(sharp.slice(0, plain.length)).toEqual(plain)
             expect(flat.slice(0, plain.length)).toEqual(plain)
@@ -3913,7 +3927,7 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
         //neither can come out as the fill the glyph is drawn over.
         const harness = await mount()
         try {
-            const {plain, sharp} = variants(harness, 1)
+            const {plain, sharp} = variants(harness, withBlock(NO_MARKS))
             const glyph = sharp.slice(plain.length)
             const strokes = glyph.filter(op => Array.isArray(op) && op[0] === 'stroke')
             expect(strokes.length).toBeGreaterThan(0)
@@ -3944,7 +3958,7 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
             //ONE sprite: the hint rides the note's own icon, so an off-scale note costs the canvas
             //nothing a voiced one does not
             expect(notes).toEqual([{
-                texture: `notes[${noteTextureKey(1, 1)}]`,
+                texture: `notes[${notePictureKey(withBlock(NO_MARKS), 1)}]`,
                 x: 0,
                 y: (COMPOSER_NOTE_POSITIONS[row] * geometry.height) / NOTES_PER_COLUMN,
                 alpha: 0.45,
@@ -3984,7 +3998,7 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
             const notesAt = () => harness.paintedScene().notes.columns
                 .find(column => column.index === SELECTED)!.notes
             expect(notesAt()).toEqual([{
-                texture: `notes[${noteTextureKey(1, before.accidental)}]`,
+                texture: `notes[${notePictureKey(withBlock(NO_MARKS), before.accidental)}]`,
                 x: 0,
                 y: rowY(before.row),
                 alpha: 0.45,
@@ -3998,7 +4012,7 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
             //rewrite - and the sprite is now plain, opaque, and on the tuned button's own row
             expect(song.columns[SELECTED].notes[0].id).toBe(reflavored.sounding)
             expect(notesAt()).toEqual([{
-                texture: 'notes[1]',
+                texture: `notes[${notePictureKey(withBlock(NO_MARKS), 0)}]`,
                 x: 0,
                 y: rowY(CANONICAL_NOTE_IDS.indexOf(reflavored.nominal)),
                 alpha: 1,
@@ -4006,6 +4020,415 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
         } finally {
             harness.destroy()
         }
+    })
+})
+
+/**
+ * ADR-0031: CELL PICTURES ARE BAKED ON DEMAND, IN EACH MARK'S TRACK COLOUR, AND PREFILLED.
+ *
+ * A cell's picture is baked the first time a cell asks for it (ComposerCache.notePicture) and kept;
+ * the paint of the columns on screen bakes theirs at once, and the renderer's idle prefill walks the
+ * rest of the song and bakes what it finds missing, a few pictures a slice. jsdom has no
+ * requestIdleCallback, so the prefill runs on its timer fallback here except where a row installs
+ * one; every song below is stopped unless the row is about playback, since a playing song with no
+ * idle time to read waits for the canvas to rest.
+ *
+ * What these rows can see of a picture is its key, its identity and the draw ops it was baked from
+ * (FakeTexture.ops), which is where its colours are.
+ */
+describe('cell pictures are baked on demand and prefilled from idle time', () => {
+    const PREFILL = COMPOSER_NOTE_PREFILL_CONFIG
+
+    /**
+     * Every picture key the Compressed View paints the song's cells with, by the drawing rules the
+     * scene table states (expectedWindow), over every column of the song rather than the window.
+     */
+    function songPictureKeys(song: ComposedSong, currentLayer: number): Set<number> {
+        const keys = new Set<number>()
+        for (const column of song.columns) {
+            const stranded = computeGridStrandedMarks(column.notes, song.instruments, song.pitch)
+            for (const [row, marks] of computeGridRowCellMarks(column.notes, currentLayer, song.instruments, song.pitch)) {
+                if (marks !== NO_MARKS) keys.add(notePictureKey(marks, stranded.get(row) ?? 0))
+            }
+        }
+        return keys
+    }
+
+    /** How many of `keys` the renderer's current cache does not hold. */
+    function missing(harness: Harness, keys: Set<number>): number {
+        const cache = harness.currentCache()
+        let count = 0
+        for (const key of keys) if (!cache.holdsNotePicture(key)) count++
+        return count
+    }
+
+    /** Runs the prefill's slices until it queues no more. */
+    async function settlePrefill(harness: Harness) {
+        for (let slice = 0; slice < 2000; slice++) {
+            if (harness.renderer['notePrefillSchedule'] === null) return
+            await vi.advanceTimersByTimeAsync(PREFILL.fallbackDelayMs)
+        }
+        throw new Error('the prefill never finished')
+    }
+
+    /** Records, for every prefill slice from now on, how many pictures it baked. */
+    function watchSlices(harness: Harness): number[] {
+        const renderer = harness.renderer as unknown as {runNotePrefillSlice: (...args: unknown[]) => void}
+        const run = renderer.runNotePrefillSlice
+        const baked: number[] = []
+        renderer.runNotePrefillSlice = function (this: unknown, ...args: unknown[]) {
+            const cache = harness.currentCache()
+            const before = cache.notePictures.size
+            run.apply(this, args)
+            baked.push(cache.notePictures.size - before)
+        }
+        return baked
+    }
+
+    /** The colours a picture's fills and strokes are drawn in, in drawing order. */
+    function inks(texture: unknown): number[] {
+        const ops = (texture as {ops: unknown[]}).ops as [string, unknown][]
+        return ops
+            .filter(op => op[0] === 'fill' || op[0] === 'stroke')
+            .map(op => (typeof op[1] === 'number' ? op[1] : (op[1] as {color: number}).color))
+    }
+
+    /** A stopped makeSong, with one cell off the screen (column 95) that no other cell looks like. */
+    function stoppedContext(): Context {
+        const context = makeContext()
+        context.props.isPlaying = false
+        //track 1's note on track 0's row: the block and track 1's mark on one cell, which makeSong's
+        //two rows (column % 7 for track 0, column % 5 + 7 for track 1) never put together
+        context.song.addNoteAt(95, 1, numberOf(95 % 7, 1))
+        return context
+    }
+
+    /**
+     * Thirty columns past the screen whose cells take fifteen different pictures: every non-empty
+     * set of four tracks on one row, the three non-current ones in colours 2, 3 and 4.
+     */
+    function manyVariantsSong(): ComposedSong {
+        const song = new ComposedSong('many variants', [INSTRUMENTS[0], INSTRUMENTS[0], INSTRUMENTS[0], INSTRUMENTS[0]])
+        song.selected = SELECTED
+        for (let track = 1; track < 4; track++) {
+            song.setInstrument(track, song.instruments[track].clone().set({color: track + 1}))
+        }
+        for (let column = 70; column < 100; column++) {
+            const tracks = (column - 70) % 16
+            for (let track = 0; track < 4; track++) {
+                if (tracks & (1 << track)) song.addNoteAt(column, track, numberOn(INSTRUMENTS[0], idOf(3)))
+            }
+        }
+        return song
+    }
+
+    it('bakes a picture the first time a cell asks for it, and hands the same one after', async () => {
+        const harness = await mount(stoppedContext())
+        try {
+            const cache = harness.currentCache()
+            //a line in colour 5, which no track of this song is
+            const marks = withMark(NO_MARKS, 3, 5)
+            const key = notePictureKey(marks, 0)
+            expect(cache.holdsNotePicture(key)).toBe(false)
+            const size = cache.notePictures.size
+            const first = cache.notePicture(marks, 0)
+            expect(first).not.toBeNull()
+            expect(cache.holdsNotePicture(key)).toBe(true)
+            expect(cache.notePictures.size).toBe(size + 1)
+            //...and every later ask is that picture, by the marks or by the key, baking nothing
+            expect(cache.notePicture(marks, 0)).toBe(first)
+            expect(cache.notePictureByKey(key)).toBe(first)
+            expect(cache.notePictures.size).toBe(size + 1)
+            //every sprite on the canvas holds a picture this cache baked
+            for (const column of harness.paintedScene().notes.columns) {
+                for (const note of column.notes) expect(note.texture).toMatch(/^notes\[\d+\]$/)
+            }
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('keys an all-colour-1 cell by its marks alone, and draws it in the colours it always had', async () => {
+        //a number, and a plain picture's key is its marks: colour 1 of the border, circle and line
+        //at bits 1, 5 and 9, the hint above the marks' 13 bits
+        expect(notePictureKey(withBlock(NO_MARKS), 0)).toBe(1)
+        expect(notePictureKey(withMark(NO_MARKS, 1, 1), 0)).toBe(2)
+        expect(notePictureKey(withMark(NO_MARKS, 2, 1), 0)).toBe(32)
+        expect(notePictureKey(withMark(NO_MARKS, 3, 1), 0)).toBe(512)
+        const all = withMark(withMark(withMark(withBlock(NO_MARKS), 1, 1), 2, 1), 3, 1)
+        expect(notePictureKey(all, 0)).toBe(1 + 2 + 32 + 512)
+        expect(notePictureKey(all, 1)).toBe(all + (1 << 13))
+        expect(notePictureKey(all, -1)).toBe(all + (2 << 13))
+        expect(typeof notePictureKey(all, -1)).toBe('number')
+
+        const harness = await mount(stoppedContext())
+        try {
+            //the block in the main layer colour, then the border, the circle and the line in the
+            //secondary layer colour, the line darkened by 0.15: the picture before Track Colours
+            const main = ThemeProvider.get('composer_main_layer').rgb().rgbNumber()
+            const second = ThemeProvider.get('composer_secondary_layer').rgb().rgbNumber()
+            const line = ThemeProvider.get('composer_secondary_layer').darken(0.15).rgb().rgbNumber()
+            expect(inks(harness.currentCache().notePicture(all, 0))).toEqual([main, main, second, second, second, line])
+            //...which is colour 1 of the palette, as the palette promises
+            expect(currentTrackPalette()[0].rgb().rgbNumber()).toBe(second)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('draws two cells that differ only in a mark\'s colour as two pictures, each in its own colour', async () => {
+        const context = stoppedContext()
+        const harness = await mount(context)
+        try {
+            const palette = currentTrackPalette()
+            const cache = harness.currentCache()
+            const one = cache.notePicture(withMark(NO_MARKS, 2, 1), 0)
+            const three = cache.notePicture(withMark(NO_MARKS, 2, 3), 0)
+            expect(three).not.toBe(one)
+            //the circle is filled and stroked in its track's colour
+            expect(inks(one)).toEqual([palette[0].rgb().rgbNumber(), palette[0].rgb().rgbNumber()])
+            expect(inks(three)).toEqual([palette[2].rgb().rgbNumber(), palette[2].rgb().rgbNumber()])
+            expect(palette[2].rgb().rgbNumber()).not.toBe(palette[0].rgb().rgbNumber())
+            //...and the line's darkening follows its own colour
+            expect(inks(cache.notePicture(withMark(NO_MARKS, 3, 3), 0))).toEqual([
+                palette[2].darken(0.15).rgb().rgbNumber(),
+            ])
+
+            //ON THE CANVAS: track 1 picks colour 3, and every cell it marks takes the colour-3 picture
+            const song = context.song
+            const icon = song.instruments[1].toNoteIcon() as 1 | 2 | 3
+            song.setInstrument(1, song.instruments[1].clone().set({color: 3}))
+            harness.push()
+            expect(harness.paintedScene()).toEqual(expectedScene(context, harness.geometry()))
+            const recoloured = `notes[${notePictureKey(withMark(NO_MARKS, icon, 3), 0)}]`
+            const columns = harness.paintedScene().notes.columns
+            expect(columns.every(column => column.notes.some(note => note.texture === recoloured))).toBe(true)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('bakes no picture ahead of time: a cache holds exactly the pictures its song is painted with', async () => {
+        //an empty song needs none, and its cache bakes none
+        const empty = makeContext()
+        empty.props.isPlaying = false
+        empty.song = new ComposedSong('no notes', [INSTRUMENTS[0], INSTRUMENTS[1]])
+        empty.song.selected = SELECTED
+        const nothing = await mount(empty)
+        try {
+            await settlePrefill(nothing)
+            expect(nothing.currentCache().notePictures.size).toBe(0)
+        } finally {
+            nothing.destroy()
+        }
+        //...and a song's cache, once the prefill is done, holds what its cells are painted with:
+        //nothing more (the 48 pictures once baked ahead of every build), and nothing less, the cell
+        //off the screen included, which only the prefill can have baked
+        const context = stoppedContext()
+        const harness = await mount(context)
+        try {
+            await settlePrefill(harness)
+            expect(new Set(harness.currentCache().notePictures.keys())).toEqual(songPictureKeys(context.song, 0))
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('waits while the song plays with no idle time to read, then bakes the rest a few pictures a slice and stops', async () => {
+        const context = makeContext()
+        context.song = manyVariantsSong()
+        const harness = await mount(context)
+        try {
+            const keys = songPictureKeys(context.song, 0)
+            //the screen's pictures are baked by its paint; the fifteen past it are not, and playing
+            //on a timer, with no idle time to read, the prefill leaves them for the canvas to rest
+            const offScreen = missing(harness, keys)
+            expect(offScreen).toBeGreaterThan(2 * PREFILL.maxBakesPerSlice)
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(missing(harness, keys)).toBe(offScreen)
+
+            const slices = watchSlices(harness)
+            context.props.isPlaying = false
+            harness.push()
+            await settlePrefill(harness)
+            expect(missing(harness, keys)).toBe(0)
+            //a few a slice, over several slices
+            expect(slices.every(baked => baked <= PREFILL.maxBakesPerSlice)).toBe(true)
+            expect(slices.filter(baked => baked > 0).length).toBeGreaterThanOrEqual(
+                Math.ceil(offScreen / PREFILL.maxBakesPerSlice)
+            )
+            //...and done: nothing more is queued, however long the canvas rests
+            const ran = slices.length
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(slices.length).toBe(ran)
+            expect(harness.currentCache().notePictures.size).toBe(keys.size)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('while the song plays, bakes one picture a slice in real idle time, and none without enough of it', async () => {
+        //a requestIdleCallback whose idle time the row sets
+        let idleLeft = 0
+        const idle = (callback: IdleRequestCallback) =>
+            window.setTimeout(() => callback({didTimeout: false, timeRemaining: () => idleLeft} as IdleDeadline), 4)
+        Object.defineProperty(window, 'requestIdleCallback', {value: idle, configurable: true, writable: true})
+        Object.defineProperty(window, 'cancelIdleCallback', {
+            value: (id: number) => window.clearTimeout(id),
+            configurable: true,
+            writable: true,
+        })
+        const context = makeContext()
+        context.song = manyVariantsSong()
+        let harness: Harness | null = null
+        try {
+            harness = await mount(context)
+            const keys = songPictureKeys(context.song, 0)
+            const offScreen = missing(harness, keys)
+            expect(offScreen).toBeGreaterThan(2)
+            //less idle time than a playing slice asks for: nothing is baked
+            idleLeft = PREFILL.movingMinIdleMs - 1
+            await vi.advanceTimersByTimeAsync(500)
+            expect(missing(harness, keys)).toBe(offScreen)
+            //enough of it: the song still playing, one picture a slice until the song is done
+            const slices = watchSlices(harness)
+            idleLeft = PREFILL.movingMinIdleMs + 10
+            await vi.advanceTimersByTimeAsync(2000)
+            expect(missing(harness, keys)).toBe(0)
+            expect(slices.every(baked => baked <= 1)).toBe(true)
+            expect(slices.filter(baked => baked === 1).length).toBe(offScreen)
+        } finally {
+            harness?.destroy()
+            delete (window as {requestIdleCallback?: unknown}).requestIdleCallback
+            delete (window as {cancelIdleCallback?: unknown}).cancelIdleCallback
+        }
+    })
+
+    it('starts again on a colour pick, a track switch and a cache rebuild', async () => {
+        const context = stoppedContext()
+        const song = context.song
+        const harness = await mount(context)
+        try {
+            await settlePrefill(harness)
+            expect(harness.renderer['notePrefillSchedule']).toBeNull()
+
+            //A COLOUR PICK: the new colour's pictures, the cell off the screen among them
+            song.setInstrument(1, song.instruments[1].clone().set({color: 4}))
+            harness.push()
+            expect(harness.renderer['notePrefillSchedule']).not.toBeNull()
+            await settlePrefill(harness)
+            expect(missing(harness, songPictureKeys(song, 0))).toBe(0)
+
+            //A TRACK SWITCH: track 1's notes become the block, track 0's take its icon
+            context.props.currentLayer = 1
+            harness.push()
+            expect(harness.renderer['notePrefillSchedule']).not.toBeNull()
+            await settlePrefill(harness)
+            expect(missing(harness, songPictureKeys(song, 1))).toBe(0)
+
+            //A CACHE REBUILD: the new cache holds none of them, the screen's are baked by its paint
+            //and the rest by the prefill; the old one answers nothing from the moment it is replaced
+            const old = harness.currentCache()
+            await harness.resize({width: 1600, height: 900})
+            const rebuilt = harness.currentCache()
+            expect(rebuilt).not.toBe(old)
+            expect(old.notePicture(withBlock(NO_MARKS), 0)).toBeNull()
+            expect(old.holdsNotePicture(notePictureKey(withBlock(NO_MARKS), 0))).toBe(false)
+            await settlePrefill(harness)
+            expect(new Set(rebuilt.notePictures.keys())).toEqual(songPictureKeys(song, 1))
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('bakes nothing while the page is hidden, and the cell shows once the page is', async () => {
+        const context = stoppedContext()
+        const song = context.song
+        const harness = await mount(context)
+        const setVisibility = (state: 'hidden' | 'visible') => {
+            Object.defineProperty(document, 'visibilityState', {value: state, configurable: true})
+            document.dispatchEvent(new Event('visibilitychange'))
+        }
+        try {
+            await settlePrefill(harness)
+            const cache = harness.currentCache()
+            const size = cache.notePictures.size
+            setVisibility('hidden')
+            //a colour pick while hidden repaints the window, and no picture of the new colour can be
+            //baked: those cells are left empty, and the block alone shows
+            song.setInstrument(1, song.instruments[1].clone().set({color: 6}))
+            harness.push()
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(cache.notePictures.size).toBe(size)
+            expect(cache.notePicture(withMark(NO_MARKS, 2, 6), 0)).toBeNull()
+            const block = `notes[${notePictureKey(withBlock(NO_MARKS), 0)}]`
+            const hidden = harness.paintedScene().notes.columns
+            expect(hidden.every(column => column.notes.every(note => note.texture === block))).toBe(true)
+
+            //shown: the window is painted again with the pictures it lacked, and the prefill bakes
+            //the rest of the song
+            setVisibility('visible')
+            expect(harness.paintedScene()).toEqual(expectedScene(context, harness.geometry()))
+            await settlePrefill(harness)
+            expect(missing(harness, songPictureKeys(song, 0))).toBe(0)
+        } finally {
+            //back to jsdom's own answer, which is 'visible'
+            delete (document as unknown as {visibilityState?: unknown}).visibilityState
+            harness.destroy()
+        }
+    })
+
+    it('bakes nothing after the context is lost, and the cell shows once the context is back', async () => {
+        const context = stoppedContext()
+        const song = context.song
+        const harness = await mount(context)
+        try {
+            await settlePrefill(harness)
+            const app = pixi.applications.at(-1)!
+            const cache = harness.currentCache()
+            const size = cache.notePictures.size
+            app.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
+            song.setInstrument(1, song.instruments[1].clone().set({color: 5}))
+            harness.push()
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(cache.notePictures.size).toBe(size)
+            expect(cache.notePicture(withMark(NO_MARKS, 2, 5), 0)).toBeNull()
+            expect(harness.renderer['notePrefillSchedule']).toBeNull()
+
+            //restored: the rebuild's cache paints the window with them and prefills the rest
+            app.canvas.dispatchEvent(new Event('webglcontextrestored'))
+            await vi.advanceTimersByTimeAsync(180)
+            expect(harness.currentCache()).not.toBe(cache)
+            expect(harness.paintedScene()).toEqual(expectedScene(context, harness.geometry()))
+            await settlePrefill(harness)
+            expect(missing(harness, songPictureKeys(song, 0))).toBe(0)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('leaves nothing behind when the renderer is destroyed, a prefill running or not', async () => {
+        const context = stoppedContext()
+        const harness = await mount(context)
+        const cache = harness.currentCache()
+        const pictures = [...cache.notePictures.values()]
+        expect(pictures.length).toBeGreaterThan(0)
+        const destroyed = pictures.map(picture => vi.spyOn(picture, 'destroy'))
+        //a prefill with work left: a colour pick no picture is baked for yet
+        context.song.setInstrument(1, context.song.instruments[1].clone().set({color: 2}))
+        harness.push()
+        expect(harness.renderer['notePrefillSchedule']).not.toBeNull()
+        const slices = watchSlices(harness)
+        harness.destroy()
+        for (const spy of destroyed) expect(spy).toHaveBeenCalled()
+        expect(cache.notePictures.size).toBe(0)
+        expect(cache.notePicture(withBlock(NO_MARKS), 0)).toBeNull()
+        expect(harness.renderer['notePrefill']).toBeNull()
+        expect(harness.renderer['notePrefillSchedule']).toBeNull()
+        //...and no slice runs after it
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(slices).toEqual([])
+        expect(cache.notePictures.size).toBe(0)
     })
 })
 
@@ -4686,6 +5109,53 @@ describe('the column pool kept by index', () => {
             for (const made of steady) expect(made).toEqual(made.map(() => 0))
             //...and what the frame answers in is the one object every frame writes
             expect(renderer['drawnWindow']).toBe(window)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('looks a cell picture it holds up by a number, building no list, map, set or iterator', async () => {
+        //WHAT THE PAINT ASKS FOR EACH CELL of a column entering the window (ADR-0031): a picture
+        //held already, the case of every steady crossing once its variants are baked. Its key was a
+        //string built per painted note; it is a small integer now, and the lookup a map read by it.
+        //The pairs are worked out before the spies, by the drawing rules, for the window's columns.
+        const context = makeContext()
+        const harness = await mount(context)
+        try {
+            const cache = harness.currentCache()
+            const song = context.song
+            const marksOf: number[] = []
+            const accidentals: (-1 | 0 | 1)[] = []
+            for (let index = SELECTED - 5; index <= SELECTED + 5; index++) {
+                const column = song.columns[index]
+                const stranded = computeGridStrandedMarks(column.notes, song.instruments, song.pitch)
+                for (const [row, marks] of computeGridRowCellMarks(column.notes, 0, song.instruments, song.pitch)) {
+                    if (marks === NO_MARKS) continue
+                    marksOf.push(marks)
+                    accidentals.push(stranded.get(row) ?? 0)
+                }
+            }
+            expect(marksOf.length).toBeGreaterThan(0)
+            const held = marksOf.map((marks, i) => cache.notePicture(marks, accidentals[i]))
+            expect(held.every(texture => texture !== null)).toBe(true)
+            const size = cache.notePictures.size
+            const spies = allocationSpies()
+            let made: number[] = []
+            let same = true
+            try {
+                const before = spies.read()
+                for (let i = 0; i < marksOf.length; i++) {
+                    if (cache.notePicture(marksOf[i], accidentals[i]) !== held[i]) same = false
+                }
+                made = countsBetween(before, spies.read())
+            } finally {
+                spies.restore()
+            }
+            expect(made).toEqual(made.map(() => 0))
+            //...the same picture each time, and nothing baked
+            expect(same).toBe(true)
+            expect(cache.notePictures.size).toBe(size)
+            expect(typeof notePictureKey(marksOf[0], accidentals[0])).toBe('number')
         } finally {
             harness.destroy()
         }

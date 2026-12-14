@@ -125,6 +125,11 @@ function trackInstrumentSchema(game: GameRules) {
     muted: z.boolean(),
     solo: z.boolean(),
     reverbOverride: z.boolean().nullable(),
+    /**
+     * The track's Track Colour: which colour of the theme's palette its note icon is drawn in. The
+     * app leaves it out for colour 1, which is every track nobody picked a colour for.
+     */
+    color: z.number().int().min(1).max(LIMITS.maxTrackColor).optional(),
     /** Instrument Settings by setting id; the app writes it only for an instrument that has any. */
     settings: settingsSchema.optional(),
   });

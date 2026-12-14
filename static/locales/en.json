@@ -893,6 +893,8 @@
     "use_song_pitch": "Use song pitch",
     "use_song_reverb": "Use song reverb",
     "note_icon": "Note icon",
+    "note_color": "Note color",
+    "note_color_option": "Color {{number}}",
     "solo": "Solo",
     "volume": "Volume",
     "pan": "Pan",

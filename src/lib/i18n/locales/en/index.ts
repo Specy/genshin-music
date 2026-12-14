@@ -1153,6 +1153,11 @@ export const i18n_en = {
     use_song_pitch: 'Use song pitch',
     use_song_reverb: 'Use song reverb',
     note_icon: 'Note icon',
+    // the row of swatches that picks the colour this layer's note icon is drawn in on the canvas
+    note_color: 'Note color',
+    // a swatch's name for screen readers. The same number is a different hue in every theme, so it
+    // is named by its number and never by a colour name
+    note_color_option: 'Color {{number}}',
     solo: 'Solo',
     volume: 'Volume',
     pan: 'Pan',

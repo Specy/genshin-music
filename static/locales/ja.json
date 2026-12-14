@@ -889,6 +889,8 @@
     "use_song_pitch": "曲のピッチを使用",
     "use_song_reverb": "曲のリバーブを使用",
     "note_icon": "ノートアイコン",
+    "note_color": "ノートの色",
+    "note_color_option": "色 {{number}}",
     "solo": "ソロ",
     "volume": "音量",
     "pan": "パン",

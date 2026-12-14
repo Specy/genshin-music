@@ -889,6 +889,8 @@
     "use_song_pitch": "곡의 음높이를 사용하기",
     "use_song_reverb": "울림 사용하기",
     "note_icon": "노트 아이콘",
+    "note_color": "노트 색상",
+    "note_color_option": "색상 {{number}}",
     "solo": "솔로",
     "volume": "음량",
     "pan": "패닝",

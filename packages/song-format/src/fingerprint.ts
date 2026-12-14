@@ -45,8 +45,8 @@ function notesOf(song: SongFile): FingerprintNote[] {
  * millisecond and counted from the first note, how long it is held, and its Note Number counted
  * from the octave of the song's lowest note. A note is written `start:length:key`, each such note
  * once; the notes are ordered by start, then key, then length, joined with `;`, and the list is
- * hashed with SHA-256. So the name, the IDs, the folder, the tracks' instruments, volumes and
- * order, the Basepoint, reverb, silence before the first note, a recorded song's stated tempo, and
+ * hashed with SHA-256. So the name, the IDs, the folder, the tracks' instruments, volumes, Track
+ * Colours and order, the Basepoint, reverb, silence before the first note, a recorded song's stated tempo, and
  * the game and the octave the whole song sits in change nothing. Changing any note's time, length
  * or pitch, moving the whole song by less than an octave, or the tempo of a composed song, makes
  * another fingerprint.

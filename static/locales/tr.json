@@ -893,6 +893,8 @@
     "use_song_pitch": "Şarkı akordunu kullan",
     "use_song_reverb": "Şarkı yankısını kullan",
     "note_icon": "Nota simgesi",
+    "note_color": "Nota rengi",
+    "note_color_option": "Renk {{number}}",
     "solo": "Solo",
     "volume": "Ses seviyesi",
     "pan": "Stereo konumu",

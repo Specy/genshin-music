@@ -42,6 +42,14 @@ export const LIMITS = {
   maxNoteNumber: 127 + MAX_BASEPOINT_OFFSET,
   /** Track volume, in percent: the app's volume slider runs from 0 to 125. */
   maxVolume: 125,
+  /**
+   * The highest Track Colour a track may store. A Track Colour is a number, never a colour: the app
+   * works out what each number looks like from the theme in use, and today it has six. Later
+   * versions may add more between those six, so a file may carry a number past six, which an older
+   * app draws as one of its own six; this edge leaves room for that and stops a number from being
+   * absurd. The app restates it (TRACK_COLOR_STORED_MAX).
+   */
+  maxTrackColor: 64,
   /** A song's name. It usually comes from a file name, and file systems cap those at 255. */
   nameLength: 255,
   /** A track's alias: the app's alias inputs take 50 characters. */

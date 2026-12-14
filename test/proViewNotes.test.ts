@@ -1,6 +1,6 @@
 /**
- * WHAT THE PRO VIEW DRAWS OVER ITS AXIS (spec §6 / §10, phase C): the per-Note-Number layer
- * statuses, the stranded marks that dim and label a note, the axis-widening span of a song, and the
+ * WHAT THE PRO VIEW DRAWS OVER ITS AXIS (spec §6 / §10, phase C): the per-Note-Number cell
+ * marks, the stranded marks that dim and label a note, the axis-widening span of a song, and the
  * row-label strip's wording. proViewGeometry owns the rows and the camera; this is everything the
  * SONG and the roster decide on them.
  *
@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { INSTRUMENTS, INSTRUMENTS_DATA, InstrumentData, NoteColumn } from './imports';
 import type { ColumnNote } from './imports';
 import {
-  computeNumberLayerStatuses,
+  computeNumberCellMarks,
   computeNumberStrandedMarks,
   proRowLabel,
   songNumberSpan,
@@ -31,6 +31,7 @@ import {
   numberToButton,
 } from '$core/Songs/noteIds';
 import type { Pitch } from '$core/legacyConfig';
+import { hasBlock, markColor, NO_MARKS, toLayerStatus } from '$core/Songs/cellMarks';
 
 const DEFAULT_INSTRUMENT = INSTRUMENTS[0];
 /** A second instrument to put another track on; the roster is guaranteed to hold at least two. */
@@ -67,40 +68,53 @@ describe('the axis-widening span of a song', () => {
   });
 });
 
-describe('the per-number layer statuses', () => {
+describe('the per-number cell marks', () => {
   const instruments = [
     track({ name: DEFAULT_INSTRUMENT }),
-    track({ name: OTHER_INSTRUMENT, icon: 'line' }),
+    track({ name: OTHER_INSTRUMENT, icon: 'line', color: 4 }),
     track({ name: OTHER_INSTRUMENT, icon: 'border', visible: false }),
   ];
 
-  it('sets bit 0 for the current layer and the icon bit for another VISIBLE track', () => {
-    const statuses = computeNumberLayerStatuses(
-      [note(0, VOICED), note(1, VOICED + 3)],
-      0,
-      instruments
-    );
-    expect(statuses.get(VOICED)).toBe(1);
-    expect(statuses.get(VOICED + 3)).toBe(1 << instruments[1].toNoteIcon());
+  it('sets the block for the current layer and the icon, in its colour, for another VISIBLE track', () => {
+    const marks = computeNumberCellMarks([note(0, VOICED), note(1, VOICED + 3)], 0, instruments);
+    expect(toLayerStatus(marks.get(VOICED)!)).toBe(1);
+    expect(toLayerStatus(marks.get(VOICED + 3)!)).toBe(1 << instruments[1].toNoteIcon());
+    expect(markColor(marks.get(VOICED + 3)!, 3)).toBe(4);
   });
 
   it('combines the two when both tracks hold the same number', () => {
-    const statuses = computeNumberLayerStatuses([note(0, VOICED), note(1, VOICED)], 0, instruments);
-    expect(statuses.get(VOICED)).toBe(1 | (1 << instruments[1].toNoteIcon()));
+    const marks = computeNumberCellMarks([note(0, VOICED), note(1, VOICED)], 0, instruments);
+    expect(toLayerStatus(marks.get(VOICED)!)).toBe(1 | (1 << instruments[1].toNoteIcon()));
+    expect(hasBlock(marks.get(VOICED)!)).toBe(true);
+    expect(markColor(marks.get(VOICED)!, 3)).toBe(4);
   });
 
   it('leaves a hidden track contributing nothing, so its number draws no sprite', () => {
-    //status 0 is what ColumnView.paintProNotes skips on - a hidden layer's note is not drawn, and
+    //no marks is what ColumnView.paintProNotes skips on - a hidden layer's note is not drawn, and
     //its number must not be lit by the mere presence of the entry
-    const statuses = computeNumberLayerStatuses([note(2, VOICED)], 0, instruments);
-    expect(statuses.get(VOICED)).toBe(0);
+    const marks = computeNumberCellMarks([note(2, VOICED)], 0, instruments);
+    expect(marks.get(VOICED)).toBe(NO_MARKS);
   });
 
   it('keeps a number no instrument in the game can voice, which the Song-Grid view could not', () => {
     //THE POINT OF THE VIEW: a strand a semitone below every instrument's reach still has a row, so
     //it is visible (and, from phase D, deletable) instead of being folded onto a neighbour
-    const statuses = computeNumberLayerStatuses([note(0, BELOW_EVERYTHING)], 0, instruments);
-    expect(statuses.get(BELOW_EVERYTHING)).toBe(1);
+    const marks = computeNumberCellMarks([note(0, BELOW_EVERYTHING)], 0, instruments);
+    expect(toLayerStatus(marks.get(BELOW_EVERYTHING)!)).toBe(1);
+  });
+
+  it('colours a shared icon by the track higher in the layer list, in either note order', () => {
+    const roster = [
+      track({ name: DEFAULT_INSTRUMENT }),
+      track({ name: OTHER_INSTRUMENT, icon: 'circle', color: 5 }),
+      track({ name: OTHER_INSTRUMENT, icon: 'circle', color: 2 }),
+    ];
+    for (const notes of [
+      [note(1, VOICED), note(2, VOICED)],
+      [note(2, VOICED), note(1, VOICED)],
+    ]) {
+      expect(markColor(computeNumberCellMarks(notes, 0, roster).get(VOICED)!, 2)).toBe(5);
+    }
   });
 });
 

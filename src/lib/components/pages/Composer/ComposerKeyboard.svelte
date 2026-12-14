@@ -1,25 +1,25 @@
 <script module lang="ts">
-  import type { LayerStatus } from '$core/Songs/Layer';
+  import type { CellMarks } from '$core/Songs/cellMarks';
 
   /**
    * WHAT EVERY KEY READS UNSELECTED THROUGH while the lowered sheet is cleared (spec §4): ONE Map
-   * for the life of the module, so `get(i) ?? 0` answers 0 on every key AND the derived below keeps
-   * its value's identity across a column advance - which is what stops any key's `layer` prop from
-   * changing and the keyboard from repainting. A fresh empty Map would show the same thing and
-   * repaint every key to do it.
+   * for the life of the module, so `get(i) ?? NO_MARKS` answers no marks on every key AND the
+   * derived below keeps its value's identity across a column advance - which is what stops any
+   * key's `marks` prop from changing and the keyboard from repainting. A fresh empty Map would show
+   * the same thing and repaint every key to do it.
    *
    * NOT `null`, which is the derived's error branch and prints "Err" over the keyboard. A plain Map
    * and not a SvelteMap: it is never written and nothing may observe it change.
    */
-  const NO_LAYER_STATUSES = new Map<number, LayerStatus>();
+  const NO_CELL_MARKS = new Map<number, CellMarks>();
 
-  /** Whether two status tables give every key the same status (a missing key reads 0 either way). */
-  function sameStatuses(
-    next: ReadonlyMap<number, LayerStatus>,
-    previous: ReadonlyMap<number, LayerStatus>
+  /** Whether two tables give every key the same marks (a missing key reads 0 either way). */
+  function sameMarks(
+    next: ReadonlyMap<number, CellMarks>,
+    previous: ReadonlyMap<number, CellMarks>
   ): boolean {
     if (next.size !== previous.size) return false;
-    for (const [button, status] of next) if (previous.get(button) !== status) return false;
+    for (const [button, marks] of next) if (previous.get(button) !== marks) return false;
     return true;
   }
 </script>
@@ -28,10 +28,8 @@
   import { game } from '$game';
   import { noteLabel } from '$cmp/NoteLabel.svelte';
   import type { NoteNameType, Pitch } from '$lib/games/types';
-  import {
-    computeButtonLayerStatuses,
-    computeButtonLayerStatusesByGridRow,
-  } from '$core/Songs/noteIds';
+  import { computeButtonCellMarks, computeButtonCellMarksByGridRow } from '$core/Songs/noteIds';
+  import { NO_MARKS } from '$core/Songs/cellMarks';
   import type { InstrumentData, NoteColumn } from '$core/Songs/SongClasses';
   import type { ComposerSettingsDataType } from '$core/BaseSettings';
   import type { Instrument, ObservableNote } from '$lib/audio/Instrument.svelte';
@@ -114,10 +112,10 @@
   const songLocked = $derived(data.songLocked);
 
   /**
-   * The previous answer of `layerStatuses`, handed back while a column shows the same statuses as
-   * the one before (see the derived). Not `$state`: only the derived reads and writes it.
+   * The previous answer of `cellMarks`, handed back while a column shows the same marks as the one
+   * before (see the derived). Not `$state`: only the derived reads and writes it.
    */
-  let lastLayerStatuses: Map<number, LayerStatus> = NO_LAYER_STATUSES;
+  let lastCellMarks: Map<number, CellMarks> = NO_CELL_MARKS;
 
   // Keyed by the Buttons of the keyboard actually on screen (`keyboard`), which is the
   // number the `button` snippet below hands back — never the note's own track button, which
@@ -134,24 +132,24 @@
   // under the Pro View's absolute rows the aligned answer is the key that SOUNDS the number.
   // Both variants keep the current layer's own marks press-toggle-keyed; see their docs.
   //
-  // THE SAME MAP COMES BACK WHILE THE STATUSES STAY THE SAME - an empty column after an empty
-  // column, a chord repeated - so that no key re-asks for its status to show what it already shows.
-  // A column with none is NO_LAYER_STATUSES, like the clear below.
-  const layerStatuses = $derived.by(() => {
+  // THE SAME MAP COMES BACK WHILE THE MARKS STAY THE SAME - an empty column after an empty column,
+  // a chord repeated - so that no key re-asks for its marks to show what it already shows. A column
+  // with none is NO_CELL_MARKS, like the clear below.
+  const cellMarks = $derived.by(() => {
     //BEFORE the column is read, and reading nothing but the gate. The column changes on every
     //advance, so this derived does re-enter under the clear - what it must not do is hand back a
-    //fresh Map, or every key repaints to show the same nothing (see NO_LAYER_STATUSES).
-    if (noteStatesCleared) return NO_LAYER_STATUSES;
+    //fresh Map, or every key repaints to show the same nothing (see NO_CELL_MARKS).
+    if (noteStatesCleared) return NO_CELL_MARKS;
     try {
-      const statuses = proView
-        ? computeButtonLayerStatuses(
+      const marks = proView
+        ? computeButtonCellMarks(
             data.currentColumn.notes,
             currentLayer,
             instruments,
             keyboard.name,
             pitch
           )
-        : computeButtonLayerStatusesByGridRow(
+        : computeButtonCellMarksByGridRow(
             data.currentColumn.notes,
             currentLayer,
             instruments,
@@ -159,12 +157,12 @@
             pitch,
             songPitch
           );
-      lastLayerStatuses = sameStatuses(statuses, lastLayerStatuses)
-        ? lastLayerStatuses
-        : statuses.size === 0
-          ? NO_LAYER_STATUSES
-          : statuses;
-      return lastLayerStatuses;
+      lastCellMarks = sameMarks(marks, lastCellMarks)
+        ? lastCellMarks
+        : marks.size === 0
+          ? NO_CELL_MARKS
+          : marks;
+      return lastCellMarks;
     } catch {
       return null;
     }
@@ -236,11 +234,11 @@
              ComposerNote and back out through the handlers; the Button only addresses this
              surface's two per-button side tables (see Composer.svelte's `heldButtons`). -->
         {#snippet button(note, i)}
-          {#if layerStatuses === null}
+          {#if cellMarks === null}
             Err
           {:else}
             <ComposerNote
-              layer={layerStatuses.get(i) ?? 0}
+              marks={cellMarks.get(i) ?? NO_MARKS}
               data={note}
               noteText={noteLabel(keyboard.getNoteText(i, noteNameType, pitch), noteNameType)}
               instrument={keyboard.name}

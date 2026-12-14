@@ -889,6 +889,8 @@
     "use_song_pitch": "使用歌曲曲調",
     "use_song_reverb": "使用歌曲混響",
     "note_icon": "音符圖示",
+    "note_color": "音符顏色",
+    "note_color_option": "顏色 {{number}}",
     "solo": "獨奏",
     "volume": "音量",
     "pan": "聲像",

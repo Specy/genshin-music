@@ -82,6 +82,22 @@ describe('the Notes Fingerprint', () => {
     expect(await notesFingerprint(after)).toBe(before);
   });
 
+  it("is unchanged by a track's Track Colour, on every kind of song", async () => {
+    for (const make of [composed, recorded, chart]) {
+      const song = make();
+      const tracks = song['tracks'];
+      if (!Array.isArray(tracks)) throw new Error('no tracks');
+      const coloured = {
+        ...song,
+        tracks: tracks.map((track: { instrument: Song }, at: number) => ({
+          ...track,
+          instrument: { ...track.instrument, color: at + 2 },
+        })),
+      };
+      expect(await notesFingerprint(read(coloured))).toBe(await notesFingerprint(read(song)));
+    }
+  });
+
   it('is unchanged by a move of a whole octave, and by silence before the first note', async () => {
     const song = recorded();
     const tracks = song['tracks'];

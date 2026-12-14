@@ -410,7 +410,7 @@
    * THE LOWERED SHEET'S PLAYBACK CLEAR (spec §4). While the song plays with the Pro View's keyboard
    * sheet down, the keys show NOTHING - every one of them unselected, no held marks - and cost
    * nothing per column: the two derived that paint them (`heldButtons` below and ComposerKeyboard's
-   * `layerStatuses`) return module constants without reading the column at all, so a column advance
+   * `cellMarks`) return module constants without reading the column at all, so a column advance
    * stops reaching the keyboard's DOM. Nobody can see that surface, and animating it was the one
    * per-tick cost the Pro View's sheet had left.
    *
@@ -2152,7 +2152,7 @@
    *
    * Deliberately BUTTONS, not Note Numbers (ADR-0004/0005/0007): the composer keyboard's rows
    * really are the current instrument's Buttons, and its other per-button side table
-   * (`computeButtonLayerStatuses`) keys by the SAME instrument's Buttons — every track's notes
+   * (`computeButtonCellMarks`) keys by the SAME instrument's Buttons — every track's notes
    * resolved against the keyboard on screen at ITS Basepoint, dropping the numbers it cannot
    * voice. One coordinate space for both side tables, addressed through the Button the Shape
    * hands the snippet; the -1 drop keeps numbers this instrument lacks out of it, here and

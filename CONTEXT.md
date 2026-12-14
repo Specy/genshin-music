@@ -100,6 +100,14 @@ _Avoid_: matched instrument (a MIDI file names a General MIDI program, not one o
 A per-track flag that narrows playback to the solo set: while any track is Solo, only Solo tracks sound. Solo flags stack, are saved with the song, and never rewrite other tracks' Mute — audibility is derived fresh from the flags wherever the song plays. A track's own Mute still silences it inside the solo set.
 _Avoid_: exclusive solo (soloing one track never un-solos another)
 
+**Track Colour**:
+The number a Track stores, 1 to 6, to say which colour of the Track Palette its Note icon is drawn in while it is not the current track: on the composer canvas, on the keyboard under it, and on the track's Note icon in the layer list. The tails of held notes stay grey, so that a tail never hides a line or a circle of its own colour further along its row, and the minimap keeps its two colours. Where two Tracks with the same Note icon share a cell, the one higher in the layer list gives the mark its colour. Colour 1 is the theme's secondary layer colour itself, and a Track that stores none is colour 1. Only the person's own pick changes it: a new Track starts on colour 1. A number and never a colour: what it looks like is the answer of the theme in use, so a song passed to someone else reads in their theme. It joins the Note icon (border, circle, line) and never replaces it.
+_Avoid_: layer colour, custom colour (nobody picks a colour, only a number), tint
+
+**Track Palette**:
+The colours the Track Colours stand for in the theme in use, worked out by the app from that theme: hues spread round the whole colour wheel from the theme's secondary layer colour, in the theme's own lightness and strength, leaving out hues too close to the current track's colour. Never an entry of a theme's settings and never stored in a song, so a Track Colour's hue differs from theme to theme while its number stays.
+_Avoid_: theme colours (the theme's own entries), VSRG track colours (hex values a chart stores)
+
 **Complexity**:
 How hard a song is to play by hand on its Shape, derived from its audible Tracks (obeying Mute and Solo, ignoring Stranded Notes, and counting held Duration only on instruments with Sustain) — never authored or stored in the song file. Expressed at a glance as a 1–5 level (Very easy to Very hard) alongside a five-pillar breakdown (Pace & bursts, Chords & holds, Movement & jumps, Two-hand coordination, Rhythm & patterns), hand style (one hand, either, or two hands) and the fingers per hand the song's chords need (1–4). The level is graded for a beginner: one finger per hand, or two when the chords need them, on one hand or both, whichever is easier. Nobody plays with five fingers of a hand; more fingers marks a more advanced player. Distinct from a VSRG chart's 1–10 Rating.
 _Avoid_: difficulty (overloaded with VSRG Judgment Difficulty), press rate (the retired placeholder metric)

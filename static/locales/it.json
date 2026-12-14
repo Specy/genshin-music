@@ -897,6 +897,8 @@
     "use_song_pitch": "Usa la tonalità del brano",
     "use_song_reverb": "Usa il riverbero del brano",
     "note_icon": "Icona della nota",
+    "note_color": "Colore della nota",
+    "note_color_option": "Colore {{number}}",
     "solo": "Assolo",
     "volume": "Volume",
     "pan": "Posizione stereo",

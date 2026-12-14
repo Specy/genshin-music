@@ -897,6 +897,8 @@
     "use_song_pitch": "Usar tonalidade da música",
     "use_song_reverb": "Usar reverberação da música",
     "note_icon": "Ícone da nota",
+    "note_color": "Cor da nota",
+    "note_color_option": "Cor {{number}}",
     "solo": "Solo",
     "volume": "Volume",
     "pan": "Panorama",

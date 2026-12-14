@@ -30,6 +30,7 @@ import {SIMULTANEOUS_NOTE_THRESHOLD_MS} from '$core/Songs/duplicateNotes'
 import {MAX_VSRG_DIFFICULTY, MIN_VSRG_DIFFICULTY} from '$core/Songs/VsrgSong.svelte'
 import {defaultInstrumentMap} from '$core/Songs/ComposedSong.svelte'
 import {addressableSpan} from '$core/Songs/noteIds'
+import {TRACK_COLOR_STORED_MAX} from '$core/Songs/trackColor'
 import {ComposerSettings, VsrgComposerSettings} from '$core/BaseSettings'
 import * as appLibrary from '$core/Songs/songLibrary'
 import {PUBLISHED_SONG_ID_PATTERN as APP_PUBLISHED_SONG_ID_PATTERN, PUBLISHED_SONG_VERSION_MAX} from '$core/Songs/songLibrary'
@@ -107,6 +108,10 @@ describe('the format constants the package restates', () => {
 
     it('the track cap', () => {
         expect(LIMITS.tracks).toBe(BASE_LAYER_LIMIT)
+    })
+
+    it('the highest Track Colour a file may store, which the app restates to keep the schemas out of its bundle', () => {
+        expect(TRACK_COLOR_STORED_MAX).toBe(LIMITS.maxTrackColor)
     })
 
     it('the tempo cap of the composer and the chart composer', () => {

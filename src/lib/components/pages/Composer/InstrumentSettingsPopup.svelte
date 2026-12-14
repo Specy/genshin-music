@@ -4,6 +4,7 @@
   import IconNoteCircle from '~icons/fa6-solid/circle';
   import IconNoteBorder from '~icons/bi/square';
   import IconNoteLine from '~icons/fa6-solid/minus';
+  import { DEFAULT_TRACK_COLOR, TRACK_COLOR_COUNT, drawnTrackColor } from '$core/Songs/trackColor';
 
   function getReverbValue(reverb: boolean | null): 'Unset' | 'On' | 'Off' {
     if (reverb === null) return 'Unset';
@@ -22,6 +23,13 @@
     { kind: 'border', icon: IconNoteBorder, iconStyle: 'width:0.75rem;height:0.75rem' },
     { kind: 'line', icon: IconNoteLine, iconStyle: 'width:0.5rem;height:0.5rem' },
   ];
+
+  /** The Track Colours the dropdown offers, in number order (ADR-0031). */
+  const trackColors = Array.from({ length: TRACK_COLOR_COUNT }, (_, i) => i + 1);
+
+  /** A Track Colour as CSS: the theme's, or colour 1 for a theme copy saved before the palette. */
+  const trackColorVar = (color: number) =>
+    `var(--track-color-${color}, var(--composer-secondary-layer))`;
 
   type SectionId = 'sound' | 'mix' | 'display' | 'arrange';
 
@@ -239,6 +247,22 @@
           amount: Math.abs(panPercent),
         })
   );
+  // The colour shown as picked is the DRAWN one: a stored 9 is drawn as 3 in this version's six,
+  // so 3 is what the person sees on the canvas and what the dropdown has to agree with.
+  const chosenColor = $derived(drawnTrackColor(instrument?.color ?? DEFAULT_TRACK_COLOR));
+  // Each option shows this track's own Note icon in that colour, so the mark reads as the canvas
+  // will draw it. The select and its list stand on the primary, the canvas's own colour, which is
+  // what the palette is worked out to read on. Named by number: a hue name would be wrong in
+  // every other theme.
+  const colorOptions = $derived.by(() => {
+    const mark = noteIcons.find(({ kind }) => kind === instrument?.icon) ?? noteIcons[0];
+    return trackColors.map((color) => ({
+      value: color,
+      label: t('instrument_settings:note_color_option', { number: color }),
+      icon: mark.icon,
+      iconStyle: `${mark.iconStyle};color:${trackColorVar(color)}`,
+    }));
+  });
 </script>
 
 {#snippet sectionHeader(id: SectionId, label: string)}
@@ -459,6 +483,18 @@
                   labelledby="{uid}-icon"
                   surface="composer.layer-icon"
                   onChange={(icon) => onChange(edited({ icon }))}
+                />
+              </div>
+              <div class="settings-row">
+                <span id="{uid}-color">{t('instrument_settings:note_color')}</span>
+                <AppSelect
+                  style="width:var(--settings-control-width)"
+                  value={chosenColor}
+                  options={colorOptions}
+                  {disabled}
+                  labelledby="{uid}-color"
+                  surface="composer.layer-color"
+                  onChange={(color) => onChange(edited({ color }))}
                 />
               </div>
             </div>

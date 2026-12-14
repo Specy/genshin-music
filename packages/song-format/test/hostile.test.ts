@@ -91,6 +91,8 @@ describe('readSong refuses', () => {
     ['a Note Number in text', composed, (s) => (notesOf(s)[0] = [0, '60']), 'wrong-type'],
     ['a fractional Note Number', recorded, (s) => (notesOf(s)[0] = [60.5, 0]), 'wrong-type'],
     ['a fractional column', composed, (s) => (notesOf(s)[0] = [0.5, 60]), 'wrong-type'],
+    ['a fractional Track Colour', composed, (s) => (at(track(s), 'instrument')['color'] = 2.5), 'wrong-type'],
+    ['a Track Colour in text', recorded, (s) => (at(track(s), 'instrument')['color'] = '2'), 'wrong-type'],
     ['reverb in text', composed, (s) => (s['reverb'] = 'yes'), 'wrong-type'],
     ['a missing field', composed, (s) => delete s['columnTempos'], 'wrong-type'],
     ['a note with a fourth entry', recorded, (s) => (notesOf(s)[0] = [60, 0, 10, 1]), 'too-many'],
@@ -130,6 +132,8 @@ describe('readSong refuses', () => {
     ['a span of 0', composed, (s) => (notesOf(s)[0] = [0, 60, 0]), 'out-of-range'],
     ['a volume past the bound', composed, (s) => (at(track(s), 'instrument')['volume'] = 126), 'out-of-range'],
     ['a pan past the bound', composed, (s) => (at(track(s), 'instrument')['pan'] = 2), 'out-of-range'],
+    ['a Track Colour of 0', composed, (s) => (at(track(s), 'instrument')['color'] = 0), 'out-of-range'],
+    ['a Track Colour past the bound', vsrg, (s) => (at(track(s), 'instrument')['color'] = LIMITS.maxTrackColor + 1), 'out-of-range'],
     ['a tempo changer the game lacks', composed, (s) => (list(s, 'columnTempos')[0] = 4), 'out-of-range'],
     ['a Lane past six', vsrg, (s) => (notesOf(s)[0] = [6, 0, 0, []]), 'out-of-range'],
     ['a Judgment Difficulty of 11', vsrg, (s) => (s['difficulty'] = 11), 'out-of-range'],
@@ -240,6 +244,16 @@ describe('readSong accepts', () => {
   it('a Note Number a Basepoint change took past the MIDI axis', () => {
     expect(refusedWith(changed(recorded, (s) => (notesOf(s)[0] = [LIMITS.maxNoteNumber, 0])))).toBe('accepted');
     expect(refusedWith(changed(recorded, (s) => (notesOf(s)[0] = [LIMITS.minNoteNumber, 0])))).toBe('accepted');
+  });
+
+  it('a Track Colour on any kind of song, past the six the app has today, up to the bound', () => {
+    for (const make of [composed, recorded, vsrg]) {
+      for (const color of [2, 6, 9, LIMITS.maxTrackColor]) {
+        expect(refusedWith(changed(make, (s) => (at(track(s), 'instrument')['color'] = color)))).toBe('accepted');
+      }
+    }
+    //a chart's roster stores its tracks' instruments a second time
+    expect(refusedWith(changed(vsrg, (s) => list(s, 'instruments').push({ ...at(track(s), 'instrument'), color: 3 })))).toBe('accepted');
   });
 
   it('a chart track colour from the colour picker', () => {
