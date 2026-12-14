@@ -32,7 +32,9 @@
   import { scheduleStorageSurvey } from '$core/Services/storageSurvey';
   import { whenStorageNotKept } from '$core/Services/Database/keepStorage';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
-  import { appPathname } from '$lib/utils/appPathname';
+  import { isLandscapeOnlyPath } from './landscapeOnlyRoutes';
+  import { browserFullscreen } from './browserFullscreen.svelte';
+  import IconExpand from '~icons/fa6-solid/expand';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
   import {
     APP_NAME,
@@ -58,38 +60,23 @@
   // The rotate screen's install button points at the add-to-home-screen guide where the browser
   // has no install prompt to offer (PwaStore's wantsInstallGuide). Browser only, so set on mount.
   let showInstallGuide = $state(false);
+  // Whether the rotate screen offers the browser's fullscreen, locked to landscape
+  // (browserFullscreen.svelte.ts). Browser only, so set on mount.
+  let offerLandscape = $state(false);
 
-  // THE ROTATE WARNING IS NOT GLOBAL, and the list below is the whole of what it covers: the
-  // editing/performance surfaces whose layout is landscape-only (a canvas with a keyboard under
-  // it, a scrolling track, a rail of tools). It used to show on EVERY route but /blog, which
-  // meant a phone held upright was refused the donate page, the changelog, the theme picker and
-  // the blog index - pages that are just text and cards and read fine in portrait. Those now
-  // render normally and get the bottom-bar menu instead (App.css' "Portrait shell" block).
-  //
+  // THE ROTATE WARNING IS NOT GLOBAL: it covers only the pages landscapeOnlyRoutes.ts lists.
   // Not to be confused with the '/blog' string in the dormant home-popup wiring further down -
   // that one gates the OLD home overlay, not this.
   //
-  // /vsrg-player is NOT on it: upright, its play column takes the whole width and its keys always
-  // sit at the foot of the columns, whatever the Keyboard layout setting says (the route's
-  // `keyboardLayout`), because the side buttons have no room beside a full-width column.
-  //
-  // Typed as readonly string[] rather than a const tuple so `.includes()` takes a plain string.
-  const LANDSCAPE_ONLY_ROUTES: readonly string[] = [
-    '/composer',
-    '/player',
-    '/vsrg-composer',
-    '/zen-keyboard',
-  ];
-
   // Read from $app/state's `page` (not a one-shot at mount) so a client-side navigation between
-  // a warned and a de-warned route flips the overlay without a reload. page.url.pathname carries
-  // the SvelteKit base prefix on no-root builds - appPathname() strips it before the route-literal
-  // comparison - and a trailing slash is normalised away so a `trailingSlash: 'always'` build
-  // still matches. The ORIENTATION half of the condition stays in CSS
-  // (@media (orientation: portrait) on .rotate-screen).
-  const isLandscapeOnlyRoute = $derived.by(() => {
-    const path = appPathname(page.url.pathname).replace(/\/+$/, '');
-    return LANDSCAPE_ONLY_ROUTES.includes(path === '' ? '/' : path);
+  // a warned and a de-warned route flips the overlay without a reload. The ORIENTATION half of
+  // the condition stays in CSS (@media (orientation: portrait) on .rotate-screen).
+  const isLandscapeOnlyRoute = $derived(isLandscapeOnlyPath(page.url.pathname));
+
+  // A phone locked to landscape for those pages (the button below, or the rail's fullscreen
+  // button) lets go of the lock on any other page: they read upright as well.
+  $effect(() => {
+    if (!isLandscapeOnlyRoute) browserFullscreen.release('landscape-pages');
   });
 
   // The App's errors (uncaught errors, unhandled rejections, and console.error outside localhost,
@@ -177,6 +164,7 @@
     );
     isOnMobile = 'ontouchstart' in window || isMobile();
     showInstallGuide = wantsInstallGuide();
+    offerLandscape = browserFullscreen.available();
     checkIfneedsUpdate();
     linkServices();
     const shouldShowBackupWarning = settingsService.shouldShowBackupWarning(
@@ -422,6 +410,22 @@
         {/if}
       {/if}
     </div>
+    <!-- Kept like the install button's room above, on a phone, so nothing moves once the App
+         knows whether the browser has a fullscreen to offer. Below it, so an empty room (an
+         iPhone's) is only space at the foot. -->
+    {#if isOnMobile}
+      <div class="rotate-screen-install">
+        {#if offerLandscape}
+          <AppButton
+            onclick={() =>
+              browserFullscreen.enter({ orientation: 'landscape', owner: 'landscape-pages' })}
+          >
+            <IconExpand aria-hidden="true" />
+            {t('home:open_in_landscape')}
+          </AppButton>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -454,6 +458,10 @@
     justify-content: center;
     height: 2.75rem;
     margin-top: 1.25rem;
+  }
+
+  .rotate-screen-install + .rotate-screen-install {
+    margin-top: 0.75rem;
   }
 
   .rotate-screen-install > :global(*) {

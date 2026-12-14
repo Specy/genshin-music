@@ -1125,11 +1125,17 @@ html:has(.default-page-scroll) {
 }
 
 /* The rail's start slot (see `.menu` above): an auto margin on the side facing the rest eats all
-   the free space, so this item goes to the top and the others stay grouped at the bottom. At most
-   one item per rail carries it - two would split the free space between them and neither would be
-   at an edge. Turned through 90 degrees in the portrait block near the end of this file. */
+   the free space, so this item goes to the top and the others stay grouped at the bottom. Two
+   would split the free space between them and neither would be at an edge, so where the slot holds
+   two (the back or close button, then the fullscreen button, RailFullscreenButton.svelte, which a
+   phone in a browser tab shows) the first gives its margin up and the two stand together at the
+   top. Turned through 90 degrees in the portrait block near the end of this file. */
 .menu-pinned-start {
   margin-bottom: auto;
+}
+
+.menu-pinned-start:has(+ .menu-pinned-start) {
+  margin-bottom: 0;
 }
 
 /* A Songs panel's foot, the same on every page that has one: the panel's help ("?") on the left,
@@ -1467,6 +1473,10 @@ html:has(.default-page-scroll) {
 
   .menu-pinned-start {
     margin-right: auto;
+  }
+
+  .menu-pinned-start:has(+ .menu-pinned-start) {
+    margin-right: 0;
   }
 
   .menu-item {

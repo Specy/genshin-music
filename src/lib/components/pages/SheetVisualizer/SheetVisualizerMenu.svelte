@@ -1,5 +1,6 @@
 <script lang="ts">
   import RailIcon from '$cmp/menu/RailIcon.svelte';
+  import RailFullscreenButton from '$lib/components/menu/RailFullscreenButton.svelte';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import type { SheetVisualizerSettingsDataType } from '$core/BaseSettings';
   import type { SettingUpdate } from '$core/types/SettingsPropriety';
@@ -142,6 +143,7 @@
       <RailIcon glyph="back" />
     </MenuButton>
   {/if}
+  <RailFullscreenButton />
   <!-- The Song Library, as the Player has it, while the music switch is on or starting. -->
   {#if music.on || libraryComing}
     <MenuItem id="Library" ariaLabel={t('menu:open_library_menu')}>

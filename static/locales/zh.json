@@ -216,6 +216,7 @@
     "find_out_more": "了解更多",
     "close_promotion": "关闭推广",
     "install_app": "安装应用程序",
+    "open_in_landscape": "以横屏模式打开",
     "rotate_screen": "添加网站到主屏幕并旋转设备以优化体验",
     "expand_screen": "请扩大您的窗口尺寸",
     "drop_files_here": "拖放文件到此处",
@@ -230,6 +231,8 @@
   },
   "menu": {
     "close_menu": "关闭菜单",
+    "fullscreen": "全屏",
+    "leave_fullscreen": "退出全屏",
     "toggle_menu": "切换菜单",
     "open_settings_menu": "打开设置菜单",
     "open_home_menu": "打开主菜单",

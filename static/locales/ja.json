@@ -216,6 +216,7 @@
     "find_out_more": "詳細を見る",
     "close_promotion": "プロモーションを閉じる",
     "install_app": "アプリをインストール",
+    "open_in_landscape": "横向きで開く",
     "rotate_screen": "サイトをホーム画面に追加し、デバイスを回転させて最適な体験を得てください",
     "expand_screen": "ウィンドウのサイズを大きくしてください",
     "drop_files_here": "ファイルをここにドラッグ&ドロップ",
@@ -230,6 +231,8 @@
   },
   "menu": {
     "close_menu": "メニューを閉じる",
+    "fullscreen": "全画面表示",
+    "leave_fullscreen": "全画面表示を終了",
     "toggle_menu": "メニューを切り替え",
     "open_settings_menu": "設定メニューを開く",
     "open_home_menu": "ホームメニューを開く",

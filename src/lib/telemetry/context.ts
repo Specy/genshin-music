@@ -3,35 +3,8 @@ import { game } from '$game';
 import { i18n } from '$i18n/i18n';
 import { MIDIProvider } from '$lib/providers/MIDIProvider';
 import { music } from '$lib/music/switch.svelte';
-import { isTWA } from '$core/utils/Utilities';
+import { matchesMedia as matches, runsInstalled } from '$lib/utils/runsInstalled';
 import { plan } from './config';
-
-function matches(query: string): boolean {
-  try {
-    return globalThis.matchMedia?.(query).matches ?? false;
-  } catch {
-    return false;
-  }
-}
-
-/** Whether the App runs installed: as a PWA (standalone or fullscreen), from the iOS home screen, or in the Android app (TWA). */
-export function runsInstalled(): boolean {
-  return (
-    matches('(display-mode: standalone)') ||
-    matches('(display-mode: fullscreen)') ||
-    (globalThis.navigator as (Navigator & { standalone?: boolean }) | undefined)?.standalone ===
-      true ||
-    inTWA()
-  );
-}
-
-function inTWA(): boolean {
-  try {
-    return isTWA() === true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * What is true of the visit now, which the Collector's client reads as it sends each batch

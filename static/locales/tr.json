@@ -220,6 +220,7 @@
     "find_out_more": "Daha fazlası",
     "close_promotion": "Promosyonu kapat",
     "install_app": "Uygulamayı yükle",
+    "open_in_landscape": "Yatay modda aç",
     "rotate_screen": "Daha iyi bir deneyim için, Uygulamayı ana ekranınıza ekleyin ve cihazınızı yatay çevirin.",
     "expand_screen": "Lütfen pencere boyutunuzu artırın",
     "drop_files_here": "Dosyaları buraya sürükleyin",
@@ -234,6 +235,8 @@
   },
   "menu": {
     "close_menu": "Menüyü kapat",
+    "fullscreen": "Tam ekran",
+    "leave_fullscreen": "Tam ekrandan çık",
     "toggle_menu": "Menüyü aç/kapat",
     "open_settings_menu": "Ayarlar menüsünü aç",
     "open_home_menu": "Ana sayfa menüsünü aç",

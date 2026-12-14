@@ -216,6 +216,7 @@
     "find_out_more": "瞭解更多",
     "close_promotion": "關閉推廣",
     "install_app": "安裝應用程式",
+    "open_in_landscape": "以橫向模式開啟",
     "rotate_screen": "新增網站到主螢幕並旋轉裝置以最佳化體驗",
     "expand_screen": "請擴大您的視窗尺寸",
     "drop_files_here": "拖放檔案到此處",
@@ -230,6 +231,8 @@
   },
   "menu": {
     "close_menu": "關閉選單",
+    "fullscreen": "全螢幕",
+    "leave_fullscreen": "結束全螢幕",
     "toggle_menu": "切換選單",
     "open_settings_menu": "開啟設定選單",
     "open_home_menu": "開啟主選單",

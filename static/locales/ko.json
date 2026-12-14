@@ -216,6 +216,7 @@
     "find_out_more": "더 알아보기",
     "close_promotion": "프로모션 닫기",
     "install_app": "앱 설치하기",
+    "open_in_landscape": "가로 모드로 열기",
     "rotate_screen": "더 나은 플레이를 위해, 웹사이트를 홈 스크린에 추가하고, 당신의 기기를 가로모드로 해주세요",
     "expand_screen": "창의 크기를 늘려주세요",
     "drop_files_here": "여기에 파일을 가져오세요",
@@ -230,6 +231,8 @@
   },
   "menu": {
     "close_menu": "메뉴 닫기",
+    "fullscreen": "전체 화면",
+    "leave_fullscreen": "전체 화면 종료",
     "toggle_menu": "메뉴 열기",
     "open_settings_menu": "설정 메뉴 열기",
     "open_home_menu": "홈 메뉴 열기",

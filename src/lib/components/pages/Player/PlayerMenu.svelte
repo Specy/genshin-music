@@ -1,5 +1,6 @@
 <script lang="ts">
   import RailIcon from '$cmp/menu/RailIcon.svelte';
+  import RailFullscreenButton from '$lib/components/menu/RailFullscreenButton.svelte';
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -293,6 +294,7 @@
       <RailIcon glyph="close" />
     </MenuButton>
   {/if}
+  <RailFullscreenButton />
   <MenuItem id="Help" ariaLabel={t('menu:open_info_menu')}>
     <RailIcon glyph="help" />
   </MenuItem>

@@ -46,6 +46,7 @@
   import { t } from '$i18n/binding.svelte';
   import { rateChart } from '$core/Songs/vsrgRating';
   import { VsrgRunTracker } from '$cmp/pages/VsrgPlayer/vsrgRun';
+  import { browserFullscreen } from '$cmp/shell/browserFullscreen.svelte';
 
   let settings = $state(settingsService.getDefaultVsrgPlayerSettings());
   // UPRIGHT, THE KEYS ARE ALWAYS IN THE COLUMNS. The play column takes the whole width there (the
@@ -147,6 +148,7 @@
       offVisibility();
       clearResume();
       quitRun('page');
+      browserFullscreen.release('vsrg-run');
       runAudio.dispose();
       keyboardAudioPlayer.destroy();
       vsrgPlayerStore.resetScore();
@@ -166,6 +168,7 @@
     from: 'menu' | 'retry' = 'menu',
     made: { source: VsrgChartSource; fingerprint: string } | null = null
   ) {
+    if (type === 'play') playFullscreen();
     quitRun('replaced');
     // a saved chart is named by its song; a made one comes with its name from playMadeChart, and a
     // chart with neither (never saved) keeps no best
@@ -238,7 +241,19 @@
     canvasSizes = sizes;
   }
 
+  /**
+   * A run plays in the browser's fullscreen on a phone in a browser tab, its screen held to the way
+   * the phone is held, so that tilting it mid-run does not turn the column (browserFullscreen.svelte.ts).
+   * Called in the tap that starts the run, before anything is awaited: the browser grants
+   * fullscreen only to a tap. The lock goes when the run ends; the fullscreen stays until the
+   * person leaves it.
+   */
+  function playFullscreen() {
+    void browserFullscreen.enter({ orientation: 'current', owner: 'vsrg-run' });
+  }
+
   function onStopSong() {
+    browserFullscreen.release('vsrg-run');
     quitRun('stop');
     isPlaying = false;
     clearResume();
@@ -259,6 +274,8 @@
 
   /** A library song played through a chart made from it at the level chosen (madeChart.ts). */
   async function playMadeChart(from: SongStorable, level: ChartLevel) {
+    // here as well as in onSongSelect: the chart is made first, which may take the tap's time
+    playFullscreen();
     levelChoice = null;
     if (from.id === null) return;
     const keys = madeChartKeys;
@@ -292,6 +309,7 @@
 
   /** The run reached its end: its score shows, its best is kept, its timing is said. */
   function finishRun() {
+    browserFullscreen.release('vsrg-run');
     isPlaying = false;
     runAudio.stop();
     vsrgPlayerStore.showScore();

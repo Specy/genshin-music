@@ -224,6 +224,7 @@
     "find_out_more": "Saiba mais",
     "close_promotion": "Fechar promoção",
     "install_app": "Instalar Aplicativo",
+    "open_in_landscape": "Abrir na horizontal",
     "rotate_screen": "Para uma melhor experiência, adicione o site à sua tela inicial e gire seu dispositivo",
     "expand_screen": "Por favor, aumente o tamanho da sua janela",
     "drop_files_here": "Solte os arquivos aqui",
@@ -238,6 +239,8 @@
   },
   "menu": {
     "close_menu": "Fechar menu",
+    "fullscreen": "Tela cheia",
+    "leave_fullscreen": "Sair da tela cheia",
     "toggle_menu": "Alternar menu",
     "open_settings_menu": "Abrir menu de configurações",
     "open_home_menu": "Abrir menu inicial",

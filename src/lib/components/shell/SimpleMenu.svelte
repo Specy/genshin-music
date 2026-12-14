@@ -1,5 +1,6 @@
 <script lang="ts">
   import RailIcon from '$cmp/menu/RailIcon.svelte';
+  import RailFullscreenButton from '$lib/components/menu/RailFullscreenButton.svelte';
   import { onMount, untrack, type Snippet } from 'svelte';
   import { songsPanelReveal } from './songsPanelReveal.svelte';
   import type { ClassValue } from 'svelte/elements';
@@ -147,6 +148,7 @@
       <RailIcon glyph="back" />
     </MenuButton>
   {/if}
+  <RailFullscreenButton />
   {@render children?.()}
   {#if songs}
     <MenuItem id="Songs" ariaLabel={t('menu:open_songs_menu')}>

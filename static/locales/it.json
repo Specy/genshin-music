@@ -224,6 +224,7 @@
     "find_out_more": "Scopri di più",
     "close_promotion": "Chiudi la promozione",
     "install_app": "Installa l'app",
+    "open_in_landscape": "Apri in orizzontale",
     "rotate_screen": "Per un'esperienza migliore, aggiungi il sito alla schermata Home e ruota il dispositivo",
     "expand_screen": "Aumenta le dimensioni della finestra",
     "drop_files_here": "Trascina qui i file",
@@ -238,6 +239,8 @@
   },
   "menu": {
     "close_menu": "Chiudi il menu",
+    "fullscreen": "Schermo intero",
+    "leave_fullscreen": "Esci da schermo intero",
     "toggle_menu": "Apri o chiudi il menu",
     "open_settings_menu": "Apri il menu delle impostazioni",
     "open_home_menu": "Apri il menu principale",

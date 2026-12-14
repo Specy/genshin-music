@@ -268,6 +268,7 @@ export const i18n_en = {
     find_out_more: 'Find out more',
     close_promotion: 'Close promotion',
     install_app: 'Install App',
+    open_in_landscape: 'Open in landscape',
     rotate_screen:
       'For a better experience, add the website to the home screen, and rotate your device',
     expand_screen: 'Please increase your window size',
@@ -354,6 +355,8 @@ export const i18n_en = {
   },
   menu: {
     close_menu: 'Close menu',
+    fullscreen: 'Full screen',
+    leave_fullscreen: 'Leave full screen',
     toggle_menu: 'Toggle menu',
     open_settings_menu: 'Open settings menu',
     open_home_menu: 'Open home menu',

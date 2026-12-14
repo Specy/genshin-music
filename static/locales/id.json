@@ -216,6 +216,7 @@
     "find_out_more": "Cari tahu lebih lanjut",
     "close_promotion": "Tutup promosi",
     "install_app": "Instal Aplikasi",
+    "open_in_landscape": "Buka dalam mode lanskap",
     "rotate_screen": "Untuk pengalaman yang lebih baik, tambahkan situs web ke layar beranda, dan putar perangkat Anda",
     "expand_screen": "Harap perbesar ukuran jendela Anda",
     "drop_files_here": "Letakkan file di sini",
@@ -230,6 +231,8 @@
   },
   "menu": {
     "close_menu": "Tutup menu",
+    "fullscreen": "Layar penuh",
+    "leave_fullscreen": "Keluar dari layar penuh",
     "toggle_menu": "Beralih menu",
     "open_settings_menu": "Buka menu pengaturan",
     "open_home_menu": "Buka menu beranda",
