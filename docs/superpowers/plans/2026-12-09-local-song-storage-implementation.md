@@ -1901,6 +1901,56 @@ says otherwise, that one holds. In short:
   in the account is fetched again from there, and only one that is not is restored from the copy (D8).
 - **The notes found without their song are counted and no longer offered as a file.**
 
+### Meeting beta again (2026-12-14)
+
+After the cuts were pushed, beta gained 83 commits (the shared error log and its Error Reports, the feedback form,
+"Sync now", asking to keep the storage at a save, loading a newer version at a change of page, the Composer's and
+the VSRG canvases' drawing, undo in the VSRG Composer, link preview images). Beta at `840cb5da` was merged into
+this branch. Four files conflicted, and one change of beta's reached no file of this branch at all.
+
+What had to be added, each with what goes wrong without it:
+
+- **Saves ask the browser to keep the storage** (beta `46551bdc`, `keepStorage.ts`). Beta wrote the ask into the
+  zangodb storage's five writes, a file this branch keeps only under `test/zango/`. Git merges that with no word,
+  and the App would then ask at the welcome card alone. The Dexie storage makes the same five asks (a song's add,
+  put and patch; a folder's or a theme's add and put) and the test copy makes none. The move asks nothing: it runs
+  at start. `test/storageKeepAsk.test.ts` fails when an ask is lost.
+- **The shell no longer catches errors** (beta `8afd5e54`: the error log hears the window's errors itself). That
+  catch was also where a damaged song read by a press that catches nothing was said. AppInit keeps one listener
+  for that alone; `test/appStart.test.ts` tests it.
+- **The VSRG Composer reads a chart's background song in two places** (beta `f24d9b58`: at the opening of a chart,
+  and after an undo or redo). In both, a damaged background song is said, none is shown, and the chart keeps
+  naming it for when it is restored; nothing is written, so no edit is counted. Left as beta wrote it, the read
+  after an undo rejected with nothing caught and the background of before stayed on screen.
+- **"Sync now"** (beta `fe41ce99`): a press under way is ended in `halt`, which a new start calls as `stop` does.
+- **`test/appStart.test.ts` gives jsdom a `matchMedia`**, which AppInit asks at mount since beta.
+
+What was checked and needed nothing:
+
+- **Beta added no store to the App's database** (F1). The memory of sync and the share notes are databases of
+  their own; the error log is in `localStorage`.
+- **A stored song has no new field.** The VSRG Composer's Undo Steps live in memory and are not serialized.
+- **The memory of sync opens its database again when the browser closes the connection** (beta `7f2ea1b9`). This
+  storage does already (F15, `call`), and Dexie reopens at an InvalidStateError by itself (PR1398 in its source).
+- **Error Reports.** Every `console.error` outside localhost and every unhandled rejection is now sent, five a page
+  load at most. Of this storage's messages one carries an ID (`SongDamaged`), which the client's cleaning removes
+  (tried: "The song [removed] has no notes that can be read"). A report's trail carries the names of the events
+  sent before it, so the storage's own (`app.storage.*`) are in it with no mark added.
+- **The newer version at a change of page** (beta `22608d80`): the `newer` dialog keeps its Update, untouched.
+
+With this section joined: `check` has 0 errors, lint is clean, and both suites pass (Genshin 7,229 tests in 312
+files, Sky 7,227 in 313; the song format package 338). One full Genshin run beside the dev servers, the machine at
+a load of 11, failed in two files: a 5 s limit passed in `test/storageMove.test.ts`, whose fixture then refused
+the 21 tests after it, and one timing check of `test/playerLibraryTab.test.ts`. Both files passed alone three
+times, and the next full run passed.
+
+Known and left:
+
+- No test opens the VSRG Composer's page, so its damaged background song is read here and not run; it was not
+  tried in a browser either.
+- The browser script of 2.9 was not run on the merged code.
+- The 11 translations lack this branch's strings still.
+
 ## Phase 3: other tabs see changes
 
 - Subscribe to Dexie's `storagemutated` in `SongsStore` and `FoldersStore`: a write from another tab refreshes the
