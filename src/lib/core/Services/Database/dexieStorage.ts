@@ -14,6 +14,12 @@
 // (`retry()`). A call rejects only for an error of its own, or with StorageNewer. A missing or empty
 // id is answered at once, before anything is waited for or read (F16: Dexie refuses one).
 //
+// KEEPING THE STORAGE. Every write the person makes (a song's add, put and patch, a folder's or a
+// theme's add and put) asks the browser to keep the App's storage (keepStorage.ts), as phase 1's
+// storage did: asked and not awaited, before the write waits for anything. A read, a deletion and
+// the move ask nothing: the move runs at start, where nobody asked for a prompt
+// (test/storageKeepAsk.test.ts).
+//
 // WHO SETS THE STATE: never this file. The guard of appDatabase.ts and the move set `status`.
 //
 // TRANSACTIONS (R3, F6). Each read or write is one Dexie transaction, and its body awaits Dexie
@@ -101,6 +107,7 @@ import type {SerializedFolder} from "../../Folder"
 import type {SerializedTheme} from "../../theme/ThemeProvider.svelte"
 import {readSongLibrary, sameSongLibrary} from "../../Songs/songLibrary"
 import {storedSongType} from "../../Songs/songType"
+import {keepStorage} from "./keepStorage"
 
 /** The three lists a library keeps. */
 export type ListName = "songs" | "folders" | "themes"
@@ -529,6 +536,7 @@ class DexieSongStorage implements SongStorage {
 
     async add(song: WholeSong): Promise<string> {
         refuseLight(song, "add")
+        void keepStorage()
         // Made before the transaction, so that a repeat of it (db.call after a close) writes the same song.
         const id = newId()
         const parts = split({...withoutKey(song), id} as WholeSong & {id: string})
@@ -546,6 +554,7 @@ class DexieSongStorage implements SongStorage {
     async put(song: WholeSong & {id: string}, options: PutOptions = {}): Promise<boolean> {
         refuseLight(song, "put")
         if (!usableId(song.id)) throw new TypeError("put: a song with no id; add it instead")
+        void keepStorage()
         const id = song.id
         const parts = split(withoutKey(song))
         const appGame = this.core.appGameOf(parts.song)
@@ -583,6 +592,7 @@ class DexieSongStorage implements SongStorage {
     // (F6), and is checked before anything is written. Run again if db.call repeats the transaction.
     async patch(id: Id, change: (song: LightSong) => LightSong | undefined): Promise<boolean> {
         if (!usableId(id)) return false
+        void keepStorage()
         return this.core.songs(db => db.transaction("rw", db.songDetails, async () => {
             const stored = await db.songDetails.get(id)
             if (stored === undefined) return false
@@ -712,6 +722,7 @@ class DexieValueStorage<T extends {id: string | null}, R extends Envelope> imple
 
     async add(value: T): Promise<string> {
         if (typeof value !== "object" || value === null) throw new TypeError("add: not a value")
+        void keepStorage()
         const id = newId()
         await this.core.values(db => {
             const table = this.table(db)
@@ -728,6 +739,7 @@ class DexieValueStorage<T extends {id: string | null}, R extends Envelope> imple
         if (typeof value !== "object" || value === null || !usableId(value.id)) {
             throw new TypeError("put: a value with no id; add it instead")
         }
+        void keepStorage()
         const id = value.id
         await this.core.values(db => {
             const table = this.table(db)
