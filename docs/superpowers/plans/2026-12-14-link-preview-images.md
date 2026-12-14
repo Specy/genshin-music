@@ -1,12 +1,10 @@
 # Link preview images drawn for each song, author and Share Link
 
-**Date:** 2026-12-14 **Status:** stage 0 (the spike) done, see "What the spike found"; stages 1 to 4 (the card
-and its hash, the drawing of the three pictures, the endpoint with Cloudflare's cache and R2, the pages naming
-their picture) built on 2026-12-14, in this checkout on `beta`, not committed (stages 1 to 3 written in the
-worktree `genshin-music-worktrees/link-preview-images` and brought here the same day); stages 5 and 6 (Beta,
-production) not started. Nothing has run on Cloudflare but the spike. Six decisions are the owner's and are
-listed under "Open decisions", each with a recommendation. Revised the same day with the owner: the pictures are
-stored in R2, and Cloudflare's cache in front of it keeps each one for a week.
+**Date:** 2026-12-14 **Status:** stages 0 to 4 built and **on Beta since 2026-12-14** (commit 894e7070 on
+`beta`); stage 5 (Beta) begun the same day, see its results below; stage 6 (production) not started. Six
+decisions are the owner's and are listed under "Open decisions", each with a recommendation. Revised the same
+day with the owner: the pictures are stored in R2, and Cloudflare's cache in front of it keeps each one for a
+week.
 
 ## Goal
 
@@ -430,10 +428,29 @@ picture until then, as before.
   there answers 500 with "Couldn't load this page" on the development server with the demo, where the App's
   "page not found" was expected. Not looked into.
 
-**Stage 5. Beta.** Paste real links into Discord, Telegram, WhatsApp, X and Facebook's sharing debugger; edit a
-title and paste again; hide a song and paste again. Read a week of the endpoint's log lines: fetches a day, how
-many were drawn and how many read from R2, CPU for each. A picture drawn twice with the same hash would be a
-fault.
+**Stage 5. Beta. Begun.** Deployed on 2026-12-14 by the push of 894e7070 (both Beta workflows passed, so their
+token can deploy a Worker that binds R2). What Beta showed the same day, asked with curl:
+
+- A song's page, an author's page and a song's page on the other game each name their picture on Beta's own
+  origin, with its size, format and alt.
+- The pictures came: 47 to 71 KB, the first fetch of each in 1.1 to 1.9 seconds end to end.
+- **CPU of a first drawing, from the Worker's own logs: 255 ms for a Latin title, 445 ms for one with Chinese
+  characters, 227 ms for an author.** This is what the spike's two changes were measured to give.
+- The next fetches of a picture were answered by Cloudflare's cache (`cf-cache-status: HIT`).
+- R2 holds one object for each, under its App's game, with its hash and `image/jpeg`.
+- An old hash answered a redirect to the current address, a song that is not there 404, an address of another
+  form 404.
+
+Still to do on Beta:
+
+- Paste real links into Discord, Telegram, WhatsApp, X and Facebook's sharing debugger: no platform's crawler has
+  fetched one yet.
+- **A Share Link's picture**, which reads the song's file through the binding: not asked yet, for want of a link
+  to ask for.
+- A picture answered from R2 where the cache has none (another location, or after the week).
+- Edit a title and paste again; hide a song and paste again.
+- Read a week of the endpoint's log lines: fetches a day, how many were drawn and how many read from R2, CPU for
+  each. A picture drawn twice with the same hash would be a fault.
 
 **Stage 6. Production**, with the App's ordinary release, after its bucket is made.
 

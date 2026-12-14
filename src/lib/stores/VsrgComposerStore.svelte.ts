@@ -14,7 +14,12 @@
 // callback, so they fired one flush early and the renderer recalculated from the PREVIOUS
 // props. They are gone: VsrgComposerRenderer.update() diffs its own state instead, which
 // cannot get out of step. Don't reintroduce an event to push state at the renderer.
-export type VsrgComposerEvents = 'ALL' | 'timestampChange';
+//
+// `timestampChange` (a time in ms) brings that time to the play bar; `revealTimestamp` (a time in
+// ms) does so only when that time is not on the canvas, which is how an undo shows an edit made
+// off screen; `settlePress` (no payload) ends what a pointer holds on the canvas, a dragged hit
+// object or a pan, as a release does.
+export type VsrgComposerEvents = 'ALL' | 'timestampChange' | 'revealTimestamp' | 'settlePress';
 export type VsrcComposerEventCallback = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload shape genuinely varies by event, see file header
   callback: (event: VsrgComposerEvents, data?: any) => void;

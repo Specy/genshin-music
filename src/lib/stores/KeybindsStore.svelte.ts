@@ -113,6 +113,14 @@ const defaultShortcuts = {
     Digit1: createShortcut('set_tap_hand', false, 'set_tap_hand_description'),
     Digit2: createShortcut('set_hold_hand', false, 'set_hold_hand_description'),
     Digit3: createShortcut('set_delete_hand', false, 'set_delete_hand_description'),
+    //UNDO/REDO (ADR-0030), exactly as the composer binds them above, for the reasons written
+    //there: holdable, one rebindable combo per action, Ctrl+Shift+Z as an alias in both modifier
+    //orders. No lane key collides: the page's lane keys are bare letters and it ignores a keydown
+    //with Ctrl or Cmd held (handleKeyboardDown).
+    'ControlLeft+KeyZ': createShortcut('undo', true, 'undo_description'),
+    'ControlLeft+KeyY': createShortcut('redo', true, 'redo_description'),
+    'ControlLeft+ShiftLeft+KeyZ': createAlias('redo', true, 'redo_description'),
+    'ShiftLeft+ControlLeft+KeyZ': createAlias('redo', true, 'redo_description'),
   },
   vsrg_player: {
     'ShiftLeft+KeyR': createShortcut('restart', false, 'restart_description'),

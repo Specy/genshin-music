@@ -39,6 +39,7 @@
     dragHitObject: (timestamp: number, key?: number) => void;
     releaseHitObject: () => void;
     selectHitObject: (hitObject: VsrgHitObject, trackIndex: number, clickType: ClickType) => void;
+    onScalingChange: (scaling: number) => void;
   }
 
   let {
@@ -63,6 +64,7 @@
     dragHitObject,
     releaseHitObject,
     selectHitObject,
+    onScalingChange,
   }: VsrgComposerCanvasProps = $props();
 
   // Whether the page shows a background image, as the page's AppBackground decided it: the same
@@ -106,6 +108,7 @@
           dragHitObject,
           releaseHitObject,
           selectHitObject,
+          onScalingChange,
         }
       );
       await instance.init();
@@ -170,6 +173,30 @@
       hasBackgroundImage: pageBackground?.hasImage ?? false,
     });
   });
+
+  // Svelte attaches `wheel` directly, not passive (only touchstart and touchmove are), so this
+  // keeps the page from scrolling under the canvas.
+  function handleWheel(e: WheelEvent) {
+    e.preventDefault();
+    renderer?.handleWheel(e);
+  }
+
+  /**
+   * Captures the pointer so that a drag goes on outside the canvas, and leaving it no longer ends
+   * one. Captured on the element pressed (pixi's canvas), NOT on this wrapper: a captured pointer's
+   * events are targeted at the capturing element, and pixi reads a pointerup whose target is not
+   * its canvas as `pointerupoutside`, which would end every snap point's tap.
+   */
+  function handlePointerDown(e: PointerEvent) {
+    if (e.target instanceof Element) {
+      try {
+        e.target.setPointerCapture(e.pointerId);
+      } catch {
+        // the pointer is already gone (or synthetic): the press still counts, uncaptured
+      }
+    }
+    renderer?.handlePointerDown(e);
+  }
 </script>
 
 <!-- Pointer-only interactions by design, no ARIA role/keyboard handling - not adding new a11y
@@ -178,11 +205,11 @@
 <div
   class="vsrg-top-canvas-wrapper"
   bind:this={wrapperEl}
-  onwheel={(e) => renderer?.handleWheel(e)}
-  onpointerdown={(e) => renderer?.setIsDragging(e)}
-  onpointerup={() => renderer?.setIsNotDragging()}
-  onpointerleave={() => renderer?.setIsNotDragging()}
-  onpointermove={(e) => renderer?.handleDrag(e)}
+  onwheel={handleWheel}
+  onpointerdown={handlePointerDown}
+  onpointermove={(e) => renderer?.handlePointerMove(e)}
+  onpointerup={(e) => renderer?.handlePointerUp(e)}
+  onpointercancel={(e) => renderer?.handlePointerCancel(e)}
   oncontextmenu={preventDefault}
 ></div>
 

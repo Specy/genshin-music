@@ -37,6 +37,13 @@ import { noteLabelForDisplay } from '$lib/games/jianpu';
 import type { ControllerGlyph } from '$cmp/NoteLabel.svelte';
 import { inkScale } from '$cmp/utility/inkFit';
 import { OrdinalSlots, PARKED_X, type SlotKind } from '$cmp/pixiSpriteSlots';
+import {
+  COAST_ARRIVAL_PX,
+  COAST_DECAY_PER_MS,
+  FLICK_MAX_SPEED_PX_PER_MS,
+  FLICK_MIN_SPEED_PX_PER_MS,
+  FLICK_WINDOW_MS,
+} from '$cmp/canvasFlick';
 import { isMobile } from 'is-mobile';
 import Color, { type ColorInstance } from 'color';
 import {
@@ -765,52 +772,6 @@ function rightPressCancelledBy(
     next.proView !== previous.proView
   );
 }
-
-/**
- * THE FLICK'S MEMORY, in ms: a release's velocity is read from the pointer samples in this
- * trailing window and from nothing older (see stagePointer.samples and coastFromRelease). Reading
- * the speed AT the release rather than over the gesture is what makes drag-pause-release measure
- * ~0 - a stilled pointer's samples age out of the window, so the release finds no fresh pair to
- * read a speed from and settles as an ordinary drag. The window also bounds the samples array:
- * every push prunes to it, so a 1000Hz mouse holds ~100 entries and a long gesture buys no more.
- */
-const FLICK_WINDOW_MS = 100;
-
-/**
- * The speed at which a stage-drag release becomes a FLICK, in SCREEN px/ms - at or above this the
- * release Coasts (see settleStageDrag), below it the drag settles exactly as it always did.
- * Stated at the hand and not on the grid, for the reason DRAG_SLOP_PX is: what counts as a throw
- * does not change when columnsPerCanvas rescales the columns under it. Velocity-only, with no
- * distance requirement - the window above already guarantees the speed is CURRENT.
- */
-const FLICK_MIN_SPEED_PX_PER_MS = 0.4;
-
-/**
- * The cap on what a release can claim, in the same units. The Coast's travel is
- * speed / COAST_DECAY_PER_MS, so without a cap one spuriously fast sample pair (touch drivers
- * interpolate) buys an arbitrarily long throw; at the cap the travel is 3 / 0.0035 ≈ 857px worth
- * of columns, about half a wide canvas, which is as far as a flick should ever carry.
- */
-const FLICK_MAX_SPEED_PX_PER_MS = 3;
-
-/**
- * λ of the Coast's exponential decay, per ms: position(t) = to − (to − from) * e^(−λ * elapsed),
- * which departs at λ * (to − from) columns per ms - and `to` is CHOSEN as the release position plus
- * v/λ (rounded, clamped), so the Coast leaves at the release's own speed and the handoff from the
- * finger has no jerk in it. The same λ fixes the feel: ~63% of the remaining distance is gone
- * every 1/λ ≈ 286ms.
- */
-const COAST_DECAY_PER_MS = 0.0035;
-
-/**
- * The remainder at which a Coast counts as ARRIVED, in px. An exponential never reaches its
- * target, so the duration is fixed at birth as the time the remainder takes to decay to this -
- * ln(distancePx / this) / λ - and motionPositionAt returns `to` exactly from then on, the same
- * arrival pattern `easing` uses. Half a pixel is invisible at any zoom, and it doubles as the
- * degenerate-Coast test in coastFromRelease: a landing this close to the release position is not
- * a motion at all.
- */
-const COAST_ARRIVAL_PX = 0.5;
 
 /**
  * What ComposerRenderer.overlayColumn holds when NO column carries the selected overlay, which is

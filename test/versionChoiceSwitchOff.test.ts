@@ -33,7 +33,7 @@ import {guarded, mustPickFirst} from '../src/lib/music/songGuard'
 import {editorProbe} from './editorProbe.svelte'
 import {buildComposedSong} from './builders'
 import {writtenAsBegun} from '../src/lib/music/editorSession.svelte'
-import {chartHistory} from '../src/lib/components/pages/VsrgComposer/chartChanges'
+import {VsrgSong} from './imports'
 
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount> | null = null
@@ -155,20 +155,21 @@ describe('a changed song, with the switch off', () => {
     })
 
     it('the VSRG Composer counts an edit made while a new chart is first written as unsaved', async () => {
-        // Its page's first save of a chart (routes/vsrg-composer/+page.svelte, saveSong): the count
-        // of changes as it marks what it wrote.
-        let changes = 3
-        const edits = chartHistory(() => changes, left => { changes = left })
+        // Its page's first save of a chart (routes/vsrg-composer/+page.svelte, saveSong): the
+        // chart's history of Undo Steps as the save marks where it wrote (ADR-0030).
+        const chart = new VsrgSong('Moonlit Chart')
+        const edits = chart.attachHistory()
+        chart.setBpm(111)
         let write = () => {}
         const saving = writtenAsBegun(edits, () => new Promise<string>(resolve => { write = () => resolve('chart-1') }))
-        changes++
+        chart.setBpm(112)
         write()
         expect(await saving).toBe('chart-1')
-        expect(changes).toBe(1)
+        expect(edits.isDirty).toBe(true)
         // With nothing done meanwhile, it is all saved.
         const next = writtenAsBegun(edits, async () => 'chart-1')
         await next
-        expect(changes).toBe(0)
+        expect(edits.isDirty).toBe(false)
     })
 
     it('is imported only where it is shown behind the switch, and asks no more than the switch', () => {

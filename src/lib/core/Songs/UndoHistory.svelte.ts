@@ -2,7 +2,8 @@
  * The composer's Undo Step history (CONTEXT.md § Composer Editing), song-agnostic over its delta
  * type `D`. ADR-0013 puts recording INSIDE the song model, so this container never learns what a
  * delta means: the song records them at its mutation sites, pops them back here, and is the only
- * thing that applies them. VsrgSong can adopt it unchanged - nothing below imports a song class.
+ * thing that applies them. VsrgSong uses it too (ADR-0030), adding only `strand()` and the read-only
+ * `openStep` it folds by - nothing below imports a song class.
  *
  * Three constraints shape every line of it:
  *
@@ -212,6 +213,47 @@ export class UndoHistory<D> {
         //as soon as the gesture lands.
         this.#savepoint = this.#hasOpenDeltas ? STRANDED : (this.#undo.at(-1) ?? BOTTOM)
         this.#bump()
+    }
+
+    /**
+     * Marks the saved position unreachable, the state eviction and a cleared redo branch already
+     * leave it in: the song is dirty until the next markSavepoint(), with nothing to undo back to
+     * the file. For a change made to the live song that no Step describes - the VSRG Composer's
+     * load of a chart whose background song lengthened it, or is gone (ADR-0030) - where the file
+     * on disk and the song on screen have diverged with no way back.
+     */
+    strand(): void {
+        this.#savepoint = STRANDED
+        this.#bump()
+    }
+
+    /**
+     * The Step mutators are recording into right now, or null when none is open. Compared by
+     * IDENTITY, never inspected for its contents: VsrgSong folds repeated writes to one field into
+     * the delta already in the open Step (ADR-0030), and keeps the map that finds that delta tagged
+     * with the Step it was built for - so a map whose Step is no longer this one is stale, however
+     * the Step closed (a mutator returning, a group ending, a history walk settling it). A closed
+     * Step never comes back as the open one: undo/redo move landed Steps, and a new Step is a new
+     * object. Not reactive, for groupDepth's reason.
+     */
+    get openStep(): UndoStep<D> | null {
+        return this.#openStep
+    }
+
+    /**
+     * Takes back a delta recorded into the OPEN Step, for a write that a later write of the same
+     * gesture undid (VsrgSong's folding: a note dragged away and back to where it was picked up).
+     * A Step left with no delta lands nowhere (#closeStep), so such a gesture leaves the song clean
+     * and gives nothing to undo. The redo branch the gesture's first record cleared stays cleared.
+     * A delta that is not in the open Step is left alone.
+     */
+    unrecord(delta: D): void {
+        const deltas = this.#openStep?.deltas
+        if (deltas === undefined) return
+        const index = deltas.lastIndexOf(delta)
+        if (index === -1) return
+        deltas.splice(index, 1)
+        if (deltas.length === 0) this.#bump()
     }
 
     /**

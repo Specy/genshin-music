@@ -430,6 +430,8 @@ interface Harness {
     reads: (number | undefined)[]
     display: ReturnType<typeof fakeDisplay>
     renderer: VsrgComposerRenderer
+    /** Every zoom the renderer told the page of (onScalingChange), in order. */
+    scalings: number[]
     /**
      * Push the current song + props at the renderer, deliver the frame that draws it, and report
      * what it recalculated.
@@ -497,13 +499,22 @@ function shown(node: FakeNode): boolean {
  * `size` gives the canvas's box a real size: jsdom measures every element at 0x0, which leaves the
  * windows the draws cull to degenerate.
  */
-async function mount(options: {size?: {width: number, height: number}} = {}): Promise<Harness> {
+async function mount(
+    options: {size?: {width: number, height: number}, glides?: boolean} = {}
+): Promise<Harness> {
+    //STILL BY DEFAULT: with the OS asking for less motion a seek lands at once, as every seek did
+    //before the canvas learned to glide, so that `seek()` draws at the time it names in the one
+    //frame it delivers. The tests of the glide itself ask for it (`glides`), and bring their clock.
+    if (!options.glides) {
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: query.includes('prefers-reduced-motion')}))
+    }
     const song = makeSong()
     const props = makeProps()
     const timestamps: number[] = []
     const seeks: number[] = []
     const position = {ms: 0}
     const reads: (number | undefined)[] = []
+    const scalings: number[] = []
     const display = fakeDisplay()
     const state = (): VsrgComposerRendererState => ({...captureVsrgSongState(song), ...props})
     const container = document.createElement('div')
@@ -525,6 +536,7 @@ async function mount(options: {size?: {width: number, height: number}} = {}): Pr
         dragHitObject: () => {},
         releaseHitObject: () => {},
         selectHitObject: () => {},
+        onScalingChange: (scaling) => scalings.push(scaling),
     })
     await renderer.init()
     const app = pixi.applications[pixi.applications.length - 1]
@@ -539,6 +551,7 @@ async function mount(options: {size?: {width: number, height: number}} = {}): Pr
         reads,
         display,
         renderer,
+        scalings,
         push() {
             const resizes = app.renderer.resize.mock.calls.length
             const textures = app.renderer.generateTexture.mock.calls.length
@@ -596,25 +609,23 @@ interface RecalculationCase {
 
 const RECALCULATIONS: RecalculationCase[] = [
     {
-        //`sizes.snapPointWidth` is 60000 / bpm / snapPoint * scaling; a bpm edit that does not
-        //recalculate leaves the whole grid spaced for the old tempo
+        //THE SNAP INTERVAL IS BAKED INTO NOTHING: `sizes.snapPointWidth` is 60000 / bpm / snapPoint *
+        //scaling, and since the zoom a snap line is baked alone, with the interval only the width
+        //of the snap sprites' one shared hit area (applyZoomSizes). So the tempo, the subdivision
+        //and the zoom rebuild no texture and resize nothing: a pinch sends a zoom step per frame.
         what: 'the bpm changes',
         change: song => song.set({bpm: 200}),
-        sizes: true,
-        cache: true,
+        sizes: false,
+        cache: false,
         keys: false,
     },
     {
-        //the fourth input of needsSizes, and the one this table was missing: snapPointWidth is
-        //60000 / bpm / snapPoint * scaling, so a snap-point change that does not recalculate leaves
-        //the grid spaced for the previous subdivision - the same failure as the bpm row, reached
-        //from the page's own props instead of from the song
         what: 'the snap point changes',
         change: (_song, props) => {
             props.snapPoint = 2
         },
-        sizes: true,
-        cache: true,
+        sizes: false,
+        cache: false,
         keys: false,
     },
     {
@@ -656,12 +667,14 @@ const RECALCULATIONS: RecalculationCase[] = [
         keys: false,
     },
     {
+        //the hit objects ARE baked at a zoom, and follow a zoom step as numbers (a sprite's scale);
+        //they are baked again once the zoom has rested (scheduleRebake), which is its own test
         what: 'the scaling changes',
         change: (_song, props) => {
             props.scaling = 120
         },
-        sizes: true,
-        cache: true,
+        sizes: false,
+        cache: false,
         keys: false,
     },
     {
@@ -793,7 +806,15 @@ describe('VsrgComposerRenderer scrolls render groups', () => {
         return descendants(stage).filter(node => node.isRenderGroup)
     }
 
-    it('makes the scrollable tracks and the timeline\'s notes layer render groups, and nothing else', async () => {
+    /**
+     * The time ruler's scrolling layer: the ruler is the keys scene's last child (drawKeys puts it
+     * back on top), and holds its band, then what scrolls on it, then the play bar's stretch.
+     */
+    function rulerScroll(keys: FakeNode): FakeNode {
+        return keys.children[keys.children.length - 1].children[1]
+    }
+
+    it('makes the scrollable tracks, the ruler\'s labels and the timeline\'s notes layer render groups, and nothing else', async () => {
         const harness = await mount()
         try {
             //drawn over a window, so the pools have grown and their sprites are among what is checked
@@ -803,15 +824,20 @@ describe('VsrgComposerRenderer scrolls render groups', () => {
             const notesLayer = scenes.timeline.children[1]
             expect(scenes.tracks.isRenderGroup).toBe(true)
             expect(notesLayer.isRenderGroup).toBe(true)
-            expect(groups(harness.app.stage)).toEqual([scenes.tracks, notesLayer])
+            //the ruler's labels scroll in a group of their own, so that a label's text coming into
+            //the window repacks the ruler and not every snap line and hit object
+            const ruler = rulerScroll(scenes.keys)
+            expect(ruler.isRenderGroup).toBe(true)
+            expect(groups(harness.app.stage)).toEqual([scenes.tracks, ruler, notesLayer])
             expect(scenes.tracks.renderGroupsMade).toBe(1)
+            expect(ruler.renderGroupsMade).toBe(1)
             expect(notesLayer.renderGroupsMade).toBe(1)
         } finally {
             harness.destroy()
         }
     })
 
-    it('moves both groups to a replacement renderer\'s stage with groups made afresh', async () => {
+    it('moves the groups to a replacement renderer\'s stage with groups made afresh', async () => {
         vi.useFakeTimers()
         const harness = await mount()
         try {
@@ -825,8 +851,10 @@ describe('VsrgComposerRenderer scrolls render groups', () => {
             const moved = pixi.findScenes(replacement.stage)
             expect(moved.tracks).toBe(scenes.tracks)
             expect(moved.timeline.children[1]).toBe(notesLayer)
-            expect(groups(replacement.stage)).toEqual([scenes.tracks, notesLayer])
+            const ruler = rulerScroll(moved.keys)
+            expect(groups(replacement.stage)).toEqual([scenes.tracks, ruler, notesLayer])
             expect(scenes.tracks.renderGroupsMade).toBe(2)
+            expect(ruler.renderGroupsMade).toBe(2)
             expect(notesLayer.renderGroupsMade).toBe(2)
             //and they still scroll there
             harness.seek(0)
@@ -1445,6 +1473,193 @@ describe('VsrgComposerRenderer makes nothing in a steady frame', () => {
         } finally {
             harness.destroy()
             await i18n.changeLanguage('en')
+        }
+    })
+})
+
+/**
+ * THE CANVAS MOVES BY ITSELF, AND ZOOMS WITHOUT BAKING
+ * (docs/superpowers/plans/2026-12-14-vsrg-composer-scrolling-zoom-ruler-undo.md, Parts 1 and 2).
+ * A seek glides and a fast release coasts, both read off the frame's clock and both ending the
+ * frames they asked for; a zoom step writes numbers, and the hit objects are baked again once it
+ * has rested. The arithmetic itself is test/vsrgCanvasMotion.test.ts; this is the renderer running
+ * it. These mount with `glides`, and stand performance.now() on the display's clock, which is the
+ * timeline a browser's events and frames share.
+ */
+describe('VsrgComposerRenderer glides, coasts and zooms', () => {
+    const SIZE = {width: 800, height: 400}
+
+    /** A pointer event as the wrapper's handlers read one. */
+    function pointer(x: number, y: number, t: number, pointerId = 1): PointerEvent {
+        return {pointerId, clientX: x, clientY: y, timeStamp: t, button: 0} as unknown as PointerEvent
+    }
+
+    async function mountGliding() {
+        const harness = await mount({size: SIZE, glides: true})
+        const clock = vi.spyOn(performance, 'now').mockImplementation(() => harness.display.now)
+        harness.display.frames(1)
+        harness.seeks.length = 0
+        return {
+            harness,
+            stop() {
+                clock.mockRestore()
+                harness.destroy()
+            },
+        }
+    }
+
+    it('glides to a seek over its frames, lands on it exactly, and then asks for no more frames', async () => {
+        const {harness, stop} = await mountGliding()
+        try {
+            vsrgComposerStore.emitEvent('timestampChange', 1000)
+            //nothing has moved yet: the glide is read on the frames
+            expect(harness.seeks).toEqual([])
+            harness.display.frames(1)
+            expect(harness.seeks.length).toBe(1)
+            expect(harness.seeks[0]).toBeGreaterThan(0)
+            expect(harness.seeks[0]).toBeLessThan(1000)
+            harness.display.frames(30)
+            expect(harness.seeks[harness.seeks.length - 1]).toBe(1000)
+            //never back, never past
+            for (let i = 1; i < harness.seeks.length; i++) {
+                expect(harness.seeks[i]).toBeGreaterThanOrEqual(harness.seeks[i - 1])
+            }
+            //arrived: a paused editor wakes for nothing
+            expect(harness.display.pending).toBe(0)
+            const renders = harness.app.render.mock.calls.length
+            harness.display.frames(10)
+            expect(harness.app.render.mock.calls.length).toBe(renders)
+        } finally {
+            stop()
+        }
+    })
+
+    it('jumps to a seek while the chart plays, where playback owns the clock', async () => {
+        const {harness, stop} = await mountGliding()
+        try {
+            harness.props.isPlaying = true
+            harness.push()
+            harness.seeks.length = 0
+            vsrgComposerStore.emitEvent('timestampChange', 1000)
+            expect(harness.seeks).toEqual([1000])
+        } finally {
+            stop()
+        }
+    })
+
+    it('pans with a drag past the slop, by the pointer\'s own distance through the zoom', async () => {
+        const {harness, stop} = await mountGliding()
+        try {
+            const {renderer, display} = harness
+            const t = display.now
+            renderer.handlePointerDown(pointer(500, 200, t))
+            //a wobble inside the slop is still a press
+            renderer.handlePointerMove(pointer(498, 201, t + 10))
+            expect(harness.seeks).toEqual([])
+            //60 px towards earlier times' side at 0.6 px per ms brings 100 ms later to the play bar
+            renderer.handlePointerMove(pointer(440, 200, t + 400))
+            expect(harness.seeks[harness.seeks.length - 1]).toBeCloseTo(100, 6)
+            //let go after standing still: no throw, the canvas stays
+            renderer.handlePointerUp(pointer(440, 200, t + 900))
+            const settled = harness.seeks.length
+            display.frames(10)
+            expect(harness.seeks.length).toBe(settled)
+            expect(display.pending).toBe(0)
+        } finally {
+            stop()
+        }
+    })
+
+    it('coasts on from a fast release, slowing to its landing, and stops the frames there', async () => {
+        const {harness, stop} = await mountGliding()
+        try {
+            const {renderer, display} = harness
+            const t = display.now
+            renderer.handlePointerDown(pointer(600, 200, t))
+            //2 px per ms towards earlier times' side, for 50 ms
+            for (let i = 1; i <= 5; i++) renderer.handlePointerMove(pointer(600 - 20 * i, 200, t + 10 * i))
+            const released = harness.seeks[harness.seeks.length - 1]
+            expect(released).toBeCloseTo(100 / 0.6, 6)
+            renderer.handlePointerUp(pointer(500, 200, t + 50))
+            display.frames(1)
+            const first = harness.seeks[harness.seeks.length - 1]
+            expect(first).toBeGreaterThan(released)
+            display.frames(240)
+            const landed = harness.seeks[harness.seeks.length - 1]
+            //the release's speed over the decay, through the zoom (canvasFlick's numbers)
+            expect(landed).toBeCloseTo(released + 2 / 0.0035 / 0.6, 3)
+            expect(display.pending).toBe(0)
+        } finally {
+            stop()
+        }
+    })
+
+    it('does not coast from a release while the chart plays', async () => {
+        const {harness, stop} = await mountGliding()
+        try {
+            const {renderer, display} = harness
+            harness.props.isPlaying = true
+            harness.push()
+            const t = display.now
+            renderer.handlePointerDown(pointer(600, 200, t))
+            for (let i = 1; i <= 5; i++) renderer.handlePointerMove(pointer(600 - 20 * i, 200, t + 10 * i))
+            renderer.handlePointerUp(pointer(500, 200, t + 50))
+            harness.seeks.length = 0
+            display.frames(30)
+            //playback's own ticks are not seeks, and nothing else moved the canvas
+            expect(harness.seeks).toEqual([])
+        } finally {
+            stop()
+        }
+    })
+
+    it('zooms about the pointer with ctrl + wheel, bakes nothing for the step, and bakes once when it rests', async () => {
+        vi.useFakeTimers()
+        const {harness, stop} = await mountGliding()
+        try {
+            const {renderer, display, app} = harness
+            const textures = () => app.renderer.generateTexture.mock.calls.length
+            const baked = textures()
+            const resized = app.renderer.resize.mock.calls.length
+            //three steps of one gesture, 300 px after the play bar (PLAY_BAR_OFFSET 200)
+            for (let i = 0; i < 3; i++) {
+                renderer.handleWheel(new WheelEvent('wheel', {deltaY: -60, ctrlKey: true, clientX: 500, clientY: 200}))
+                display.frames(1)
+            }
+            expect(textures()).toBe(baked)
+            expect(app.renderer.resize.mock.calls.length).toBe(resized)
+            //told to the page, for its slider, rounded and growing
+            expect(harness.scalings.length).toBeGreaterThan(0)
+            expect(harness.scalings[harness.scalings.length - 1]).toBe(Math.round(60 * Math.exp(180 * 0.0025)))
+            //the time that was under the pointer still is: 300 px at 0.6 px per ms after time 0
+            const scale = (60 * Math.exp(180 * 0.0025)) / 100
+            const at = harness.seeks[harness.seeks.length - 1]
+            expect(at + 300 / scale).toBeCloseTo(300 / 0.6, 6)
+            //at rest, the hit objects are baked at the zoom it came to, once
+            vi.advanceTimersByTime(1000)
+            display.frames(1)
+            expect(textures()).toBeGreaterThan(baked)
+            const rebaked = textures()
+            vi.advanceTimersByTime(1000)
+            display.frames(1)
+            expect(textures()).toBe(rebaked)
+        } finally {
+            stop()
+        }
+    })
+
+    it('follows the slider\'s zoom about the play bar, without moving the time there', async () => {
+        const {harness, stop} = await mountGliding()
+        try {
+            harness.props.scaling = 100
+            const recalculated = harness.push()
+            expect(recalculated.cache).toBe(0)
+            expect(recalculated.sizes).toBe(0)
+            expect(harness.seeks).toEqual([])
+            //its own zoom coming back as the prop is not a second zoom
+            expect(harness.scalings).toEqual([])
+        } finally {
+            stop()
         }
     })
 })

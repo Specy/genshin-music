@@ -662,6 +662,9 @@ export const i18n_en = {
     edit_chart: 'Edit chart',
     delete_track_question: 'Are you sure you want to remove this track? All notes will be deleted.',
     cannot_delete_last_track: 'Cannot delete last track',
+    //under toast:background_song_gone, after an undo or redo brought back a background song that
+    //has since been deleted from the library
+    background_song_gone: 'It is no longer in your songs, so the chart is shown without it.',
     snap: 'Snap', //this means snapping to a point, like anchoring to it
     background_song: 'Background Song',
     use_as_background: 'Use as background',
@@ -3238,6 +3241,7 @@ export const i18n_en = {
     instrument_not_loaded: 'Instrument not loaded',
     too_many_layers: 'Too many layers',
     song_not_loaded: 'Song not loaded',
+    background_song_gone: 'Background song not found',
     song_not_saved_yet: 'Song not saved yet',
     file_not_opened: 'File not opened',
     file_not_imported: 'File not imported',

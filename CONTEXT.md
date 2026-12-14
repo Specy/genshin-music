@@ -171,7 +171,7 @@ _Avoid_: tail drag (a right press on the rest of the tail picks the note up inst
 ### Composer Editing
 
 **Undo Step**:
-One user-meaningful unit of reversal in the composer's history. Everything the song file records — notes, spans, tempo changers, breakpoints, columns, Basepoints, bpm, reverb, the track roster and every per-track field, the song's name — changes inside some Step; cursor state (selected column, active layer, view framing, tools selection) never makes one, the selected column being persisted notwithstanding. A gesture is one Step however many edits it performs — a Duration Hold's whole life is a single Step, and so is a run of instrument picks in the layer panel, each made from the instrument the run started on (picking the original back leaves no Step at all). Undoing or redoing a Step also returns the selection to the column the edit was made at, without sounding it.
+One user-meaningful unit of reversal in the composer's history. Everything the song file records — notes, spans, tempo changers, breakpoints, columns, Basepoints, bpm, reverb, the track roster and every per-track field, the song's name — changes inside some Step; cursor state (selected column, active layer, view framing, tools selection) never makes one, the selected column being persisted notwithstanding. A gesture is one Step however many edits it performs — a Duration Hold's whole life is a single Step, and so is a run of instrument picks in the layer panel, each made from the instrument the run started on (picking the original back leaves no Step at all). Undoing or redoing a Step also returns the selection to the column the edit was made at, without sounding it. The VSRG Composer has its own history of the same Steps over a chart: Hit Objects, tracks, length, bpm, keys, the Basepoint, Judgment Difficulty, breakpoints and the background song with its hide and mute switches each change in some Step; the snap and the chart's name never do. A dragged Hit Object, a key held while stopped, a slider drag in a track's settings and a Take are each one Step, and undoing one brings the canvas to where the edit was only when that place is off screen.
 _Avoid_: history entry (implementation-flavored), snapshot (the retired whole-song-copy mechanism)
 
 **Cut**:
@@ -179,7 +179,7 @@ The tools panel's way to move notes. It marks the notes of the selected columns 
 _Avoid_: move (the tools' up/down buttons move notes between rows), drag (a Carried Note), erase (takes notes out with no paste)
 
 **Savepoint**:
-The position in the composer's undo history that equals the saved file. Whether the song has unsaved changes is derived from it: the song is dirty exactly when it does not sit at the Savepoint — so undoing back to it makes the song clean, and nothing prompts about changes that were undone. A Savepoint can become unreachable (evicted past the history's cap, stranded in a redo branch a new edit cleared, or taken mid-gesture — an autosave landing inside a Duration Hold writes a file no Step boundary describes), which correctly leaves the song dirty until the next save.
+The position in the composer's undo history that equals the saved file. Whether the song has unsaved changes is derived from it: the song is dirty exactly when it does not sit at the Savepoint — so undoing back to it makes the song clean, and nothing prompts about changes that were undone. A Savepoint can become unreachable (evicted past the history's cap, stranded in a redo branch a new edit cleared, or taken mid-gesture — an autosave landing inside a Duration Hold writes a file no Step boundary describes), which correctly leaves the song dirty until the next save. The VSRG Composer keeps a Savepoint on its chart's history the same way; a chart whose background song changed it as it opened (the song is gone, or the chart grew to its length) opens with its Savepoint unreachable, dirty with nothing to undo.
 _Avoid_: changes counter (the retired increment-only dirtiness), save flag
 
 ### Player
@@ -262,6 +262,10 @@ The running load one Lane is under: it spikes when that Lane is pressed and deca
 **Judgment Difficulty**:
 The 1–10 song setting that scales the judgment windows — how far off a press may land and still earn each rating. It is authored, saved with the song, and independent of both Chart Level and Rating: a hard chart may be scored leniently and an easy one strictly.
 _Avoid_: accuracy (that's the achieved result, not the setting)
+
+**Take**:
+Everything tapped in from the keyboard in the VSRG Composer between starting and stopping playback: one Undo Step, however many Hit Objects it placed and held. It begins with the first key tapped while the chart plays and ends when playback stops, or when the last held key comes up if that is later. Undo and redo wait while a Take is open.
+_Avoid_: recording (the Player's Record is another thing), session
 
 ### Songs Panel
 
