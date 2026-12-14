@@ -237,17 +237,66 @@ describe('the keyboard over a run of column advances', () => {
         handleTempoChanger: () => {},
     }
 
-    function mountKeyboard(data: ComponentProps<typeof ComposerKeyboard>['data']) {
+    function mountWithProps(props: ComponentProps<typeof ComposerKeyboard>) {
         const target = document.createElement('div')
         document.body.append(target)
         targets.push(target)
-        const props = reactiveProps({data, functions})
         mounted.push(mount(ComposerKeyboard, {target, props}))
         flushSync()
+        return target
+    }
+
+    function mountKeyboard(data: ComponentProps<typeof ComposerKeyboard>['data']) {
+        const props = reactiveProps({data, functions})
+        const target = mountWithProps(props)
         return {target, props}
     }
 
     for (const proView of [false, true]) {
+        it(`updates the keys without leaving the edited column (${proView ? 'Pro' : 'Compressed'} View)`, () => {
+            const song = makeSong()
+            song.attachHistory()
+            const keyboard = new Instrument(INSTRUMENT)
+            const held = new Set<number>()
+            const keys = new Map<number, HTMLElement>()
+            const target = mountWithProps({
+                // As in Composer.svelte, a song edit publishes fresh data with the same NoteColumn.
+                get data() {
+                    return {...dataFor(song, keyboard, song.selected, proView, held), isPlaying: false}
+                },
+                functions: {
+                    ...functions,
+                    registerNoteElement(note, element) {
+                        if (element) keys.set(note.soundingNote, element)
+                        else keys.delete(note.soundingNote)
+                    },
+                },
+            })
+            const lit = () => [...keys].flatMap(([number, key]) => key.querySelector('.layer-1') ? [number] : [])
+            expect(lit()).toEqual([NOTES[3].sounding])
+
+            song.removeNoteAt(0, 0, NOTES[3].sounding)
+            flushSync()
+            expect(lit()).toHaveLength(0)
+            song.undo()
+            flushSync()
+            expect(lit()).toEqual([NOTES[3].sounding])
+            song.redo()
+            flushSync()
+            expect(lit()).toHaveLength(0)
+            song.addNoteAt(0, 0, NOTES[5].sounding)
+            flushSync()
+            expect(lit()).toEqual([NOTES[5].sounding])
+
+            if (!proView) {
+                song.setTempoChangerAt(0, TEMPO_CHANGERS[1])
+                flushSync()
+                const buttons = target.querySelectorAll<HTMLButtonElement>('.tempo-changers-wrapper button')
+                expect(buttons[1].style.outline).toContain('3px')
+                expect(buttons[0].style.outline).not.toContain('3px')
+            }
+        })
+
         it(`shows each column as a fresh keyboard would, and re-asks only what changed (${proView ? 'Pro' : 'Compressed'} View)`, () => {
             const song = makeSong()
             const keyboard = new Instrument(INSTRUMENT)

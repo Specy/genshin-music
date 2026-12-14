@@ -96,17 +96,13 @@
     };
   } = $props();
 
-  // EVERY FIELD OF `data` IS READ THROUGH A DERIVED OF ITS OWN. `data` is an object literal in
-  // Composer.svelte, so it is a new object on every column advance - the column changes and the
-  // rest is copied across - and anything that read `data.x` directly would re-run with it: each
-  // key's label (getNoteText, a keybind lookup), its held mark and its locked flag, and the
-  // keyboard's own notes and shape, tens of times a second while the song plays. A derived of one
-  // field re-runs too, but it hands on only a value that CHANGED, so what reads it stays put while
-  // the field does. The values are the very ones `data` carries; only who re-runs differs.
+  // Composer builds a new data object on each column advance and edit. Derive the stable fields
+  // separately so keys can keep their labels and held marks across advances. Read data.currentColumn
+  // directly for the notes and tempo below. Both change in place, so a derived of the column
+  // itself would swallow those edits while the selection stays put.
   const keyboard = $derived(data.keyboard);
   const instruments = $derived(data.instruments);
   const currentLayer = $derived(data.currentLayer);
-  const currentColumn = $derived(data.currentColumn);
   const pitch = $derived(data.pitch);
   const songPitch = $derived(data.songPitch);
   const settings = $derived(data.settings);
@@ -149,14 +145,14 @@
     try {
       const statuses = proView
         ? computeButtonLayerStatuses(
-            currentColumn.notes,
+            data.currentColumn.notes,
             currentLayer,
             instruments,
             keyboard.name,
             pitch
           )
         : computeButtonLayerStatusesByGridRow(
-            currentColumn.notes,
+            data.currentColumn.notes,
             currentLayer,
             instruments,
             keyboard.name,
@@ -282,7 +278,7 @@
        instead (spec §8). Both placements are ComposerTempoChangers - see that file. -->
   {#if !proView}
     <ComposerTempoChangers
-      {currentColumn}
+      currentColumn={data.currentColumn}
       handleTempoChanger={functions.handleTempoChanger}
       {songLocked}
     />
