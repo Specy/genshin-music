@@ -1378,28 +1378,28 @@ describe('the default view\'s two sections', () => {
         expect(text(target.querySelector('.library-status'))).toBe(`Songs shown: ${LIBRARY_PAGE_DEFAULT + 2}`)
     })
 
-    it('gives way to one list of "Results" for a search, a filter, the Newest order and all games', async () => {
+    it('gives way to one list of "Results" for a search, a filter and all games, and to Newest\'s list whole for the Newest order', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, [{title: 'Moonlit Path'}, {title: 'River Song'}])
         show(LibraryPage)
         // Newest has no song that Best rated does not show: it is left out.
         await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Best rated', titles: ['Moonlit Path', 'River Song']}]))
-        for (const [address, titles] of [
-            ['/library?q=moon', ['Moonlit Path']],
-            ['/library?kind=composed', ['Moonlit Path', 'River Song']],
-            ['/library?sort=newest', ['Moonlit Path', 'River Song']],
-            ['/library?games=all', ['Moonlit Path', 'River Song']],
+        for (const [address, heading, titles] of [
+            ['/library?q=moon', 'Results', ['Moonlit Path']],
+            ['/library?kind=composed', 'Results', ['Moonlit Path', 'River Song']],
+            ['/library?sort=newest', 'Newest', ['Moonlit Path', 'River Song']],
+            ['/library?games=all', 'Results', ['Moonlit Path', 'River Song']],
         ] as const) {
             openAt(address)
             flushSync()
-            await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Results', titles}]))
+            await vi.waitFor(() => expect(sections()).toEqual([{heading, titles}]))
         }
         openAt('/library')
         flushSync()
         await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Best rated', titles: ['Moonlit Path', 'River Song']}]))
     })
 
-    it('"See all" of Best rated shows its first page as Results, paged, the address as it was, and "Best rated and newest" goes back', async () => {
+    it('"See all" of Best rated shows its first page as one list headed Best rated, paged, the address as it was, and "Best rated and newest" goes back', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, Array.from({length: LIBRARY_PAGE_DEFAULT + 1}, (_, index) => ({title: `Song ${String(index).padStart(2, '0')}`})))
         const list = listCalls(harness)
@@ -1410,7 +1410,7 @@ describe('the default view\'s two sections', () => {
         expect(text(seeAll)).toBe('See all')
         seeAll?.click()
         await vi.waitFor(() => expect(document.activeElement).toBe(target.querySelector('.library-results-head')))
-        expect(sections()).toEqual([{heading: 'Results', titles: Array.from({length: LIBRARY_PAGE_DEFAULT}, (_, index) => `Song ${String(index).padStart(2, '0')}`)}])
+        expect(sections()).toEqual([{heading: 'Best rated', titles: Array.from({length: LIBRARY_PAGE_DEFAULT}, (_, index) => `Song ${String(index).padStart(2, '0')}`)}])
         // The page it had already: nothing asked again, and nothing new in the address.
         expect(list.mock.calls.length).toBe(asked)
         expect(visits).toEqual([])
@@ -1423,7 +1423,7 @@ describe('the default view\'s two sections', () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(target.querySelector('.section-heading-more[aria-describedby="library-best"]')))
     })
 
-    it('"See all" of Newest puts the Newest order in the address, as one list of Results, and "Best rated and newest" goes back', async () => {
+    it('"See all" of Newest puts the Newest order in the address, as one list headed Newest, and "Best rated and newest" goes back', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, Array.from({length: 8}, (_, index): Seed => ({title: `Song ${index}`, reviews: index >= 6 ? [5, 5, 5] : []})))
         const list = listCalls(harness)
@@ -1431,7 +1431,7 @@ describe('the default view\'s two sections', () => {
         await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Best rated', 'Newest']))
         target.querySelector<HTMLButtonElement>('.section-heading-more[aria-describedby="library-newest"]')?.click()
         await vi.waitFor(() => expect(testPage.url.searchParams.get('sort')).toBe('newest'))
-        await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Results', titles: Array.from({length: 8}, (_, index) => `Song ${index}`)}]))
+        await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Newest', titles: Array.from({length: 8}, (_, index) => `Song ${index}`)}]))
         expect(lastQuery(list)).toEqual({game: GAME, order: 'newest', limit: LIBRARY_PAGE_DEFAULT})
         expect(document.activeElement).toBe(target.querySelector('.library-results-head'))
         // Its order is in the address, and the way back is in the heading, as for Best rated's list.
@@ -1449,7 +1449,7 @@ describe('the default view\'s two sections', () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(target.querySelector('.section-heading-more[aria-describedby="library-newest"]')))
     })
 
-    it('shows "Best rated and newest" whenever the Results are only the Newest order, from the Filters\' order or from the address', async () => {
+    it('shows "Best rated and newest" whenever the one list is only the Newest order, from the Filters\' order or from the address', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, Array.from({length: 8}, (_, index): Seed => ({title: `Song ${index}`, reviews: index >= 6 ? [5, 5, 5] : []})))
         show(LibraryPage)
@@ -1459,7 +1459,7 @@ describe('the default view\'s two sections', () => {
         target.querySelector<HTMLButtonElement>('.library-filters [data-value="newest"]')?.click()
         flushSync()
         await vi.waitFor(() => expect(testPage.url.searchParams.get('sort')).toBe('newest'))
-        await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Results']))
+        await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Newest']))
         expect(button('Best rated and newest').closest('.library-results-head')).not.toBeNull()
         closeAndStop()
 
@@ -1467,7 +1467,7 @@ describe('the default view\'s two sections', () => {
         await seed(harness, Array.from({length: 8}, (_, index): Seed => ({title: `Song ${index}`, reviews: index >= 6 ? [5, 5, 5] : []})))
         openAt('/library?sort=newest')
         show(LibraryPage)
-        await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Results', titles: Array.from({length: 8}, (_, index) => `Song ${index}`)}]))
+        await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Newest', titles: Array.from({length: 8}, (_, index) => `Song ${index}`)}]))
         press(button('Best rated and newest'))
         await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Best rated', 'Newest']))
         await vi.waitFor(() => expect(testPage.url.searchParams.get('sort')).toBeNull())
@@ -1480,14 +1480,14 @@ describe('the default view\'s two sections', () => {
         await seed(harness, [{title: 'Moonlit Path'}, {title: 'River Song'}])
         openAt('/library?sort=newest')
         show(LibraryPage)
-        await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Results']))
+        await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Newest']))
         press(button('Best rated and newest'))
         await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Best rated', titles: ['Moonlit Path', 'River Song']}]))
         await vi.waitFor(() => expect(document.activeElement).toBe(target.querySelector('.section-heading-more[aria-describedby="library-best"]')))
 
         openAt('/library?sort=newest')
         flushSync()
-        await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Results']))
+        await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Newest']))
         press(button('Best rated and newest'))
         const search = target.querySelector<HTMLInputElement>('input[type="search"]')
         search?.focus()
