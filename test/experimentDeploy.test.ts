@@ -21,6 +21,8 @@ describe('the experiment environment', () => {
       PUBLIC_COLLECTOR_ORIGIN: 'https://specy-collector-experiment.local-579.workers.dev',
       PUBLIC_TURNSTILE_SITE_KEY: '0x4AAA-key',
       PUBLIC_IS_BETA: 'true',
+      // Workers Free cannot draw a link preview's picture: the pages name the static one.
+      PUBLIC_DRAWN_PREVIEWS: 'off',
     });
   });
 

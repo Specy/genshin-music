@@ -60,6 +60,10 @@ describe('the structured data', () => {
             aggregateRating: {ratingValue: 4.5, ratingCount: 4, bestRating: 5, worstRating: 1},
         })
         expect(songLd({...page, song: {...page.song, reviews: {count: 1, overall: null, accuracy: null, playability: null}}}, '')).not.toHaveProperty('aggregateRating')
+        // The picture its link shows, when the page gives one: absolute, as the page's tags name it.
+        expect(ld).not.toHaveProperty('image')
+        expect(songLd(page, '', 'https://beta.example/library/preview/song/song00000000000001/abc.jpg')).toMatchObject({image: 'https://beta.example/library/preview/song/song00000000000001/abc.jpg'})
+        expect(songLd(page, '', '/_app/library.jpg')).toMatchObject({image: `${CANONICAL_ORIGIN}/_app/library.jpg`})
     })
 
     it('of an author\'s profile is a ProfilePage about the Person, with their links', () => {
@@ -70,6 +74,8 @@ describe('the structured data', () => {
             mainEntity: {'@type': 'Person', name: 'Ana', description: 'Songs by Ana.', sameAs: ['https://youtube.com/@ana']},
         })
         expect(authorLd(full, '', []).mainEntity).not.toHaveProperty('sameAs')
+        expect(authorLd(full, '', []).mainEntity).not.toHaveProperty('image')
+        expect(authorLd(full, '', [], 'https://beta.example/library/preview/author/profile-ana-00000001/abc.jpg').mainEntity).toMatchObject({image: 'https://beta.example/library/preview/author/profile-ana-00000001/abc.jpg'})
     })
 
     it('of the library\'s home is a CollectionPage; every address absolute, a slug of any script written as an address writes it', () => {

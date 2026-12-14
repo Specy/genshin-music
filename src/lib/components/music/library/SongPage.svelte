@@ -38,7 +38,8 @@
   import IconRotate from '~icons/fa6-solid/rotate';
   import IconTrash from '~icons/fa6-solid/trash';
   import IconTag from '~icons/lucide/tag';
-  import { documentTitle, jsonLdScriptTag, SHARE_IMAGES } from '$lib/seo';
+  import { documentTitle, jsonLdScriptTag } from '$lib/seo';
+  import { songPicture } from '$lib/music/library/previewPicture';
   import { shortDescription, songLd } from '$lib/music/library/structuredData';
   import PageMetadata from '../../shell/PageMetadata.svelte';
   import PageHeading from '../../shell/PageHeading.svelte';
@@ -201,6 +202,10 @@
           : { kind: 'loading' }
   );
   const song = $derived(shown.kind === 'ready' ? shown.page.song : null);
+  /** The picture a link to this page shows: the song's own, drawn for it, once there is a song. */
+  const picture = $derived(
+    songPicture(shown.kind === 'ready' ? shown.page : null, page.url.origin)
+  );
   /**
    * The page's description for search engines and link previews: the song's own, cut to what a
    * result shows, else its title and author.
@@ -848,7 +853,7 @@
 />
 
 <PageMetadata
-  image={SHARE_IMAGES.library}
+  image={picture}
   text={documentTitle(song?.title ?? t('library:title'))}
   {description}
   type={song === null ? 'website' : 'music.song'}
@@ -857,7 +862,7 @@
     <!-- Machine-generated from the song's data; jsonLdScriptTag escapes < > & so nothing in a title
          or description can close the tag. -->
     <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-    {@html jsonLdScriptTag(songLd(shown.page, description))}
+    {@html jsonLdScriptTag(songLd(shown.page, description, picture))}
   {/if}
 </PageMetadata>
 

@@ -68,7 +68,8 @@
   import { READS_FILE_MARK } from '$lib/music/library/readsFile';
   import { report } from '$lib/music/report.svelte';
   import { linkAddress, serviceName } from '$lib/music/profile';
-  import { documentTitle, jsonLdScriptTag, SHARE_IMAGES } from '$lib/seo';
+  import { documentTitle, jsonLdScriptTag } from '$lib/seo';
+  import { authorPicture } from '$lib/music/library/previewPicture';
   import IconWifiOff from '~icons/lucide/wifi-off';
   import StatusCard from '../../shell/StatusCard.svelte';
   import PageMetadata from '../../shell/PageMetadata.svelte';
@@ -392,6 +393,9 @@
     void goto(resolve('/[account=account]/profile', { account: 'account' }));
   }
 
+  /** The picture a link to this profile shows: the author's own, drawn for them, once there is one. */
+  const picture = $derived(authorPicture(author, page.url.origin));
+
   /**
    * The profile's description for search engines and link previews: the author's own, cut to what
    * a result shows, else their name.
@@ -408,7 +412,7 @@
 </script>
 
 <PageMetadata
-  image={SHARE_IMAGES.library}
+  image={picture}
   text={documentTitle(author === null ? t('profile:page_title') : authorName(author))}
   description={metaDescription}
   type={author === null ? 'website' : 'profile'}
@@ -422,7 +426,8 @@
       authorLd(
         author,
         metaDescription,
-        author.links.map((link) => linkAddress(link)).filter((address) => address !== null)
+        author.links.map((link) => linkAddress(link)).filter((address) => address !== null),
+        picture
       )
     )}
   {/if}
