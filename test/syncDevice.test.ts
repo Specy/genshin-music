@@ -431,6 +431,34 @@ describe('the device\'s memory of sync in IndexedDB', () => {
         expect(memory.waiting(started + 80_000)).toEqual(['open, held by another connection 80 s'])
     })
 
+    it('opens the database again when the browser closed the connection it held, and keeps reading and writing', async () => {
+        // The connections the memory opens, so that the test can close them as a browser does.
+        const connections: IDBDatabase[] = []
+        const factory = {
+            open: (name: string, version?: number) => {
+                const request = indexedDB.open(name, version)
+                request.addEventListener('success', () => connections.push(request.result))
+                return request
+            },
+        } as unknown as IDBFactory
+        const memory = indexedDbSyncMemory(`sync-memory-${Math.random()}`, {factory})
+        await memory.changeDevice(stored => ({...stored, session: {kind: 'signed-in', profile: {id: 'p', displayName: null}}}))
+        // Closed with no close event, as when the page hides before the browser says so.
+        connections[0].close()
+        expect((await memory.device()).session.kind).toBe('signed-in')
+        connections[1].close()
+        await memory.changeAccount('p', stored => ({...stored, position: 3}))
+        connections[2].close()
+        expect((await memory.account('p')).position).toBe(3)
+        expect(connections).toHaveLength(4)
+        // With the close event, the next call opens a new connection without failing first.
+        // fake-indexeddb sends no close event of its own: the handler is called as the browser would.
+        connections[3].onclose?.call(connections[3], new Event('close'))
+        expect((await memory.songs())).toEqual([])
+        expect(connections).toHaveLength(5)
+        expect(memory.waiting()).toEqual([])
+    })
+
     describe('once a newer build of the App took the database over', () => {
         /** Opens the database `name` as a later build would, at a later version. */
         function openLater(name: string, version: number) {
