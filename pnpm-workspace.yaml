@@ -5,7 +5,7 @@ packages:
 # `vite` is Vite+'s own core under Vite's name, for every package that asks for Vite (SvelteKit,
 # its plugins, Vitest's); change it together with `vite-plus` in package.json.
 minimumReleaseAgeExclude:
-  - '@specy/specy-client@0.2.0-beta.13 || 0.2.0-beta.14 || 0.2.0-beta.15 || 0.2.0-beta.16'
+  - '@specy/specy-client@0.2.0-beta.13 || 0.2.0-beta.14 || 0.2.0-beta.15 || 0.2.0-beta.16 || 0.2.0-beta.17'
 
 overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.0
@@ -26,3 +26,9 @@ allowBuilds:
 permissions:
   pixi.js:
     skills: false
+
+# Kit's popstate gives an entry with no saved history record (a reload on an entry another load
+# pushed, Back to it) its record, so the next hide does not throw in capture_scroll: upstream
+# sveltejs/kit#17500, fixed by PR #17501. Drop it once a Kit release after 3.5.2 includes that.
+patchedDependencies:
+  '@sveltejs/kit@3.4.1': patches/@sveltejs__kit@3.4.1.patch
