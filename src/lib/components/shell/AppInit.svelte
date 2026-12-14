@@ -30,6 +30,7 @@
   import { checkIfneedsUpdate } from '$core/needsUpdate';
   import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
   import { scheduleStorageSurvey } from '$core/Services/storageSurvey';
+  import { whenStorageNotKept } from '$core/Services/Database/keepStorage';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { appPathname } from '$lib/utils/appPathname';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
@@ -167,6 +168,13 @@
     homeStore.setState({
       hasPersistentStorage: Boolean(navigator.storage && navigator.storage.persist),
     });
+    // Said once per page load, when asking to keep the storage was refused and there are songs.
+    whenStorageNotKept(() =>
+      logger.warn(
+        t('toast:storage_not_persisted'),
+        t('settings:memory_not_persisted_description').replace(/\s+/g, ' ').trim()
+      )
+    );
     isOnMobile = 'ontouchstart' in window || isMobile();
     showInstallGuide = wantsInstallGuide();
     checkIfneedsUpdate();
@@ -266,11 +274,6 @@
         logger.info(t('toast:app_updated', { version: APP_VERSION }), UPDATE_MESSAGE);
         localStorage.setItem(APP_NAME + '_repeat_update_notice', 'false');
         localStorage.setItem(APP_NAME + '_Version', APP_VERSION);
-      }
-      if (navigator.storage && navigator.storage.persist) {
-        let isPersisted = await navigator.storage.persisted();
-        if (!isPersisted) isPersisted = await navigator.storage.persist();
-        console.log(isPersisted ? 'Storage Persisted' : 'Storage Not persisted');
       }
     }
 

@@ -11,6 +11,7 @@ import {Song, type SerializedSong} from "../../Songs/Song.svelte"
 import {readSongLibrary, sameSongLibrary} from "../../Songs/songLibrary"
 import {isNoteField, NOTE_FIELDS, newId, split, type LightSong, type WholeSong} from "./songRecords"
 import {installedVersion} from "./installedVersion"
+import {keepStorage} from "./keepStorage"
 // songStorage.ts imports this file too: what is taken from it here is only used inside calls,
 // never while either module is being evaluated, so the cycle is harmless.
 import {StorageNewer, StorageStatusCell} from "./songStorage"
@@ -227,6 +228,7 @@ class ZangoSongStorage implements SongStorage {
 
     async add(song: WholeSong): Promise<string> {
         refuseLight(song, "add")
+        void keepStorage()
         const id = newId()
         const value = withoutKey(song as unknown as StoredRecord)
         await this.zango.call(() => this.collection.insert({...value, id} as unknown as SerializedSong))
@@ -239,6 +241,7 @@ class ZangoSongStorage implements SongStorage {
     async put(song: WholeSong & {id: string}, options: PutOptions = {}): Promise<boolean> {
         refuseLight(song, "put")
         if (isMissing(song.id)) throw new TypeError("put: a song with no id; add it instead")
+        void keepStorage()
         let next = withoutKey(song as unknown as StoredRecord)
         const stored = await this.first(song.id)
         if (stored === null) {
@@ -262,6 +265,7 @@ class ZangoSongStorage implements SongStorage {
     // notes are never part of the update, so notes written in between stay.
     async patch(id: Id, change: (song: LightSong) => LightSong | undefined): Promise<boolean> {
         if (isMissing(id)) return false
+        void keepStorage()
         const stored = await this.first(id)
         if (stored === null) return false
         const answer: unknown = change(this.infoOf(stored).song)
@@ -316,6 +320,7 @@ class ZangoValueStorage<T extends BaseObject> implements ValueStorage<T> {
     }
 
     async add(value: T): Promise<string> {
+        void keepStorage()
         const id = newId()
         const next = withoutKey(value as unknown as StoredRecord)
         await this.zango.call(() => this.collection.insert({...next, id} as unknown as T))
@@ -327,6 +332,7 @@ class ZangoValueStorage<T extends BaseObject> implements ValueStorage<T> {
         if (typeof value !== "object" || value === null || isMissing(value.id)) {
             throw new TypeError("put: a value with no id; add it instead")
         }
+        void keepStorage()
         const next = withoutKey(value as unknown as StoredRecord)
         const stored = await this.zango.call(() => this.collection.findOne({id: value.id} as Query<T>))
         if (!stored) {
