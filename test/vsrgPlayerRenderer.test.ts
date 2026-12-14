@@ -982,6 +982,124 @@ describe('VsrgPlayerRenderer makes nothing in a steady frame', () => {
     })
 })
 
+describe('VSRG hold bonuses', () => {
+    it('scores the same press and release at every refresh rate, even with no frame between them', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            const song = makeSong(song => hold(song, 1000, 0, 1250))
+            for (const hz of [60, 90, 120, 144, 0]) {
+                harness.play(song)
+                harness.setPlaying(true)
+                harness.position.ms = 980
+                display.frames(1)
+                harness.position.ms = 1000
+                vsrgPlayerStore.pressKey(0)
+                for (let frame = 1; hz && frame * 1000 / hz < 1250; frame++) {
+                    harness.position.ms = 1000 + frame * 1000 / hz
+                    display.frames(1)
+                }
+                harness.position.ms = 2250
+                vsrgPlayerStore.releaseKey(0)
+                harness.position.ms = 2750
+                display.frames(1)
+                expect(vsrgPlayerStore.score, `${hz} Hz`).toMatchObject({
+                    amazing: 1, perfect: 5, score: 4300, combo: 6, miss: 0,
+                })
+            }
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('catches up before a second press and never pays for a released hold again', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            harness.play(makeSong(song => {
+                hold(song, 1000, 0, 1250)
+                song.createHitObjectInTrack(0, 1650, 1)
+            }))
+            harness.setPlaying(true)
+            harness.position.ms = 1000
+            display.frames(1)
+            vsrgPlayerStore.pressKey(0)
+            harness.position.ms = 1650
+            vsrgPlayerStore.pressKey(1)
+            vsrgPlayerStore.releaseKey(1)
+            // Three perfect bonuses precede the second Amazing, which earns the 5x multiplier.
+            expect(vsrgPlayerStore.score).toMatchObject({perfect: 3, amazing: 2, score: 3600})
+            display.frames(2)
+            expect(vsrgPlayerStore.score.perfect).toBe(3)
+            harness.position.ms = 1950
+            vsrgPlayerStore.releaseKey(0)
+            harness.position.ms = 3000
+            display.frames(1)
+            expect(vsrgPlayerStore.score).toMatchObject({perfect: 4, miss: 1, combo: 0})
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('applies a combo break between bonuses even when one frame covers both', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            const song = makeSong(song => {
+                hold(song, 1000, 0, 1250)
+                // This tap breaks the combo at 1299, just before the second bonus.
+                song.createHitObjectInTrack(0, 1299 - song.getAccuracyBounds()[4], 1)
+            })
+            for (const frames of [[1050, 1300, 1350, 1800, 2201], [1350], []]) {
+                harness.play(song)
+                harness.setPlaying(true)
+                harness.position.ms = 1000
+                display.frames(1)
+                vsrgPlayerStore.pressKey(0)
+                for (const ms of frames) {
+                    harness.position.ms = ms
+                    display.frames(1)
+                }
+                harness.position.ms = 2250
+                vsrgPlayerStore.releaseKey(0)
+                display.frames(1)
+                expect(vsrgPlayerStore.score).toMatchObject({perfect: 5, score: 2700, miss: 1, combo: 4})
+            }
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('does not backfill bonuses for time a hold was let go after a pause', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            harness.play(makeSong(song => hold(song, 1000, 0, 1250)))
+            harness.setPlaying(true)
+            harness.position.ms = 1000
+            display.frames(1)
+            vsrgPlayerStore.pressKey(0)
+            harness.position.ms = 1100
+            display.frames(1)
+            // The run pauses between frames, 290 ms into the first bonus interval.
+            harness.position.ms = 1290
+            harness.setPlaying(false)
+            vsrgPlayerStore.releaseKey(0)
+            harness.setPlaying(true)
+            harness.position.ms = 1900
+            display.frames(1)
+            vsrgPlayerStore.pressKey(0)
+            expect(vsrgPlayerStore.score.perfect).toBe(1)
+            harness.position.ms = 2250
+            vsrgPlayerStore.releaseKey(0)
+            // 290 ms before the pause plus 350 ms after picking the hold back up.
+            expect(vsrgPlayerStore.score).toMatchObject({amazing: 1, perfect: 3, miss: 0})
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
 describe('VsrgPlayerRenderer plays a window of the run\'s notes', () => {
     /**
      * A long hold early in the window keeps it open while the notes after it leave play. Those must
@@ -1295,6 +1413,36 @@ describe('VsrgPlayerRenderer keeps each note on its own sprites', () => {
         for (let t = 3150; t < 9500; t += 50) song.createHitObjectInTrack(t % 100 === 0 ? 2 : 0, t, 3)
         return song
     }
+
+    it('bounds the pools for sparse holds and chords and keeps their paint order', async () => {
+        const display = fakeDisplay()
+        const harness = await mount()
+        try {
+            harness.play(makeSong(song => {
+                hold(song, 1000, 0, 180000)
+                for (let t = 1000; t < 181000; t += 150) {
+                    hold(song, t, 1, 80)
+                    song.createHitObjectInTrack(0, t, 2)
+                }
+            }))
+            harness.setPlaying(true)
+            for (const t of [1000, 3000, 30000, 30150, 90000, 180000, 182000]) {
+                harness.position.ms = t
+                display.frames(1)
+                const expected = reference(harness.renderer)
+                for (const kind of KINDS) {
+                    const layer = harness.layers[kind]
+                    expect(shown(layer, kind), `${kind} at ${t}`).toEqual(withoutNote(expected[kind]))
+                    // About 15 holds and twice as many chord members ever overlap here.
+                    expect(spritesUnder(layer).length, kind).toBeLessThan(128)
+                }
+                if (t === 1000) counters.reset()
+                expect(counters.sprites).toEqual({constructed: 0, destroyed: 0})
+            }
+        } finally {
+            harness.destroy()
+        }
+    })
 
     it('paints what painting every note in turn painted, draw order included, at every frame of a long run', async () => {
         const display = fakeDisplay()

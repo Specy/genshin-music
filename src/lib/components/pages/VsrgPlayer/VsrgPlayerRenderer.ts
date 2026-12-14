@@ -74,13 +74,16 @@ export const defaultVsrgPlayerSizes: VsrgPlayerCanvasSizes = {
   verticalOffset: 0,
 };
 
+const HOLD_SCORE_INTERVAL_MS = 300;
+
 export class RenderableHitObject {
   hitObject: VsrgHitObject;
   color: string = '#FFFFFF';
   status = HitObjectStatus.Idle;
   instrumentIndex: number = 0;
-  // will be used to give score only every N ms
-  heldScoreTimeout = 0;
+  /** Start of the next unpaid interval on the same clock as the press. */
+  nextHoldScoreAt = 0;
+  suspendedAt: number | null = null;
   /**
    * Set by the frame that finds the note has scrolled out of play, and never cleared. A note that
    * has gone counts for nothing - it is not drawn, judged, pressed, released or part of a chord -
@@ -178,24 +181,43 @@ function runKinds(notes: RenderableHitObject[]): RunKinds {
 }
 
 /**
- * The most notes of one kind, counted from the earliest still in play to the latest come into view,
- * that a run can have at one moment: how far apart the ordinals one paint draws can get, which is
- * the room its pool needs (OrdinalSlots). A note comes into view `reach` ms before its time and
- * leaves play `linger` ms after its end, both on the run's clock, as handleTick and
- * validateHitObjects decide them; the count is widest at a moment a note comes into view.
+ * The room for one kind of note. A note enters `reach` ms before its time and stays through
+ * `linger` ms after its end. The widest window occurs when a note enters. Normally we reserve
+ * the full span of ordinals so a note keeps its sprites, even when a later note expires first.
  */
 function widestWindow(list: RenderableHitObject[], reach: number, linger: number): number {
   let widest = 0;
   let earliest = 0;
+  let previousEnd = -Infinity;
+  let orderedEnds = true;
   for (let n = 0; n < list.length; n++) {
-    const comes = list[n].hitObject.timestamp - reach;
+    const note = list[n].hitObject;
+    const comes = note.timestamp - reach;
+    const end = note.timestamp + note.holdDuration;
+    if (end < previousEnd) orderedEnds = false;
+    previousEnd = end;
     for (; earliest < n; earliest++) {
       const hitObject = list[earliest].hitObject;
-      if (hitObject.timestamp + hitObject.holdDuration + linger > comes) break;
+      if (hitObject.timestamp + hitObject.holdDuration + linger >= comes) break;
     }
     widest = Math.max(widest, n - earliest + 1);
   }
-  return widest;
+  // With ordered ends (including all taps) there are no holes in the window. Otherwise
+  // a single long hold can keep thousands of expired holds or chord members behind it.
+  // Count simultaneous notes by sweeping entrances against exits just once at song pick.
+  if (orderedEnds || widest <= 32) return widest;
+  const exits = list.map(({ hitObject }) => hitObject.timestamp + hitObject.holdDuration + linger);
+  exits.sort((a, b) => a - b);
+  let gone = 0;
+  let peak = 0;
+  for (let i = 0; i < list.length; i++) {
+    const comes = list[i].hitObject.timestamp - reach;
+    while (gone < exits.length && exits[gone] < comes) gone++;
+    peak = Math.max(peak, i + 1 - gone);
+  }
+  // As in the VSRG Composer, keep stable slots for ordinary gaps. Only sparse windows
+  // need the compact numbering in drawHitObjects.
+  return widest > 2 * peak + 32 ? peak : widest;
 }
 
 /**
@@ -296,7 +318,7 @@ export class VsrgPlayerRenderer {
   private readonly startCapLayer = new Container();
   private readonly tapLayer = new Container();
   /**
-   * EACH NOTE KEEPS ITS SPRITES from the frame it comes into view to the frame it leaves play: a
+   * Except in sparse windows (see widestWindow), each note keeps its sprites throughout play. A
    * frame in which no note comes, goes or changes writes nothing pixi has to act on, and one in
    * which a note comes or goes touches that note's sprites alone (OrdinalSlots). A tap hit or
    * missed, and a chord line whose chord has been hit down to one lane, are parked and nothing
@@ -376,6 +398,8 @@ export class VsrgPlayerRenderer {
    * run, and a retry starts from notes nobody has judged.
    */
   private notes: RenderableHitObject[] = [];
+  /** At most one held note per lane. No scan through expired notes to find the next bonus. */
+  private readonly holdsByLane: (RenderableHitObject | undefined)[] = [];
   /** The first note that has not gone: every note before it has. */
   private head = 0;
   /** One past the last note to have come into view. */
@@ -389,6 +413,8 @@ export class VsrgPlayerRenderer {
    */
   private readonly entered = { taps: 0, holds: 0, chorded: 0 };
   private readonly earliest = { taps: 0, holds: 0, chorded: 0 };
+  // Expired notes anywhere in the window, including those behind a longer hold.
+  private readonly expired = { holds: 0, chorded: 0 };
   private accuracyBounds: VsrgAccuracyBounds = [0, 0, 0, 0, 0];
   /** The play column's colour as CSS (vsrgPlayfield), which the canvas is cleared to. */
   private playfield = '#000000';
@@ -582,12 +608,14 @@ export class VsrgPlayerRenderer {
   /** A run's notes, with nothing yet in view: the window and the windows of each kind at 0. */
   private setNotes(notes: RenderableHitObject[]): void {
     this.notes = notes;
+    this.holdsByLane.length = 0;
     this.kinds = runKinds(notes);
     this.head = 0;
     this.tail = 0;
     const { entered, earliest } = this;
     entered.taps = entered.holds = entered.chorded = 0;
     earliest.taps = earliest.holds = earliest.chorded = 0;
+    this.expired.holds = this.expired.chorded = 0;
   }
 
   /**
@@ -639,13 +667,22 @@ export class VsrgPlayerRenderer {
     // press would be judged against the frozen moment: a note sitting on its ring would score
     // Amazing with the run stopped. A key let go during the pause leaves a hold that was held as
     // it stood: pressing again after the countdown takes it up, and letting go at its end scores it.
-    if (!this.state.isPlaying) return;
+    const held = this.holdsByLane[key.index];
+    if (!this.state.isPlaying && !held) return;
     const { notes, head, tail, accuracy } = this;
     // The run's clock at the press itself, not at the last frame drawn: a press is judged as
     // finely as the audio clock reads, however far apart the frames are, so it passes no frame time
     // and the clock is read at "now". Which notes are in play is still as the last frame left it: a
     // press does not move the window.
     const timestamp = this.judgeTime(this.callbacks.runPositionMs());
+    // The clock freezes at the actual pause, which can fall between display frames.
+    if (!this.state.isPlaying && held && type === 'up') held.suspendedAt ??= timestamp;
+    if (held && held.suspendedAt !== null && type === 'down') {
+      held.nextHoldScoreAt += Math.max(0, timestamp - held.suspendedAt);
+      held.suspendedAt = null;
+    }
+    if (!this.state.isPlaying) return;
+    this.judgeThrough(timestamp, key);
     // which note it is for: see pressTarget.ts
     if (type === 'down') {
       const rho = pressTarget(notes, head, tail, key.index, timestamp, accuracy);
@@ -655,6 +692,10 @@ export class VsrgPlayerRenderer {
         return;
       }
       rho.status = rho.hitObject.isHeld ? HitObjectStatus.Pressed : HitObjectStatus.Hit;
+      if (rho.hitObject.isHeld) {
+        rho.nextHoldScoreAt = timestamp;
+        this.holdsByLane[key.index] = rho;
+      }
       this.callbacks.playHitObject(rho.hitObject, rho.instrumentIndex);
       vsrgPlayerStore.incrementScore(
         this.getHitRating(rho.hitObject, timestamp),
@@ -664,6 +705,7 @@ export class VsrgPlayerRenderer {
     if (type === 'up') {
       const rho = releaseTarget(notes, head, tail, key.index);
       if (!rho) return;
+      this.holdsByLane[key.index] = undefined;
       if (
         isNumberCloseTo(rho.hitObject.timestamp + rho.hitObject.holdDuration, timestamp, accuracy)
       ) {
@@ -674,6 +716,74 @@ export class VsrgPlayerRenderer {
       }
     }
   };
+
+  /**
+   * A hold earns its first bonus as soon as it has been held for a positive time, then
+   * one for each further 300 ms interval started before release. Advance from the press,
+   * carrying any fraction of an interval across frames. A late frame can span several.
+   */
+  private scoreHoldsUntil(judged: number): void {
+    // A hold left down too long breaks the combo. Process that deadline in order
+    // with the other lanes' bonuses, even after a gap of several frames.
+    while (true) {
+      let next: RenderableHitObject | undefined;
+      let earliest = judged;
+      let missed = false;
+      for (let lane = 0; lane < this.holdsByLane.length; lane++) {
+        const note = this.holdsByLane[lane];
+        if (!note || note.suspendedAt !== null) continue;
+        const { timestamp, holdDuration } = note.hitObject;
+        const deadline = timestamp + holdDuration + this.accuracy;
+        const due = Math.min(deadline, note.nextHoldScoreAt);
+        if (due < earliest) {
+          next = note;
+          earliest = due;
+          missed = due === deadline;
+        }
+      }
+      if (!next) return;
+      if (missed) {
+        next.status = HitObjectStatus.Missed;
+        this.holdsByLane[next.hitObject.index] = undefined;
+        this.miss();
+      } else {
+        next.nextHoldScoreAt += HOLD_SCORE_INTERVAL_MS;
+        vsrgPlayerStore.incrementScore('perfect');
+      }
+    }
+  }
+
+  /**
+   * Settle the combo up to a frame or input. Idle notes' miss deadlines are in chart order,
+   * so pay all earlier hold bonuses before each miss. Only a frame moves the visible window.
+   */
+  private judgeThrough(judged: number, input?: KeyboardKey): void {
+    const cutoff = judged - this.accuracy;
+    const keyboard = vsrgPlayerStore.keyboard;
+    for (let i = this.head; i < this.tail; i++) {
+      const note = this.notes[i];
+      if (note.gone) continue;
+      const { timestamp, index, holdDuration, isHeld } = note.hitObject;
+      if (timestamp >= cutoff) break;
+      if (note.status === HitObjectStatus.Idle && timestamp < cutoff) {
+        const key = keyboard[index];
+        // The store flips the key before notifying us. Judge the time preceding that change.
+        const wasUp = key && (key === input ? key.isPressed : !key.isPressed);
+        if (wasUp) {
+          this.scoreHoldsUntil(timestamp + this.accuracy);
+          note.status = HitObjectStatus.Missed;
+          this.miss();
+        }
+      }
+      // The exact end of the release window is still a valid release.
+      if (input || timestamp + holdDuration >= cutoff) continue;
+      note.gone = true;
+      if (note.suspendedAt !== null) this.holdsByLane[index] = undefined;
+      if (isHeld) this.expired.holds++;
+      if (note.lineOrdinal !== -1) this.expired.chorded++;
+    }
+    this.scoreHoldsUntil(judged);
+  }
 
   /** Scores a miss, and says so when it ended a combo long enough to be sounded. */
   private miss(): void {
@@ -819,7 +929,7 @@ export class VsrgPlayerRenderer {
     }
     this.tail = tail;
 
-    this.validateHitObjects(timestamp, this.timestamp);
+    this.validateHitObjects(timestamp);
     this.callbacks.onTick(timestamp);
   }
 
@@ -828,53 +938,10 @@ export class VsrgPlayerRenderer {
     return timestamp - this.state.inputOffset;
   }
 
-  /**
-   * Judges the notes in play at the frame's `timestamp` - the misses and the holds' periodic score
-   * - in their order in `notes`, marking each one gone once it has left play, then moves `head`
-   * past the leading notes that have gone, and draws.
-   *
-   * GONE IS DECIDED HERE, ONCE A FRAME, and only here: a note goes once its end is no longer after
-   * the judging clock less `accuracy`, and a press or release between two frames sees the notes in
-   * play as the last frame left them. A note judged this frame can go in the same frame, after its
-   * judgment. One that went in an earlier frame is skipped, wherever it sits in the window.
-   */
-  private validateHitObjects = (timestamp: number, previousTimestamp: number) => {
-    const { accuracy, notes, tail } = this;
-    // the misses, the holds and what goes are judged on the judging clock, as the presses are:
-    // with a positive offset a note is still pressable a little after it is drawn past its ring,
-    // and it must not be called a miss (or go) before the press that would hit it can land
-    const judged = this.judgeTime(timestamp);
-    const cutoff = judged - accuracy;
-    // hoisted once, and a PLAIN array: `vsrgPlayerStore.keyboard` is `$state.raw` so that the
-    // per-hit-object `keyboard[index]` / `key.isPressed` reads in the loop below - which run on
-    // every frame - are plain property reads rather than Proxy traps. Reading it here registers
-    // nothing: this runs from a FrameLoop callback, not a reactive context.
-    const keyboard = vsrgPlayerStore.keyboard;
-    for (let i = this.head; i < tail; i++) {
-      const ro = notes[i];
-      if (ro.gone) continue;
-      const hitObject = ro.hitObject;
-      const key = keyboard[hitObject.index];
-      if (key) {
-        if (!key.isPressed && ro.status === HitObjectStatus.Idle && hitObject.timestamp < cutoff) {
-          ro.status = HitObjectStatus.Missed;
-          this.miss();
-        } else if (key.isPressed && ro.status === HitObjectStatus.Pressed) {
-          const pressedTooLong = hitObject.timestamp + hitObject.holdDuration < cutoff;
-          ro.heldScoreTimeout -= timestamp - previousTimestamp;
-          if (pressedTooLong) {
-            ro.status = HitObjectStatus.Missed;
-            this.miss();
-          } else if (ro.heldScoreTimeout <= 0) {
-            ro.heldScoreTimeout = 300;
-            vsrgPlayerStore.incrementScore('perfect');
-          }
-        }
-      }
-      // written as what stays in play, negated, so that a comparison with NaN in it (an input
-      // offset that is not a number) takes the note out of play as it always did
-      if (!(hitObject.timestamp + hitObject.holdDuration > cutoff)) ro.gone = true;
-    }
+  /** Settle the score, advance past retired notes and draw the new window. */
+  private validateHitObjects = (timestamp: number) => {
+    this.judgeThrough(this.judgeTime(timestamp));
+    const { notes, tail } = this;
     let head = this.head;
     while (head < tail && notes[head].gone) head++;
     this.head = head;
@@ -993,10 +1060,21 @@ export class VsrgPlayerRenderer {
     earliest.taps = earliestInPlay(kinds.taps, earliest.taps);
     earliest.holds = earliestInPlay(kinds.holds, earliest.holds);
     earliest.chorded = earliestInPlay(kinds.chorded, earliest.chorded);
-    this.lineSlots.begin(earliest.chorded, entered.chorded - 1);
-    this.trailSlots.begin(earliest.holds, entered.holds - 1);
-    this.endCapSlots.begin(earliest.holds, entered.holds - 1);
-    this.startCapSlots.begin(earliest.holds, entered.holds - 1);
+    // When the gaps alone would grow a ring, number its live notes in paint order.
+    // The three parts of each hold always use the same ordinal. Taps expire in order.
+    const compactLines = entered.chorded - earliest.chorded > this.lineSlots.size;
+    const compactHolds = entered.holds - earliest.holds > this.trailSlots.size;
+    const firstHold = compactHolds ? 0 : earliest.holds;
+    const lastHold = entered.holds - 1 - (compactHolds ? this.expired.holds : 0);
+    let holdIndex = 0;
+    let lineIndex = 0;
+    this.lineSlots.begin(
+      compactLines ? 0 : earliest.chorded,
+      entered.chorded - 1 - (compactLines ? this.expired.chorded : 0)
+    );
+    this.trailSlots.begin(firstHold, lastHold);
+    this.endCapSlots.begin(firstHold, lastHold);
+    this.startCapSlots.begin(firstHold, lastHold);
     this.tapSlots.begin(earliest.taps, entered.taps - 1);
     for (let i = this.head; i < tail; i++) {
       const renderableHitObject = notes[i];
@@ -1030,15 +1108,17 @@ export class VsrgPlayerRenderer {
         if (lane > max) max = lane;
       }
       if (min !== max) {
-        const line = this.lineSlots.show(renderableHitObject.lineOrdinal);
+        const line = this.lineSlots.show(
+          compactLines ? lineIndex++ : renderableHitObject.lineOrdinal
+        );
         line.texture = cache.getLinesCache(color);
         line.x = min * sizes.keyWidth + sizes.keyWidth / 2;
         line.y = y - halfWidth;
         line.width = (max - min) * sizes.keyWidth;
       }
 
-      const ordinal = renderableHitObject.ordinal;
       if (hitObject.isHeld) {
+        const ordinal = compactHolds ? holdIndex++ : renderableHitObject.ordinal;
         const trail = this.trailSlots.show(ordinal);
         trail.texture = cache.getHeldTrailCache(color);
         trail.width = cache.textures.sizes.trail;
@@ -1056,7 +1136,7 @@ export class VsrgPlayerRenderer {
         endCap.x = x;
         endCap.y = y - hitObject.holdDuration * scale;
       } else {
-        const tap = this.tapSlots.show(ordinal);
+        const tap = this.tapSlots.show(renderableHitObject.ordinal);
         tap.texture = cache.getHitObjectCache(color);
         tap.x = x;
         tap.y = y;
