@@ -3227,6 +3227,17 @@ export class ComposerRenderer {
   /** Whether the timeline press landed inside the viewport rectangle rather than beside it. */
   private onSlider = false;
   private cacheRecalculateDebounce: Timer = 0;
+  /**
+   * A cache rebuild that came due while the page was hidden and waits for it to be shown (see
+   * rebuildCacheAndSizes). One flag rather than a queue: a rebuild reads the size and theme of the
+   * moment it runs, so any number asked for while hidden are the same one rebuild.
+   */
+  private cacheRebuildOwed = false;
+  /**
+   * A timeline minimap job stopped while the page was hidden, before its next slice (see
+   * runTimelineMinimapSlice); showing the page queues that slice again.
+   */
+  private timelineMinimapParked = false;
 
   constructor(
     private readonly canvasContainer: HTMLElement,
@@ -3439,6 +3450,9 @@ export class ComposerRenderer {
     // frames running for the life of the renderer.
     window.addEventListener('pointercancel', this.resetPointerDown);
     window.addEventListener('blur', this.resetPointerDown);
+    //...and the page being shown, which runs what was held back while it was hidden: a cache
+    //rebuild (rebuildCacheAndSizes) and a timeline minimap job (runTimelineMinimapSlice)
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     // REPORTED HERE AND NOT ONLY FROM recalculateCacheAndSizes, which is behind a 50ms debounce:
     // the three timeline buttons are absolutely positioned from this report now, so waiting for the
@@ -3510,9 +3524,41 @@ export class ComposerRenderer {
   private handleContextRestored = () => {
     if (this.destroyed || this.replacingLostRenderer) return;
     this.contextLost = false;
+    // A context restored while the page is hidden is often taken away again before the page is
+    // shown, and rebuilding on it then is what fails to compile (see rebuildCacheAndSizes): the
+    // rebuild is only owed here, and showing the page runs it.
+    if (this.pageHidden) {
+      this.cacheRebuildOwed = true;
+      return;
+    }
     // This rebuilds every generated texture, drops all sprites borrowing the old ones, and renders
     // the current state. It is intentionally the same path as theme/geometry invalidation.
     this.recalculateCacheAndSizes();
+  };
+
+  private get pageHidden(): boolean {
+    return document.visibilityState === 'hidden';
+  }
+
+  /**
+   * THE PAGE SHOWN AGAIN: what was held back while it was hidden runs now, in this event, which
+   * comes before the first animation frame of the shown page, so that frame already draws from the
+   * new cache. A debounced rebuild still pending is folded into this one, since both would read
+   * the same size and theme.
+   */
+  private handleVisibilityChange = () => {
+    if (this.destroyed || this.pageHidden) return;
+    if (this.cacheRebuildOwed) {
+      if (this.cacheRecalculateDebounce) clearTimeout(this.cacheRecalculateDebounce);
+      this.rebuildCacheAndSizes();
+    }
+    //after the rebuild, which starts a minimap job of its own (invalidateTimelineMinimap) and so
+    //cancels a parked one rather than leaving two
+    const build = this.timelineMinimapBuild;
+    if (build && this.timelineMinimapParked) {
+      this.timelineMinimapParked = false;
+      this.scheduleTimelineMinimapSlice(build.generation);
+    }
   };
 
   /**
@@ -5728,73 +5774,92 @@ export class ComposerRenderer {
   public recalculateCacheAndSizes = () => {
     if (this.contextLost || this.replacingLostRenderer || this.destroyed) return;
     if (this.cacheRecalculateDebounce) clearTimeout(this.cacheRecalculateDebounce);
-    this.cacheRecalculateDebounce = setTimeout(() => {
-      if (!this.notesApp || this.contextLost || this.replacingLostRenderer || this.destroyed)
-        return;
-      const { width, height, columnWidth } = this.computeCanvasSize();
-      const oldCache = this.cache;
-      // BEFORE the resize, which is what canvasHeight() reads: it is stated against `this.height`,
-      // so resizing first would size the canvas to the PREVIOUS frame's notes region and leave the
-      // strip drawn over the columns until the next resize caught up.
-      this.width = width;
-      this.height = height;
-      this.columnSize = { width: columnWidth, height };
-      this.notesApp.renderer.resize(width, this.canvasHeight());
-      //...and the two regions are placed against that new height: the strip sits under the notes
-      //region (over it in the Pro View), and the notes region under the strip's band there
-      this.positionNotesRegion();
-      this.positionTimelineStrip();
-      this.positionColumnRuler();
-      //...and the camera is re-taken WITHOUT an ease: the row height is derived from the notes
-      //region, so a resize (or a theme rebuild, which comes through here too) restates the axis
-      //under it, and sliding from a camera measured in the old rows would be a slide from nowhere.
-      //The locked view is at its target anyway, so this moves nothing a user can see; an unlocked
-      //one keeps the pan it is holding, re-clamped to the travel the new row height gives the axis.
-      if (this.state.proView) this.syncProCamera(this.state, 'rebuild');
-      const breakpointColor = composerBreakpointMarkerColor();
-      this.cache = this.generateCache(
-        columnWidth,
-        height,
-        isMobile() ? 2 : 4,
-        this.timelineHeight,
-        breakpointColor
-      );
-      // EVERY input to a pooled view changed here: the column geometry AND every texture it holds
-      // (the old cache's textures are destroyed 500ms below, so a surviving pool would end up
-      // pointing at destroyed GPU resources). Nothing in the state diff can see any of this - theme
-      // and resize have no props channel - so the pool's views are dropped outright rather than
-      // parked for reuse, the pool is sized for the new window (windowCapacity), and draw() below
-      // repaints from nothing.
-      this.dropColumnPool();
-      this.columnSlots.reserve(this.windowCapacity());
-      // ...and the accent the pool paints tails in moves here, with the repaint below, rather than
-      // when handleThemeChange replaced this.theme - see the field.
-      this.paintTailAccent = this.theme.tailAccent;
-      //The cache received this exact Color instance above; its notes-canvas marker and the timeline
-      //line therefore change to the same colour in the same repaint.
-      this.paintBreakpointColor = breakpointColor.rgbNumber();
-      //either mark spans the notes region's height and is placed from its horizontal centre (the
-      //rectangle is a column wide from there, so it takes the column width too), so every input
-      //drawPlayhead reads just moved
-      this.drawPlayhead();
-      //...and the Column Ruler's flag, which is the same mark one band higher: its SHAPE survives a
-      //resize (the band is a constant height on both platforms) and not a theme edit, and the theme
-      //reaches this class through this very rebuild. Where it STANDS is syncColumnRuler's, and the
-      //draw() below is what re-runs that with the new width.
-      this.drawColumnRulerFlags();
-      this.notifyGeometry();
-      // draw() rebuilds and explicitly repaints the static scenes after cache regeneration.
-      this.draw();
-      // Theme and dimensions both affect the raster. Keep the old sprite through the repaint and
-      // replace it later from idle time (or defer the job outright while playback is active).
-      this.invalidateTimelineMinimap();
-      // QUIRK: destroying the previous cache is delayed 500ms after the new one is created -
-      // destroying it immediately causes visible texture glitches (found empirically; root
-      // cause not identified).
-      setTimeout(() => {
-        oldCache?.destroy();
-      }, 500);
-    }, 50);
+    this.cacheRecalculateDebounce = setTimeout(this.rebuildCacheAndSizes, 50);
+  };
+
+  /**
+   * THE REBUILD ITSELF, which the debounce above runs, and showing the page runs when one came due
+   * while it was hidden (handleVisibilityChange).
+   *
+   * NO GPU WORK WHILE THE PAGE IS HIDDEN. Android can take the GPU away from a backgrounded tab
+   * (and Chrome restores a lost context while the tab is still hidden), and a program compiled in
+   * the moment between the GPU going and Blink marking the context lost fails to link with empty
+   * logs: pixi logs "Could not initialize shader." and then throws reading its empty uniforms.
+   * Every generateTexture here compiles the batch shader again after a restore, so a rebuild that
+   * comes due while hidden only records that it is owed, and the page being shown runs it, once,
+   * against whatever size and theme hold by then. Nothing is lost by waiting: nothing is seen, and
+   * the frames wait for the page to be shown too (FrameLoop).
+   */
+  private rebuildCacheAndSizes = () => {
+    if (!this.notesApp || this.contextLost || this.replacingLostRenderer || this.destroyed) return;
+    if (this.pageHidden) {
+      this.cacheRebuildOwed = true;
+      return;
+    }
+    this.cacheRebuildOwed = false;
+    const { width, height, columnWidth } = this.computeCanvasSize();
+    const oldCache = this.cache;
+    // BEFORE the resize, which is what canvasHeight() reads: it is stated against `this.height`,
+    // so resizing first would size the canvas to the PREVIOUS frame's notes region and leave the
+    // strip drawn over the columns until the next resize caught up.
+    this.width = width;
+    this.height = height;
+    this.columnSize = { width: columnWidth, height };
+    this.notesApp.renderer.resize(width, this.canvasHeight());
+    //...and the two regions are placed against that new height: the strip sits under the notes
+    //region (over it in the Pro View), and the notes region under the strip's band there
+    this.positionNotesRegion();
+    this.positionTimelineStrip();
+    this.positionColumnRuler();
+    //...and the camera is re-taken WITHOUT an ease: the row height is derived from the notes
+    //region, so a resize (or a theme rebuild, which comes through here too) restates the axis
+    //under it, and sliding from a camera measured in the old rows would be a slide from nowhere.
+    //The locked view is at its target anyway, so this moves nothing a user can see; an unlocked
+    //one keeps the pan it is holding, re-clamped to the travel the new row height gives the axis.
+    if (this.state.proView) this.syncProCamera(this.state, 'rebuild');
+    const breakpointColor = composerBreakpointMarkerColor();
+    this.cache = this.generateCache(
+      columnWidth,
+      height,
+      isMobile() ? 2 : 4,
+      this.timelineHeight,
+      breakpointColor
+    );
+    // EVERY input to a pooled view changed here: the column geometry AND every texture it holds
+    // (the old cache's textures are destroyed 500ms below, so a surviving pool would end up
+    // pointing at destroyed GPU resources). Nothing in the state diff can see any of this - theme
+    // and resize have no props channel - so the pool's views are dropped outright rather than
+    // parked for reuse, the pool is sized for the new window (windowCapacity), and draw() below
+    // repaints from nothing.
+    this.dropColumnPool();
+    this.columnSlots.reserve(this.windowCapacity());
+    // ...and the accent the pool paints tails in moves here, with the repaint below, rather than
+    // when handleThemeChange replaced this.theme - see the field.
+    this.paintTailAccent = this.theme.tailAccent;
+    //The cache received this exact Color instance above; its notes-canvas marker and the timeline
+    //line therefore change to the same colour in the same repaint.
+    this.paintBreakpointColor = breakpointColor.rgbNumber();
+    //either mark spans the notes region's height and is placed from its horizontal centre (the
+    //rectangle is a column wide from there, so it takes the column width too), so every input
+    //drawPlayhead reads just moved
+    this.drawPlayhead();
+    //...and the Column Ruler's flag, which is the same mark one band higher: its SHAPE survives a
+    //resize (the band is a constant height on both platforms) and not a theme edit, and the theme
+    //reaches this class through this very rebuild. Where it STANDS is syncColumnRuler's, and the
+    //draw() below is what re-runs that with the new width.
+    this.drawColumnRulerFlags();
+    this.notifyGeometry();
+    // draw() rebuilds and explicitly repaints the static scenes after cache regeneration.
+    this.draw();
+    // Theme and dimensions both affect the raster. Keep the old sprite through the repaint and
+    // replace it later from idle time (or defer the job outright while playback is active).
+    this.invalidateTimelineMinimap();
+    // QUIRK: destroying the previous cache is delayed 500ms after the new one is created -
+    // destroying it immediately causes visible texture glitches (found empirically; root
+    // cause not identified).
+    setTimeout(() => {
+      oldCache?.destroy();
+    }, 500);
   };
 
   /**
@@ -5895,6 +5960,7 @@ export class ComposerRenderer {
   /** Pause/cancel obsolete work. A future job always receives a different generation token. */
   private cancelTimelineMinimapBuild(): void {
     this.timelineMinimapGeneration++;
+    this.timelineMinimapParked = false;
     const scheduled = this.timelineMinimapSchedule;
     if (scheduled?.kind === 'idle' && typeof window.cancelIdleCallback === 'function') {
       window.cancelIdleCallback(scheduled.id);
@@ -5936,6 +6002,14 @@ export class ComposerRenderer {
     if (this.state.isPlaying) {
       this.timelineMinimapPending = true;
       this.cancelTimelineMinimapBuild();
+      return;
+    }
+    // A hidden page keeps running idle callbacks, and the install is a generateTexture: GPU work
+    // that must wait for the page to be shown (see rebuildCacheAndSizes). The slices before it only
+    // build geometry, and wait as well, since nothing hidden needs the result sooner. The job keeps
+    // its progress and handleVisibilityChange queues its next slice.
+    if (this.pageHidden) {
+      this.timelineMinimapParked = true;
       return;
     }
     // A drag, wheel settle or Coast owns responsiveness just as strongly as playback. Idle work is
@@ -10332,6 +10406,7 @@ export class ComposerRenderer {
     window.removeEventListener('pointerup', this.resetPointerDown);
     window.removeEventListener('pointercancel', this.resetPointerDown);
     window.removeEventListener('blur', this.resetPointerDown);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     if (this.cacheRecalculateDebounce) clearTimeout(this.cacheRecalculateDebounce);
     this.cancelWheelSettle();
     this.wheelCanvas?.removeEventListener('wheel', this.handleWheel);
