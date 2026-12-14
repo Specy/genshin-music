@@ -1,5 +1,6 @@
 <script lang="ts">
   import RailIcon from '$cmp/menu/RailIcon.svelte';
+  import RailFullscreenButton from '$lib/components/menu/RailFullscreenButton.svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { folderStore } from '$stores/FoldersStore.svelte';
@@ -161,6 +162,7 @@
   >
     <RailIcon glyph="close" />
   </MenuButton>
+  <RailFullscreenButton />
   <MenuItem id="Songs" ariaLabel={t('menu:song_menu')}>
     <RailIcon glyph="songs" />
   </MenuItem>

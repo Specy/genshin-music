@@ -1088,6 +1088,14 @@ html:has(.default-page-scroll) {
   );
 }
 
+/* Without color-mix (Safari before 16.2) the tab's fill is no colour and SVG draws it black: it
+   takes the menu's own colour, opaque. */
+@supports not (color: color-mix(in srgb, red, red)) {
+  .menu {
+    --menu-tab-fill: rgb(var(--menu-background-rgb));
+  }
+}
+
 /* Once RailEdge has drawn the edge, the inset shadow steps aside for it (base `.menu`): the
    drawing's line is on whole device pixels, the shadow's is not, and both would show. Two classes'
    weight, so the portrait bar's own shadow gives way too. */
@@ -1117,11 +1125,17 @@ html:has(.default-page-scroll) {
 }
 
 /* The rail's start slot (see `.menu` above): an auto margin on the side facing the rest eats all
-   the free space, so this item goes to the top and the others stay grouped at the bottom. At most
-   one item per rail carries it - two would split the free space between them and neither would be
-   at an edge. Turned through 90 degrees in the portrait block near the end of this file. */
+   the free space, so this item goes to the top and the others stay grouped at the bottom. Two
+   would split the free space between them and neither would be at an edge, so where the slot holds
+   two (the back or close button, then the fullscreen button, RailFullscreenButton.svelte, which a
+   phone in a browser tab shows) the first gives its margin up and the two stand together at the
+   top. Turned through 90 degrees in the portrait block near the end of this file. */
 .menu-pinned-start {
   margin-bottom: auto;
+}
+
+.menu-pinned-start:has(+ .menu-pinned-start) {
+  margin-bottom: 0;
 }
 
 /* A Songs panel's foot, the same on every page that has one: the panel's help ("?") on the left,
@@ -1372,14 +1386,26 @@ html:has(.default-page-scroll) {
    wants the rail on the left (the pages that only work that way are the ones the rotate warning
    covers), while a portrait tablet is a wide window that still wants its thumb reach at the
    bottom. This is the same axis the rotate warning above is keyed on, and the two are
-   complementary: on the four warned routes these rules still run, but the overlay covers the page
-   they reshape, so nobody sees the bar there.
+   complementary: on the four warned routes these rules still run, and the overlay covers the page
+   they reshape, but not the bar: the block's last rules lift it over the overlay.
 
    It lands after the two `max-width: 920px` blocks above on purpose - `.menu`'s padding and
    `.default-page`'s padding are both restated there at this same specificity, so source order is
    what decides them on a phone.
    ================================================================================== */
 @media screen and (orientation: portrait) {
+  /* THE PAGE IS AS TALL AS WHAT CAN BE SEEN (user, 2026-12-14). `100vh` on a phone is the height
+     with the browser's toolbar hidden, so while the toolbar shows, the page ran that much past the
+     bottom of the screen, and what a page stands at its foot (the VSRG player's keys, `bottom: 0`)
+     was cut off. A page that does not scroll never hides the toolbar, so they stayed cut off.
+     `dvh` follows the toolbar: the page fits it shown and grows when it goes. Upright only: the
+     composer sizes its canvas against a `100vh` body (composerCanvasGeometry's composerCanvasCssSize)
+     and is a landscape page. A browser without `dvh` drops this and keeps the base `100vh`. */
+  html,
+  body {
+    min-height: 100dvh;
+  }
+
   /* The rail's fixed box is what moves to the bottom edge; the panel inside it is
      `position: fixed` in its own right and is placed separately below.
      `height: auto` (against the base rule's 100%/min-height 100%) so the box is exactly the bar it
@@ -1449,6 +1475,10 @@ html:has(.default-page-scroll) {
     margin-right: auto;
   }
 
+  .menu-pinned-start:has(+ .menu-pinned-start) {
+    margin-right: 0;
+  }
+
   .menu-item {
     min-width: 2.8rem;
   }
@@ -1459,18 +1489,18 @@ html:has(.default-page-scroll) {
      It stands there open and closed alike, and grows up out of the bar as the side panel grows out
      of the rail (the base rule's opening); its size and padding are the same in both states, so
      nothing is laid out again as it opens or closes.
-     `height: auto` + a 70vh cap makes the sheet hug short panels instead of always eating most of
-     the screen; `.panel-content-wrapper` (overflow-y: scroll, flex: 1) is what scrolls once the
-     content outgrows the cap. The rounded corners follow the edge it now enters from. */
+     ONE HEIGHT, 70vh, whatever the panel holds (user, 2026-12-14): a sheet that hugged its content
+     grew and shrank as a panel's content did (a folder opened, a search narrowed the songs, a tab
+     switched), moving its top edge under the finger. `.panel-content-wrapper` (overflow-y: scroll,
+     flex: 1) is what scrolls once the content outgrows it. The rounded corners follow the edge it
+     now enters from. */
   .side-menu {
     width: 100%;
     left: 0;
     right: 0;
     top: auto;
     bottom: var(--menu-size);
-    height: auto;
-    max-height: 70vh;
-    min-height: 60vh;
+    height: 70vh;
     --side-menu-pad-y: 1rem;
     --side-menu-pad-x: 1rem;
     border-radius: 0.5rem 0.5rem 0 0;
@@ -1495,6 +1525,33 @@ html:has(.default-page-scroll) {
 
   .default-page.default-page-floating-bar {
     padding-bottom: calc(var(--menu-size) + 5.25rem);
+  }
+
+  /* OVER THE SCREEN THAT ASKS TO TURN THE DEVICE (AppInit's `.rotate-screen`, at 1000, drawn only
+     on the pages that need the device turned and only while it is upright): the bar, its sheet and
+     the page's menu button stay usable, so a phone held upright can still leave the page. The
+     composer, the VSRG composer and the zen keyboard hide their bar behind a menu button; that
+     button moves to the bottom left corner, where the bar comes up, at a size a thumb can hit
+     (the base rule's 6vw cap is for landscape phones), and goes while the bar is up, whose start
+     slot then closes it. */
+  body:has(.rotate-screen) .menu-wrapper {
+    z-index: 1001;
+  }
+
+  body:has(.rotate-screen) .hamburger,
+  body:has(.rotate-screen) .hamburger-top {
+    position: fixed;
+    top: auto;
+    bottom: 0.5rem;
+    left: 0.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    max-width: none;
+    max-height: none;
+  }
+
+  body:has(.rotate-screen) .menu-wrapper:has(> .menu-visible) :is(.hamburger, .hamburger-top) {
+    display: none;
   }
 }
 
@@ -3176,6 +3233,17 @@ select {
   --text-quiet: color-mix(in srgb, currentColor 80%, transparent);
   --radius-panel: 1rem;
   --radius-card: 0.75rem;
+}
+
+/* Without color-mix (Safari before 16.2) these would be no colour: the docked bars and pills drawn
+   see-through, glass that lights nothing under the mouse, quiet text in the parent's colour. They
+   take the same colours, opaque. */
+@supports not (color: color-mix(in srgb, red, red)) {
+  .theme-vars-root {
+    --glass-hover: var(--primary-lighten-20);
+    --floating-bar: var(--background-darken-20);
+    --text-quiet: currentColor;
+  }
 }
 .glass,
 .glass-plain {

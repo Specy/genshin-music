@@ -791,6 +791,14 @@
     --panel-blur: blur(12px) saturate(1.2);
   }
 
+  /* Without color-mix (Safari before 16.2) the glass's colour is no colour and the panel would be
+     drawn see-through: it is drawn solid. */
+  @supports not (color: color-mix(in srgb, red, red)) {
+    .floating-dropdown-panel-glass {
+      --panel-bg: var(--panel-solid);
+    }
+  }
+
   /* On glass, a menu's row (FloatingDropdownRow, always flat) is the menu's own surface, not one
      of its own: solid rows would stripe the glass. A row the mouse is on is lit as AppSelect's
      options are (pointer-only, as App.css's `.app-button:hover` explains). */

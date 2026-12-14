@@ -1,5 +1,6 @@
 import { AppError } from '$core/Errors';
-import { onReportCode, recentReportCode, REPORT_TOAST_MS } from '$lib/telemetry/errorReports';
+import { keysOf } from '$i18n/keyOf';
+import { REPORT_TOAST_MS } from '$lib/telemetry/errorReports';
 import { logsStore } from './LogsStore.svelte';
 
 /** What a toast tells of. Logger.svelte gives each its colour and icon. */
@@ -43,7 +44,7 @@ export type ToastState = {
   held: boolean;
   /**
    * The code of the Error Report sent for the error an error toast tells of, which the person can
-   * quote: the report sent just before it, or just after it (errorReports.ts).
+   * quote: the report sent just before it, or just after it (logsStore.recentCode, onCode).
    */
   code?: string;
 };
@@ -114,7 +115,7 @@ class LoggerStore {
 
   constructor() {
     // A report sent just after an error toast (the toast first, then console.error) is its error's.
-    onReportCode((code) => {
+    logsStore.onCode((code) => {
       const now = Date.now();
       const toast = this.toasts.findLast((one) => one.type === 'error' && one.code === undefined);
       if (toast !== undefined && now - toast.timestamp <= REPORT_TOAST_MS) toast.code = code;
@@ -137,7 +138,7 @@ class LoggerStore {
     const spoken = text === undefined ? heading : `${heading}. ${text}`;
     const duration = options.duration ?? toastDuration(spoken, type, actions.length > 0);
     const now = Date.now();
-    const code = type === 'error' ? recentReportCode() : null;
+    const code = type === 'error' ? logsStore.recentCode(REPORT_TOAST_MS) : null;
     // The same news again while it shows counts on the card already up. A toast with buttons is
     // never merged: its buttons act on what it was raised for.
     const same =
@@ -316,14 +317,16 @@ class LoggerStore {
     this.show(heading, text, 'info', options);
   warn = (heading: string, text?: string, options?: ToastOptions) =>
     this.show(heading, text, 'warn', options);
-  /** An error toast, kept on the Error logs page too, where the person can find it again. */
+  /**
+   * An error toast, kept on the Error logs page too and in the Recent Errors a message sends: by the
+   * i18n keys of its heading and text ($i18n/keyOf), never the text, which can name a song, a folder
+   * or a file. Its stack says which call raised it. Not sent as an Error Report: it was shown.
+   */
   error = (heading: string, text?: string, options?: ToastOptions) => {
     this.show(heading, text, 'error', options);
-    logsStore.addLog({
-      message: text === undefined ? heading : `${heading}: ${text}`,
-      source: 'toast',
-      report: false,
-    });
+    const shown = new Error(keysOf(heading, text));
+    shown.name = 'Toast';
+    logsStore.capture(shown, { kind: 'shown', source: 'toast', report: false });
   };
   logAppError = (error: Error) => {
     if (error instanceof AppError) {

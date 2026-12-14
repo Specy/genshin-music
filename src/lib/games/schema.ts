@@ -299,6 +299,7 @@ export type GameJson = {
   features: {
     hasNoteFrame: boolean;
     legacySheetExport: boolean;
+    feedback: boolean;
   };
 
   i18n: {

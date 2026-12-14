@@ -1783,6 +1783,14 @@
     --pop-blur: blur(12px) saturate(1.2);
   }
 
+  /* Without color-mix (Safari before 16.2) the glass's colour is no colour and the list would be
+     drawn see-through: it is drawn solid. */
+  @supports not (color: color-mix(in srgb, red, red)) {
+    .app-select-pop.app-select-pop-glass {
+      --pop-bg: var(--pop-solid);
+    }
+  }
+
   /* ONE SHAPE with its select (fitShape(), JoinedShape): the shape draws the list's surface, edge
      and shadow round the select and the list both, in place of its own layers. */
   .app-select-pop.shaped {
@@ -2107,6 +2115,22 @@
 
   .app-select-option:active:not([aria-disabled='true']) {
     background-color: color-mix(in oklab, var(--primary-text) 14%, transparent);
+  }
+
+  /* Without color-mix (Safari before 16.2): the picked option keeps its nudge of the accent, from
+     the accent's channels. */
+  @supports not (color: color-mix(in srgb, red, red)) {
+    .app-select-option[aria-selected='true'] {
+      background-color: rgba(var(--accent-rgb), 0.17);
+    }
+
+    .app-select-option[aria-selected='true'] .app-select-label {
+      color: var(--accent);
+    }
+
+    .app-select-option.active[aria-selected='true'] {
+      background-color: rgba(var(--accent-rgb), 0.28);
+    }
   }
 
   .app-select-option[aria-disabled='true'] {

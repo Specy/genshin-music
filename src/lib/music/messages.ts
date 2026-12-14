@@ -18,7 +18,7 @@ import {
   type SignInReturn,
   type UNREADABLE_RETURN,
 } from './contract';
-import type { TextFault } from './text';
+import type { TextFault, TitleFault } from './text';
 
 export type MusicMessageKey = keyof (typeof i18n_en)['music'];
 
@@ -231,13 +231,16 @@ export const HANDLE_RULES_MESSAGE: MusicMessage = {
 };
 
 /** Why the Contract's rules of text refuse a text the App checks itself (./text.ts), beside its length. */
-export type TextRuleFault = Extract<TextFault, 'character' | 'address' | 'outside' | 'claims'>;
+export type TextRuleFault =
+  | Extract<TextFault, 'character' | 'address' | 'outside' | 'claims'>
+  | TitleFault;
 
 const TEXT_FAULTS = {
   character: 'text_character',
   address: 'text_address',
   outside: 'text_outside',
   claims: 'text_claims',
+  'handle-mark': 'text_handle_mark',
 } as const satisfies Readonly<Record<TextRuleFault, MusicMessageKey>>;
 
 /** What is said under a field whose text the Contract's rules refuse: what to change. */

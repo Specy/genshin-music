@@ -59,3 +59,20 @@ class PwaStore {
   };
 }
 export const pwaStore = new PwaStore();
+
+/**
+ * Whether to offer the add-to-home-screen guide in place of the native prompt: browsers with no
+ * install prompt to offer (every iOS browser - they are all WebKit - plus desktop Safari and
+ * Firefox). Feature-detected, not UA-sniffed: Chromium exposes `onbeforeinstallprompt` on window
+ * even when the event never fires (already installed, criteria unmet), so this never offers the
+ * guide where the native prompt might still arrive. False when already running installed -
+ * a TWA, display-mode standalone, or iOS's own `navigator.standalone`. Browser only.
+ */
+export function wantsInstallGuide(): boolean {
+  return (
+    !isTWA() &&
+    !('onbeforeinstallprompt' in window) &&
+    !window.matchMedia('(display-mode: standalone)').matches &&
+    !(navigator as Navigator & { standalone?: boolean }).standalone
+  );
+}

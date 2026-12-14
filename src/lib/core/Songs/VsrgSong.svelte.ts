@@ -12,6 +12,8 @@ import {assertKnownSongVersion, type SerializedSong, Song, storedScalar} from ".
 import {copySongLibrary, libraryField, libraryOfCopy} from "./songLibrary"
 import {carryHistory, copyHistory, historyFields} from "./songHistory";
 import {InstrumentData, RecordedNote, type SerializedInstrumentData} from "./SongClasses";
+import {UndoHistory, type UndoStep} from "./UndoHistory.svelte";
+import type {InstrumentSettingValues} from "$lib/games/instrumentSettings";
 
 // VsrgSongKeys hoisted into $core/types.ts by Task 6 (BaseSettings.ts needs it before this file
 // exists) - re-export from the single source here so old import sites of './VsrgSong' keep working.
@@ -97,6 +99,113 @@ export type VsrgTrackModifierPatch = {
 }
 
 /**
+ * What setTrackField may change: a track's colour, and the fields of its instrument that the track
+ * panel (VsrgTrackSettings, opened from VsrgTop) edits. A key left out, or given as `undefined`, is
+ * not part of the edit. `name` and `pitch` are the instrument's identity (VsrgTrackInstrumentIdentity),
+ * so changing either rewrites the track's Note Numbers in the same Step.
+ */
+export type VsrgTrackPatch = {
+    color?: string
+    name?: InstrumentName
+    alias?: string
+    pitch?: Pitch | ''
+    volume?: number
+    settings?: InstrumentSettingValues
+}
+
+/** The hit-object fields a mutator writes, with what each holds. */
+type HitObjectFields = {
+    timestamp: number
+    index: number
+    isHeld: boolean
+    holdDuration: number
+    notes: number[]
+}
+
+/** The track fields a mutator writes. `instrument` is replaced whole, never edited in place. */
+type TrackFields = {
+    color: string
+    instrument: InstrumentData
+}
+
+/** The scalar song fields that are steps (ADR-0030). `name` and `snapPoint` are deliberately not. */
+type SongFields = {
+    duration: number
+    bpm: number
+    keys: VsrgSongKeys
+    pitch: Pitch
+    difficulty: number
+    audioSongId: string | null
+}
+
+/** The two `$state.raw` arrays, which every mutator ASSIGNS - so a record holds both refs. */
+type SongArrays = {
+    breakpoints: number[]
+    trackModifiers: VsrgTrackModifier[]
+}
+
+/**
+ * The primitive write records VsrgSong's mutators leave behind for undo (ADR-0030, extending
+ * ADR-0013 to the VSRG Composer). As in ComposedSongDelta, a mutator records what it actually
+ * wrote and undo replays the Step's list REVERSED with each record INVERTED (forward and
+ * uninverted for redo), so no mutator carries an inverse of its own.
+ *
+ * DETACHED OBJECTS RIDE BY REFERENCE, NEVER CLONED - hit objects, tracks, hit-object arrays,
+ * `notes` arrays, InstrumentData objects, the two `$state.raw` arrays. Safe for ADR-0013's reason:
+ * the history is strict LIFO and any new edit clears the redo branch, so an object waiting in a
+ * delta is unreachable from the live graph until the Step that detached it puts it back - and the
+ * SAME object comes back, which is what keeps the page's `selectedHitObject` valid across an undo
+ * and a redo of its removal.
+ *
+ * Every kind but the two track splices is a SLOT assignment (one field of one object), which is
+ * what lets #rec fold repeated writes to one slot inside a Step: see #rec.
+ *
+ * Nothing here is `$state`, and the stacks holding it are plain arrays (UndoHistory's header).
+ */
+export type VsrgSongDelta =
+    /**
+     * A track's whole hit-object array, before and after. VsrgTrack never edits that array in
+     * place (see VsrgTrack.hitObjects), so every add, remove and sort is one of these and restores
+     * the exact order - including the out-of-order arrays moveHitObject leaves on purpose.
+     */
+    | { kind: 'hitObjectsReplaced', track: VsrgTrack, before: VsrgHitObject[], after: VsrgHitObject[] }
+    | {
+        [F in keyof HitObjectFields]: {
+            kind: 'hitObjectChanged', hitObject: VsrgHitObject, field: F,
+            before: HitObjectFields[F], after: HitObjectFields[F]
+        }
+    }[keyof HitObjectFields]
+    | { kind: 'trackInserted', index: number, track: VsrgTrack }
+    | { kind: 'trackRemoved', index: number, track: VsrgTrack }
+    | {
+        [F in keyof TrackFields]: {
+            kind: 'trackChanged', track: VsrgTrack, field: F, before: TrackFields[F], after: TrackFields[F]
+        }
+    }[keyof TrackFields]
+    | {
+        [F in keyof SongFields]: {
+            kind: 'fieldChanged', field: F, before: SongFields[F], after: SongFields[F]
+        }
+    }[keyof SongFields]
+    | {
+        [F in keyof SongArrays]: {
+            kind: 'arrayReplaced', field: F, before: SongArrays[F], after: SongArrays[F]
+        }
+    }[keyof SongArrays]
+
+/** The deltas that assign one slot, and so fold inside a Step (see #rec). */
+type SlotDelta = Exclude<VsrgSongDelta, { kind: 'trackInserted' | 'trackRemoved' }>
+
+/** The VSRG Composer's history, at this song's delta type - what attachHistory() installs. */
+export type VsrgSongHistory = UndoHistory<VsrgSongDelta>
+
+/**
+ * The cursor memo of a Step with no place in the song: bpm, keys, a track's instrument, tracks
+ * added or removed. Every other Step remembers the TIME of its edit, in ms (see #asStep).
+ */
+export const NO_PLACE = -1
+
+/**
  * `.svelte.ts` because of the signals below (2026-08-06 reactive-model plan, phase 2). Importers
  * spell the specifier '$core/Songs/VsrgSong.svelte'; see Song.svelte.ts's header.
  *
@@ -122,7 +231,7 @@ export type VsrgTrackModifierPatch = {
  *
  * The signals exist for the COMPOSER's templates and canvas; the vsrg PLAYER is written so as not
  * to subscribe to them. Its per-tick reads of `tracks`, `duration` and `trackModifiers` sit in
- * ThrottledEventLoop callbacks and plain renderer methods, which are not reactive contexts and so
+ * FrameLoop callbacks and plain renderer methods, which are not reactive contexts and so
  * register nothing. Where such a read IS reached from inside an `$effect` -
  * VsrgPlayerRenderer.onSongPick, called by subscribeCurrentVsrgSong - it is wrapped in `untrack()`
  * for that reason; that wrapper's comment has the details.
@@ -159,6 +268,29 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      */
     #structure = $state(0)
     #tracks: VsrgTrack[] = []
+    /**
+     * The attached Undo Step history, and NULL IS THE DEFAULT (ADR-0013's safety mechanism, the
+     * same field ComposedSong has): deserialize, clone, toOtherGame, the generator and every player
+     * load build songs that never get one, so nothing they do records anything. Only the VSRG
+     * Composer attaches, at the point it installs a chart. Never copied by clone() and never
+     * serialized.
+     *
+     * Deliberately NOT a signal: the page subscribes through the container's own reactive getters
+     * (canUndo, canRedo, isDirty), and a `$state` field would proxy the stacks.
+     */
+    history: VsrgSongHistory | null = null
+    /**
+     * True while #applyStep is writing the song. Recording stops there: an applied record is not a
+     * new edit, and recording it would push the inverse of an inverse onto the Step being walked.
+     */
+    #applying = false
+    /**
+     * The fold map of #rec: the slot deltas already in the open Step, by target object and field.
+     * Tagged with the Step it was built for (`#foldStep`), and thrown away the moment that is not
+     * the history's open Step any more - so it can never reach into a Step that has landed.
+     */
+    #folds: Map<object, Map<string, SlotDelta>> | null = null
+    #foldStep: UndoStep<VsrgSongDelta> | null = null
 
     constructor(name: string) {
         super(name, 3, "vsrg")
@@ -223,6 +355,297 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      */
     initTracksForConstruction(tracks: VsrgTrack[]) {
         this.#tracks = [...tracks]
+    }
+
+    // -----------------------------------------------------------------------
+    // UNDO RECORDING (ADR-0030, which extends ADR-0013 to this class). Everything from here to
+    // #applyDelta is the machinery; the mutators below record through #asStep and the #write*
+    // helpers. Writers that deliberately record nothing say so at their own declaration:
+    // initTracksForConstruction, deserialize and toOtherGame (construction), startPlayback and
+    // tickPlayback (playback bookkeeping), and set(), which stays for construction and for the
+    // fields that are not steps (id, name, folderId, snapPoint).
+    // -----------------------------------------------------------------------
+
+    /**
+     * Install a fresh history - the VSRG Composer's chart-install point, and the only way one gets
+     * attached. Returns it so the caller can hold it without re-reading the field.
+     */
+    attachHistory(): VsrgSongHistory {
+        const history = new UndoHistory<VsrgSongDelta>()
+        this.history = history
+        this.#folds = null
+        this.#foldStep = null
+        return history
+    }
+
+    /**
+     * Brackets a gesture that spans time - a dragged hit object, a key held while stopped, a
+     * recording take, a slider drag - so every mutator called inside lands in ONE Step (see
+     * UndoHistory.beginGroup). Reentrant. A group that recorded nothing leaves no Step. With no
+     * history attached both are no-ops, so the page can bracket unconditionally.
+     */
+    beginGroup() {
+        this.history?.beginGroup()
+    }
+
+    endGroup() {
+        const history = this.history
+        if (history === null) return
+        history.endGroup()
+        //the Step has landed (or is about to, if a mutator is still unwinding): its fold map can
+        //go now rather than at the next record. Clearing early is always safe - a fold is an
+        //optimisation of the record list, never what makes it correct (see #rec)
+        if (history.groupDepth === 0) {
+            this.#folds = null
+            this.#foldStep = null
+        }
+    }
+
+    /**
+     * The implicit Step of one public mutator. REENTRANT through UndoHistory's own depth counter,
+     * so a mutator that calls another (changeBasepoint -> applyBasepointChange, changeBasepoint on
+     * a track -> setTrackField) lands ONE Step, and every call inside an open group folds into the
+     * group's Step.
+     *
+     * The cursor memo is the TIME of the edit in ms - the hit object's timestamp as the edit is
+     * made, or NO_PLACE for an edit with no place in the song. UndoStep calls it `selected` because
+     * the Composer keeps a column index there; the container never reads it. The outermost opener
+     * owns it, so a drag's Step remembers where the hit object was picked up.
+     */
+    #asStep<T>(label: string, memoMs: number, fn: () => T): T {
+        const history = this.history
+        //no history, or we are replaying one: run the body raw. #rec makes the same two checks, so
+        //this branch only saves allocating a Step per call on a song nobody is editing
+        if (history === null || this.#applying) return fn()
+        history.beginStep(memoMs, label)
+        try {
+            return fn()
+        } finally {
+            //`finally`, so a mutator that throws (a bad track index still does, deliberately)
+            //cannot leave a Step open to swallow the next unrelated edit
+            history.endStep()
+        }
+    }
+
+    /**
+     * One primitive write record. Silent with no history attached, and while applying one.
+     *
+     * FOLDING: a second write to a slot - one field of one hit object, one track's hit-object
+     * array or field, one song field - inside the same open Step does not append. It updates the
+     * delta already there, which keeps its FIRST `before` and takes this LAST `after`. That is
+     * what makes a drag (moveHitObject on every pointermove) or a held key (extendHeldHitObject on
+     * every frame) cost one delta per field however long it lasts, and a recording take one array
+     * pair per track rather than one per tapped note.
+     *
+     * It is sound because every slot delta is a plain assignment of a value to one slot, and
+     * slots are independent of each other: whatever order a Step's slot deltas run in, undo leaves
+     * each slot at its first `before` and redo at its last `after`. Only the two track splices
+     * depend on order, and they never fold. A fold that ends where it began (a hit object dragged
+     * back to where it was) is left in place as a delta that changes nothing.
+     *
+     * The fold map lives here and not in UndoHistory, which stays song-agnostic: the container
+     * only exposes WHICH Step is open (`openStep`), and the map is thrown away whenever that is not
+     * the Step it was built for - so however the Step closed, no landed Step is ever amended.
+     */
+    #rec(delta: VsrgSongDelta) {
+        const history = this.history
+        if (history === null || this.#applying) return
+        if (delta.kind === 'trackInserted' || delta.kind === 'trackRemoved') {
+            history.record(delta)
+            return
+        }
+        if (this.#folds === null || this.#foldStep !== history.openStep) {
+            this.#folds = new Map()
+            this.#foldStep = null
+        }
+        const [target, field] = this.#slotOf(delta)
+        let fields = this.#folds.get(target)
+        const existing = fields?.get(field)
+        if (existing !== undefined) {
+            //same slot, so same kind, field and value type: the cast only says what the slot does
+            ;(existing as { after: unknown }).after = delta.after
+            //back where the Step found it: the slot did not change, so the record goes, and a
+            //gesture that nets to nothing (a note dragged off and back) leaves no Step at all
+            if (existing.after === existing.before) {
+                history.unrecord(existing)
+                fields!.delete(field)
+            }
+            return
+        }
+        history.record(delta)
+        this.#foldStep = history.openStep
+        if (fields === undefined) {
+            fields = new Map()
+            this.#folds.set(target, fields)
+        }
+        fields.set(field, delta)
+    }
+
+    /** The slot a slot delta assigns: the object written to and the field on it. */
+    #slotOf(delta: SlotDelta): [object, string] {
+        switch (delta.kind) {
+            case 'hitObjectsReplaced':
+                return [delta.track, 'hitObjects']
+            case 'hitObjectChanged':
+                return [delta.hitObject, delta.field]
+            case 'trackChanged':
+                return [delta.track, delta.field]
+            case 'fieldChanged':
+            case 'arrayReplaced':
+                return [this, delta.field]
+        }
+    }
+
+    /**
+     * THE COPY-ON-WRITE RULE, from the song's side. VsrgTrack does not know the song it is in, so
+     * it cannot record; what it guarantees instead is that every method changing which hit
+     * objects it holds, or their order, ASSIGNS a new `hitObjects` array and leaves the old one
+     * untouched (see VsrgTrack.hitObjects). So every call this class makes to such a VsrgTrack
+     * method goes through here: compare the array reference before and after, and record both
+     * when it moved. Several array writes inside one call (removeObjectsBetween removes one object
+     * at a time) record one pair, of the first array and the last.
+     *
+     * Returns whether the array changed, which is the "did anything happen" answer the callers
+     * used to take from the track method's own boolean.
+     */
+    #editHitObjects(track: VsrgTrack, edit: () => unknown): boolean {
+        const before = track.hitObjects
+        edit()
+        const after = track.hitObjects
+        if (after === before) return false
+        this.#rec({kind: 'hitObjectsReplaced', track, before, after})
+        return true
+    }
+
+    /**
+     * The hit-object field writes as recording primitives. EVERY write of `timestamp`, `index`,
+     * `isHeld`, `holdDuration` or `notes` on a hit object of the live song goes through here: a
+     * bare field write on a plain object is the easiest recording site to miss, since nothing in
+     * the line looks like an edit of the song. A write of the value already there records nothing.
+     */
+    #writeHitObjectField<F extends keyof HitObjectFields>(hitObject: VsrgHitObject, field: F, value: HitObjectFields[F]) {
+        const fields: HitObjectFields = hitObject
+        const before = fields[field]
+        if (before === value) return
+        fields[field] = value
+        //the mapped union cannot be built from a generic F without the cast; the signature is what
+        //ties `field`, `before` and `after` together
+        this.#rec({kind: 'hitObjectChanged', hitObject, field, before, after: value} as VsrgSongDelta)
+    }
+
+    /** A track field write, recorded. `instrument` is always a NEW InstrumentData, never edited in place. */
+    #writeTrackField<F extends keyof TrackFields>(track: VsrgTrack, field: F, value: TrackFields[F]) {
+        const fields: TrackFields = track
+        const before = fields[field]
+        if (before === value) return
+        fields[field] = value
+        this.#rec({kind: 'trackChanged', track, field, before, after: value} as VsrgSongDelta)
+    }
+
+    /**
+     * A song field write, recorded. `$state` compares with `===` before publishing, so skipping an
+     * equal write here changes no publish; it is the RECORD that must not happen, since one stray
+     * delta clears the redo branch.
+     */
+    #writeField<F extends keyof SongFields>(field: F, value: SongFields[F]) {
+        const fields: SongFields = this
+        const before = fields[field]
+        if (before === value) return
+        fields[field] = value
+        this.#rec({kind: 'fieldChanged', field, before, after: value} as VsrgSongDelta)
+    }
+
+    /** Assign-to-publish (see the two fields), with the record. Callers decide whether it changed. */
+    #writeArray<F extends keyof SongArrays>(field: F, value: SongArrays[F]) {
+        const fields: SongArrays = this
+        const before = fields[field]
+        fields[field] = value
+        this.#rec({kind: 'arrayReplaced', field, before, after: value} as VsrgSongDelta)
+    }
+
+    /**
+     * Undo one Step: pop it from the attached history, replay its records reversed and inverted,
+     * and return its memo - the time of the edit in ms, or NO_PLACE - so the page can bring that
+     * time into view. Null when there is nothing to undo. Settling live input (a drag, held keys)
+     * is the page's job; the container force-closes any open Step of its own accord.
+     */
+    undo(): { timestamp: number } | null {
+        const step = this.history?.undoStep()
+        if (!step) return null
+        this.#applyStep(step, 'undo')
+        return {timestamp: step.selected}
+    }
+
+    /** undo's mirror: the same Step, replayed forward and uninverted. */
+    redo(): { timestamp: number } | null {
+        const step = this.history?.redoStep()
+        if (!step) return null
+        this.#applyStep(step, 'redo')
+        return {timestamp: step.selected}
+    }
+
+    /**
+     * PUBLISHES ONCE: one #bumpStructure when any record wrote the track/hit-object graph, however
+     * many it holds. The scalars and the two `$state.raw` arrays publish by their own assignment
+     * in #applyDelta. Nothing is re-validated on the way: `duration` and `breakpoints` come back
+     * exactly as recorded, so an undone "remove a second" does not drop or clamp anything the
+     * forward edit kept. Selection is not the song's business - the page drops what left the song.
+     */
+    #applyStep(step: UndoStep<VsrgSongDelta>, direction: 'undo' | 'redo') {
+        this.#applying = true
+        this.#folds = null
+        this.#foldStep = null
+        try {
+            //copy before reversing: the Step stays on the other stack and must be replayable again
+            const deltas = direction === 'undo' ? [...step.deltas].reverse() : step.deltas
+            let graph = false
+            for (const delta of deltas) {
+                if (this.#applyDelta(delta, direction === 'undo')) graph = true
+            }
+            if (graph) this.#bumpStructure()
+        } finally {
+            this.#applying = false
+        }
+    }
+
+    /** Applies one record; returns whether it wrote the track/hit-object graph (see #applyStep). */
+    #applyDelta(delta: VsrgSongDelta, undoing: boolean): boolean {
+        switch (delta.kind) {
+            case 'hitObjectsReplaced':
+                delta.track.hitObjects = undoing ? delta.before : delta.after
+                return true
+            case 'hitObjectChanged':
+                //narrowed per field rather than a dynamic write, which does not typecheck on a
+                //correlated union without an escape hatch
+                if (delta.field === 'notes') delta.hitObject.notes = undoing ? delta.before : delta.after
+                else if (delta.field === 'isHeld') delta.hitObject.isHeld = undoing ? delta.before : delta.after
+                else delta.hitObject[delta.field] = undoing ? delta.before : delta.after
+                return true
+            case 'trackInserted':
+                if (undoing) this.#tracks.splice(delta.index, 1)
+                else this.#tracks.splice(delta.index, 0, delta.track)
+                return true
+            case 'trackRemoved':
+                if (undoing) this.#tracks.splice(delta.index, 0, delta.track)
+                else this.#tracks.splice(delta.index, 1)
+                return true
+            case 'trackChanged':
+                if (delta.field === 'color') delta.track.color = undoing ? delta.before : delta.after
+                else delta.track.instrument = undoing ? delta.before : delta.after
+                return true
+            case 'fieldChanged':
+                if (delta.field === 'duration') this.duration = undoing ? delta.before : delta.after
+                else if (delta.field === 'bpm') this.bpm = undoing ? delta.before : delta.after
+                else if (delta.field === 'keys') this.keys = undoing ? delta.before : delta.after
+                else if (delta.field === 'pitch') this.pitch = undoing ? delta.before : delta.after
+                else if (delta.field === 'difficulty') this.difficulty = undoing ? delta.before : delta.after
+                else this.audioSongId = undoing ? delta.before : delta.after
+                return false
+            case 'arrayReplaced':
+                if (delta.field === 'breakpoints') this.breakpoints = undoing ? delta.before : delta.after
+                else this.trackModifiers = undoing ? delta.before : delta.after
+                return false
+        }
     }
 
     /** The newest vsrg format this build writes and reads. Above it is a file from a newer app. */
@@ -355,27 +778,76 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
             return track.hitObjects.reduce((max, note) => Math.max(max, note.timestamp + note.holdDuration), max)
         }, 0)
     }
+    /**
+     * The background song alone. The page calls this and setDurationFromNotes one after the other
+     * today; setBackgroundSong is the two as ONE Step, which the page moves to once it attaches a
+     * history. Both still record, each as its own Step, so a history can never be walked past an
+     * edit it did not see.
+     */
     setAudioSong(song: Song | null) {
+        this.#asStep('setAudioSong', NO_PLACE, () => this.#installAudioSong(song))
+    }
+
+    /**
+     * QUIRK preserved: clearing the background song clears the id but leaves the modifiers it
+     * created, so the panel keeps showing that song's track list until another one is picked.
+     */
+    #installAudioSong(song: Song | null) {
         if (song === null) {
-            this.audioSongId = null
+            this.#writeField('audioSongId', null)
             return
         }
         if (this.audioSongId === song.id) return
-        this.audioSongId = song.id
-        this.trackModifiers = song.instruments.map(ins => {
+        this.#writeField('audioSongId', song.id)
+        this.#writeArray('trackModifiers', song.instruments.map(ins => {
             const modifier = new VsrgTrackModifier()
             modifier.alias = ins.alias || ins.name
             return modifier
-        })
+        }))
     }
 
     /** Grow the song to cover a background song's notes. Returns the notes' own end, not the song's. */
     setDurationFromNotes(notes: RecordedNote[]) {
+        return this.#asStep('setDurationFromNotes', NO_PLACE, () => this.#growToNotes(notes))
+    }
+
+    #growToNotes(notes: RecordedNote[]) {
         const duration = notes.reduce((max, note) => Math.max(max, note.time), 0)
         //`if` rather than the old self-assigning ternary: identical result, and it says at the call
         //site that a background song shorter than the timeline changes nothing
-        if (duration > this.duration) this.duration = duration
+        if (duration > this.duration) this.#writeField('duration', duration)
         return duration
+    }
+
+    /**
+     * Pick (or clear, with null) the chart's background song as ONE Step: its id, the track
+     * modifiers built from its instruments, and the chart grown to cover `notes` - the background
+     * song's notes as the page plays them (a composed song's after toRecordedSong). What
+     * setAudioSong followed by setDurationFromNotes did, in either order: the three are separate
+     * fields. Returns the notes' own end, as setDurationFromNotes does.
+     */
+    setBackgroundSong(song: Song | null, notes: RecordedNote[] = []) {
+        return this.#asStep('setBackgroundSong', NO_PLACE, () => {
+            this.#installAudioSong(song)
+            return this.#growToNotes(notes)
+        })
+    }
+
+    /**
+     * The chart's length in ms (the bottom bar's +/- one second). Written as given: nothing clamps
+     * it and nothing re-validates breakpoints against it (see #installBreakpoints for why).
+     */
+    setDuration(duration: number) {
+        this.#asStep('setDuration', NO_PLACE, () => this.#writeField('duration', duration))
+    }
+
+    setBpm(bpm: number) {
+        this.#asStep('setBpm', NO_PLACE, () => this.#writeField('bpm', bpm))
+    }
+
+    /** A step, unlike `snapPoint`: difficulty is part of the chart a player gets (ADR-0030). */
+    setDifficulty(difficulty: number) {
+        this.#asStep('setDifficulty', NO_PLACE, () => this.#writeField('difficulty', difficulty))
     }
 
     /**
@@ -428,9 +900,14 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
 
     //startPlayback/tickPlayback advance each track's private lastPlayedHitObjectIndex cursor and
     //nothing else. They deliberately do NOT bump: the cursor is playback bookkeeping no consumer
-    //observes, and these run once per frame - publishing here would invalidate every reader of
-    //`tracks` at frame rate for something none of them can see. Same classification as
+    //observes, and they were made to run once per frame - publishing here would invalidate every
+    //reader of `tracks` at frame rate for something none of them can see. Same classification as
     //RecordedSong.notes in the plan's signal inventory.
+    //
+    //NOTHING IN THE APP CALLS THEM. The VSRG Player spawned its drawn notes with them until it
+    //came to build every note of a run once, sorted by time, and read them as a window
+    //(VsrgPlayerRenderer.notes): tickPlayback returned new arrays on every frame, and spawned a
+    //note that is out of order in its track late (see moveHitObject).
     startPlayback(timestamp: number) {
         this.#tracks.forEach(track => track.startPlayback(timestamp))
     }
@@ -440,11 +917,14 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
     }
 
     addTrack(instrument?: InstrumentName) {
-        const track = new VsrgTrack(instrument ?? "DunDun")
-        track.color = this.nextTrackColor()
-        this.#tracks.push(track)
-        this.#bumpStructure()
-        return track
+        return this.#asStep('addTrack', NO_PLACE, () => {
+            const track = new VsrgTrack(instrument ?? "DunDun")
+            track.color = this.nextTrackColor()
+            this.#tracks.push(track)
+            this.#rec({kind: 'trackInserted', index: this.#tracks.length - 1, track})
+            this.#bumpStructure()
+            return track
+        })
     }
 
     /**
@@ -462,12 +942,68 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      * both sides at the instant of the change, so it hands the old identity down with the track.
      * Omitting it means "nothing about the instrument's identity moved" (a colour, alias, volume
      * or mute edit), which is why it is optional rather than required.
+     *
+     * UNDO: it records what it can see - a different track object installed at `index` (as the
+     * old one removed and the new one inserted) and the Note Number rewrite. The in-place edit
+     * made BEFORE the call is invisible to it, which is why setTrackField exists: with a history
+     * attached, edit a track through that instead.
      */
     setTrack(index: number, track: VsrgTrack, previousInstrument?: VsrgTrackInstrumentIdentity) {
-        if (this.#tracks[index] === undefined) return
-        this.#tracks[index] = track
-        if (previousInstrument) this.#rewriteForInstrumentChange(index, previousInstrument)
-        this.#bumpStructure()
+        this.#asStep('setTrack', NO_PLACE, () => {
+            const current = this.#tracks[index]
+            if (current === undefined) return
+            if (current !== track) {
+                this.#tracks[index] = track
+                this.#rec({kind: 'trackRemoved', index, track: current})
+                this.#rec({kind: 'trackInserted', index, track})
+            }
+            if (previousInstrument) this.#rewriteForInstrumentChange(index, previousInstrument)
+            this.#bumpStructure()
+        })
+    }
+
+    /**
+     * Edit one track - its colour, and its instrument's name, alias, Basepoint override, volume
+     * and Instrument Settings - as ONE recorded Step. Reads every old value BEFORE writing, which is
+     * what the in-place edit + setTrack path cannot do.
+     *
+     * The instrument is REPLACED, never edited in place: a new InstrumentData carrying the patch
+     * goes onto the track, so the one it replaces can wait in the Step by reference, unchanged.
+     * Inside a group (a volume slider dragged from press to release) the repeated replacements
+     * fold into one record, the first instrument before and the last after.
+     *
+     * An instrument change does what setTrack(index, track, previousInstrument) does: a new NAME
+     * starts the new instrument on its own default settings unless the patch carries settings
+     * (ADR-0018, as InstrumentData.withInstrument), and a new name or Basepoint override rewrites
+     * the track's Note Numbers at the OLD effective Basepoint (#rewriteForInstrumentChange).
+     *
+     * Publishes `structure` once when anything changed, which is what rebuilds the canvas's
+     * per-colour textures, and nothing for a patch that matches what the track already has (a
+     * slider re-emitting its value). An index that addresses no track does nothing.
+     */
+    setTrackField(index: number, patch: VsrgTrackPatch) {
+        this.#asStep('setTrackField', NO_PLACE, () => {
+            const track = this.#tracks[index]
+            if (track === undefined) return
+            const {color, ...instrumentPatch} = patch
+            let changed = false
+            if (color !== undefined && color !== track.color) {
+                this.#writeTrackField(track, 'color', color)
+                changed = true
+            }
+            const previous = track.instrument
+            const edit = instrumentEdit(previous, instrumentPatch)
+            if (edit !== null) {
+                const next = previous.clone().set(edit)
+                if (edit.name !== undefined && edit.name !== previous.name && edit.settings === undefined) {
+                    next.set({settings: {}})
+                }
+                this.#writeTrackField(track, 'instrument', next)
+                this.#rewriteForInstrumentChange(index, {name: previous.name, pitch: previous.pitch})
+                changed = true
+            }
+            if (changed) this.#bumpStructure()
+        })
     }
 
     /**
@@ -506,7 +1042,7 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
             for (const number of rewritten) {
                 if (!deduped.includes(number)) deduped.push(number)
             }
-            hitObject.notes = deduped
+            this.#writeHitObjectField(hitObject, 'notes', deduped)
         }
     }
 
@@ -543,12 +1079,12 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         const unchanged = valid.length === this.breakpoints.length
             && valid.every((breakpoint, i) => breakpoint === this.breakpoints[i])
         if (unchanged) return
-        this.breakpoints = valid
+        this.#writeArray('breakpoints', valid)
     }
 
     /** Re-apply the breakpoint invariant to whatever is currently stored. */
     validateBreakpoints() {
-        this.#installBreakpoints(this.breakpoints)
+        this.#asStep('validateBreakpoints', NO_PLACE, () => this.#installBreakpoints(this.breakpoints))
     }
 
     /**
@@ -558,10 +1094,12 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      * that was invisible at this call site and one refactor away from disappearing.
      */
     setBreakpoint(timestamp: number, set: boolean) {
-        const has = this.breakpoints.includes(timestamp)
-        this.#installBreakpoints(set
-            ? (has ? this.breakpoints : [...this.breakpoints, timestamp])
-            : this.breakpoints.filter(breakpoint => breakpoint !== timestamp))
+        this.#asStep('setBreakpoint', timestamp, () => {
+            const has = this.breakpoints.includes(timestamp)
+            this.#installBreakpoints(set
+                ? (has ? this.breakpoints : [...this.breakpoints, timestamp])
+                : this.breakpoints.filter(breakpoint => breakpoint !== timestamp))
+        })
     }
 
     getClosestBreakpoint(timestamp: number, direction: -1 | 1) {
@@ -602,11 +1140,13 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
     }
 
     removeHitObjectsBetween(start: number, end: number, key?: number) {
-        let removed = false
-        this.#tracks.forEach(track => {
-            if (track.removeObjectsBetween(start, end, key)) removed = true
+        this.#asStep('removeHitObjectsBetween', Math.min(start, end), () => {
+            let removed = false
+            this.#tracks.forEach(track => {
+                if (this.#editHitObjects(track, () => track.removeObjectsBetween(start, end, key))) removed = true
+            })
+            if (removed) this.#bumpStructure()
         })
-        if (removed) this.#bumpStructure()
     }
 
     getHitObjectInTrack(trackIndex: number, timestamp: number, index: number) {
@@ -614,16 +1154,19 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
     }
 
     addHitObjectInTrack(trackIndex: number, hitObject: VsrgHitObject) {
-        this.#tracks[trackIndex].addHitObject(hitObject)
-        this.#bumpStructure()
+        this.#asStep('addHitObjectInTrack', hitObject.timestamp, () => {
+            const track = this.#tracks[trackIndex]
+            this.#editHitObjects(track, () => track.addHitObject(hitObject))
+            this.#bumpStructure()
+        })
     }
 
     createHitObjectInTrack(trackIndex: number, timestamp: number, index: number) {
-        return this.#createHitObject(trackIndex, timestamp, index, false)
+        return this.#asStep('createHitObjectInTrack', timestamp, () => this.#createHitObject(trackIndex, timestamp, index, false))
     }
 
     createHeldHitObject(trackIndex: number, timestamp: number, index: number) {
-        return this.#createHitObject(trackIndex, timestamp, index, true)
+        return this.#asStep('createHeldHitObject', timestamp, () => this.#createHitObject(trackIndex, timestamp, index, true))
     }
 
     /**
@@ -638,6 +1181,10 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      * already held writes `isHeld` and bumps `structure`; every other combination returns the object
      * untouched and stays silent. `duration` is a separate signal and publishes on any of these
      * paths when the click lands past the end of the song.
+     *
+     * A new hit object gets its `isHeld` BEFORE it joins the track (what VsrgTrack.createHitObjectAt
+     * then the flag did, in the other order): an object nobody can reach yet needs no record of its
+     * own field, so the Step holds one array pair rather than that and a field write.
      */
     #createHitObject(trackIndex: number, timestamp: number, index: number, held: boolean) {
         //the lookup first, so a bad trackIndex throws BEFORE anything is written - the old
@@ -646,23 +1193,43 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         const track = this.#tracks[trackIndex]
         const existing = track.getHitObjectAt(timestamp, index)
         //placing past the end grows the timeline (an equal write publishes nothing on its own)
-        if (timestamp > this.duration) this.duration = timestamp
+        if (timestamp > this.duration) this.#writeField('duration', timestamp)
         if (existing !== null) {
             if (!held || existing.isHeld) return existing
-            existing.isHeld = true
+            this.#writeHitObjectField(existing, 'isHeld', true)
             this.#bumpStructure()
             return existing
         }
-        const hitObject = track.createHitObjectAt(timestamp, index)
+        const hitObject = new VsrgHitObject(index, timestamp)
         hitObject.isHeld = held
+        this.#editHitObjects(track, () => track.addHitObject(hitObject))
         this.#bumpStructure()
         return hitObject
     }
 
+    /**
+     * Set the tail of a held hit object the song owns, and remove every hit object the tail now
+     * covers on that lane - in this track AND in the others, in the same Step, so one undo brings
+     * all of them back as the very objects they were. A negative `duration` is a tail dragged
+     * BEFORE the head: the object then starts where the tail ends.
+     */
     setHeldHitObjectTail(trackIndex: number, hitObject: VsrgHitObject, duration: number) {
-        this.#tracks.forEach((t, i) => i !== trackIndex && t.removeObjectsBetween(hitObject.timestamp, hitObject.timestamp + duration, hitObject.index))
-        this.#tracks[trackIndex].setHeldHitObjectTail(hitObject, duration)
-        this.#bumpStructure()
+        this.#asStep('setHeldHitObjectTail', hitObject.timestamp, () => {
+            const start = hitObject.timestamp
+            const removeBound = start + duration
+            this.#tracks.forEach((t, i) => {
+                if (i !== trackIndex) this.#editHitObjects(t, () => t.removeObjectsBetween(start, removeBound, hitObject.index))
+            })
+            const track = this.#tracks[trackIndex]
+            this.#editHitObjects(track, () => track.removeCoveredBy(hitObject, duration))
+            if (duration < 0) {
+                this.#writeHitObjectField(hitObject, 'holdDuration', Math.abs(duration))
+                this.#writeHitObjectField(hitObject, 'timestamp', removeBound)
+            } else {
+                this.#writeHitObjectField(hitObject, 'holdDuration', duration)
+            }
+            this.#bumpStructure()
+        })
     }
 
     /**
@@ -674,18 +1241,26 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      * already had - pass an object this song owns.
      *
      * It deliberately does NOT re-sort the track, which is exactly what the direct field writes it
-     * replaced did (or rather did not). The consequence is pre-existing and worth knowing:
-     * VsrgTrack.tickPlayback walks hitObjects in ARRAY order and stops at the first one past the
-     * cursor, so a hit object dragged out of order can be skipped by the composer's playback
-     * preview until something adds a hit object to that track (VsrgTrack.addHitObject sorts) - a
-     * save/reload does not, since neither serialize nor deserialize reorders. Sorting here would be
-     * a behaviour change, not a reactivity one, so it is written down rather than slipped in.
+     * replaced did (or rather did not). A hit object dragged out of order stays so until something
+     * adds a hit object to that track (VsrgTrack.addHitObject sorts) - a save/reload does not,
+     * since neither serialize nor deserialize reorders - so whatever reads a track has to take it
+     * as it comes. VsrgTrack.tickPlayback walks hitObjects in ARRAY order and stops at the first
+     * one past the cursor, so it spawns such an object late; the VSRG Player, which used it, now
+     * sorts a run's notes itself, and the VSRG Composer's canvas scans every object. Sorting here
+     * would be a behaviour change, not a reactivity one, so it is written down rather than slipped
+     * in.
+     *
+     * UNDO: inside a group (a drag, from the press that picks the object up to its release) every
+     * call folds into one record per field - see #rec.
      */
     moveHitObject(hitObject: VsrgHitObject, timestamp: number, index: number) {
+        //before the Step: this runs per pointermove, and a call that moves nothing opens nothing
         if (hitObject.timestamp === timestamp && hitObject.index === index) return
-        hitObject.timestamp = timestamp
-        hitObject.index = index
-        this.#bumpStructure()
+        this.#asStep('moveHitObject', hitObject.timestamp, () => {
+            this.#writeHitObjectField(hitObject, 'timestamp', timestamp)
+            this.#writeHitObjectField(hitObject, 'index', index)
+            this.#bumpStructure()
+        })
     }
 
     /**
@@ -695,28 +1270,42 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      *  - it runs once per frame for as long as the key is held, so a bump here would invalidate
      *    every reader of `tracks` at frame rate;
      *  - what shows the growing tail is the canvas, and during playback the canvas already redraws
-     *    on its own ThrottledEventLoop tick (VsrgComposerRenderer.handleTick -> moveTo -> draw),
-     *    so a publish would buy a SECOND draw per frame, not a first one.
+     *    on every frame of its FrameLoop (VsrgComposerRenderer.onFrame -> moveTo -> draw), so a
+     *    publish would buy only a re-run of the canvas's $effect per frame - a capture of the song
+     *    and an update() - for a draw that was happening anyway.
+     *
+     * It RECORDS, though: inside the group the page opens for the held key (or the take), every
+     * frame folds into the same two records, so undo returns the object as it was before the hold.
      *
      * See #bumpStructure for the other methods here that reach the graph without publishing.
      */
     extendHeldHitObject(hitObject: VsrgHitObject, holdDuration: number) {
-        hitObject.holdDuration = holdDuration
-        hitObject.isHeld = true
+        this.#asStep('extendHeldHitObject', hitObject.timestamp, () => {
+            this.#writeHitObjectField(hitObject, 'holdDuration', holdDuration)
+            this.#writeHitObjectField(hitObject, 'isHeld', true)
+        })
     }
 
     /** Toggle one Note Number on a hit object the song owns (the mini keyboard's edit). */
     toggleNoteInHitObject(hitObject: VsrgHitObject, note: number) {
-        hitObject.toggleNote(note)
-        this.#bumpStructure()
+        this.#asStep('toggleNoteInHitObject', hitObject.timestamp, () => {
+            this.#writeHitObjectField(hitObject, 'notes', hitObject.toggledNotes(note))
+            this.#bumpStructure()
+        })
     }
 
     removeHitObjectInTrack(trackIndex: number, hitObject: VsrgHitObject) {
-        if (this.#tracks[trackIndex].removeHitObject(hitObject)) this.#bumpStructure()
+        this.#asStep('removeHitObjectInTrack', hitObject.timestamp, () => {
+            const track = this.#tracks[trackIndex]
+            if (this.#editHitObjects(track, () => track.removeHitObject(hitObject))) this.#bumpStructure()
+        })
     }
 
     removeHitObjectInTrackAtTimestamp(trackIndex: number, timestamp: number, index: number) {
-        if (this.#tracks[trackIndex].removeHitObjectAt(timestamp, index)) this.#bumpStructure()
+        this.#asStep('removeHitObjectInTrackAtTimestamp', timestamp, () => {
+            const track = this.#tracks[trackIndex]
+            if (this.#editHitObjects(track, () => track.removeHitObjectAt(timestamp, index))) this.#bumpStructure()
+        })
     }
 
     /**
@@ -730,9 +1319,13 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      * test/reactivePublish.test.ts and by test/vsrgSong.test.ts's deleteTrack block.
      */
     deleteTrack(index: number) {
-        if (this.#tracks[index] === undefined) return
-        this.#tracks.splice(index, 1)
-        this.#bumpStructure()
+        this.#asStep('deleteTrack', NO_PLACE, () => {
+            const track = this.#tracks[index]
+            if (track === undefined) return
+            this.#tracks.splice(index, 1)
+            this.#rec({kind: 'trackRemoved', index, track})
+            this.#bumpStructure()
+        })
     }
 
     /**
@@ -745,19 +1338,21 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      *    the each block reacts to.
      */
     setTrackModifier(index: number, patch: VsrgTrackModifierPatch) {
-        const current = this.trackModifiers[index]
-        if (current === undefined) return
-        const unchanged = Object.entries(patch)
-            .every(([key, value]) => current[key as keyof VsrgTrackModifierPatch] === value)
-        if (unchanged) return
-        const modifiers = [...this.trackModifiers]
-        modifiers[index] = new VsrgTrackModifier().set({
-            hidden: current.hidden,
-            muted: current.muted,
-            alias: current.alias,
-            ...patch,
+        this.#asStep('setTrackModifier', NO_PLACE, () => {
+            const current = this.trackModifiers[index]
+            if (current === undefined) return
+            const unchanged = Object.entries(patch)
+                .every(([key, value]) => current[key as keyof VsrgTrackModifierPatch] === value)
+            if (unchanged) return
+            const modifiers = [...this.trackModifiers]
+            modifiers[index] = new VsrgTrackModifier().set({
+                hidden: current.hidden,
+                muted: current.muted,
+                alias: current.alias,
+                ...patch,
+            })
+            this.#writeArray('trackModifiers', modifiers)
         })
-        this.trackModifiers = modifiers
     }
 
     /**
@@ -784,7 +1379,37 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
     }
 
     changeKeys(keys: VsrgSongKeys) {
-        this.keys = keys
+        this.#asStep('changeKeys', NO_PLACE, () => this.#writeField('keys', keys))
+    }
+
+    /**
+     * A Basepoint change as ONE edit (ADR-0007, and ComposedSong.changeBasepoint's twin): the
+     * Basepoint moves AND every hit object that follows it moves by the interval, in one Step. The
+     * page used to write `pitch` and then call applyBasepointChange with both ends, an edit split
+     * over two statements that no history could record as one; this reads the old end off the song.
+     *
+     * `scope`:
+     *  - `'song'`: the song's Basepoint. Only tracks WITHOUT an override follow it.
+     *  - a track index: that track's override, `''` clearing it back to the song's. That is an
+     *    instrument edit, so it is setTrackField's `{pitch}` - which rewrites the track at the OLD
+     *    effective Basepoint, as the track panel's Basepoint select does today through setTrack.
+     *
+     * Publishes `pitch` (song scope) and `structure` only when something moved.
+     */
+    changeBasepoint(scope: 'song', pitch: Pitch): void
+    changeBasepoint(scope: number, pitch: Pitch | ''): void
+    changeBasepoint(scope: 'song' | number, pitch: Pitch | '') {
+        this.#asStep('changeBasepoint', NO_PLACE, () => {
+            if (scope !== 'song') {
+                this.setTrackField(scope, {pitch})
+                return
+            }
+            //the overloads keep '' out of the song scope; a caller that casts past them changes nothing
+            if (pitch === '') return
+            const oldPitch = this.pitch
+            this.#writeField('pitch', pitch)
+            this.applyBasepointChange('song', oldPitch, pitch)
+        })
     }
 
     /**
@@ -796,21 +1421,26 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      * Hit objects keep their numbers in a bare array and follow VsrgHitObject's assign-never-mutate
      * convention, so this ASSIGNS a fresh array per object (rewriteNumbersForBasepoint) rather than
      * editing in place. Publishes nothing when nothing moved.
+     *
+     * Kept public for the page's two-statement edit until it moves to changeBasepoint, which is
+     * this plus the field write as one Step. It records the note half on its own.
      */
     applyBasepointChange(scope: 'song' | number, oldPitch: Pitch, newPitch: Pitch) {
-        const delta = basepointDelta(oldPitch, newPitch)
-        if (delta === 0) return
-        let changed = false
-        this.#tracks.forEach((track, trackIndex) => {
-            const follows = scope === 'song' ? !track.instrument.pitch : trackIndex === scope
-            if (!follows) return
-            for (const hitObject of track.hitObjects) {
-                if (hitObject.notes.length === 0) continue
-                hitObject.notes = rewriteNumbersForBasepoint(hitObject.notes, delta)
-                changed = true
-            }
+        this.#asStep('applyBasepointChange', NO_PLACE, () => {
+            const delta = basepointDelta(oldPitch, newPitch)
+            if (delta === 0) return
+            let changed = false
+            this.#tracks.forEach((track, trackIndex) => {
+                const follows = scope === 'song' ? !track.instrument.pitch : trackIndex === scope
+                if (!follows) return
+                for (const hitObject of track.hitObjects) {
+                    if (hitObject.notes.length === 0) continue
+                    this.#writeHitObjectField(hitObject, 'notes', rewriteNumbersForBasepoint(hitObject.notes, delta))
+                    changed = true
+                }
+            })
+            if (changed) this.#bumpStructure()
         })
-        if (changed) this.#bumpStructure()
     }
 
     serialize(): SerializedVsrgSong {
@@ -877,6 +1507,8 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         clone.initTracksForConstruction(this.tracks.map(track => track.clone()))
         clone.library = copySongLibrary(this.library)
         copyHistory(this, clone)
+        //and NO undo history (`history` stays null): a clone is a song nobody is editing yet, so
+        //everything done to it - toOtherGame's instrument swaps above all - records nothing
         return clone
     }
 }
@@ -928,6 +1560,51 @@ export class VsrgTrackModifier {
     }
 }
 
+function byTimestamp(a: VsrgHitObject, b: VsrgHitObject) {
+    return a.timestamp - b.timestamp
+}
+
+/** A copy of `items` without the element at `index` - Array.prototype.toSpliced, which iOS 15 lacks. */
+function withoutIndex<T>(items: T[], index: number): T[] {
+    return [...items.slice(0, index), ...items.slice(index + 1)]
+}
+
+/**
+ * The part of a track patch that changes its instrument: every key the patch defines, or null
+ * when none of them differs from what `instrument` has. Instrument Settings compare key by key,
+ * since the panel hands over a new map on every edit.
+ */
+function instrumentEdit(instrument: InstrumentData, patch: Omit<VsrgTrackPatch, 'color'>): Omit<VsrgTrackPatch, 'color'> | null {
+    const edit: Omit<VsrgTrackPatch, 'color'> = {}
+    let changed = false
+    if (patch.name !== undefined) {
+        edit.name = patch.name
+        if (patch.name !== instrument.name) changed = true
+    }
+    if (patch.alias !== undefined) {
+        edit.alias = patch.alias
+        if (patch.alias !== instrument.alias) changed = true
+    }
+    if (patch.pitch !== undefined) {
+        edit.pitch = patch.pitch
+        if (patch.pitch !== instrument.pitch) changed = true
+    }
+    if (patch.volume !== undefined) {
+        edit.volume = patch.volume
+        if (patch.volume !== instrument.volume) changed = true
+    }
+    if (patch.settings !== undefined) {
+        edit.settings = patch.settings
+        if (!sameSettings(instrument.settings, patch.settings)) changed = true
+    }
+    return changed ? edit : null
+}
+
+function sameSettings(a: InstrumentSettingValues, b: InstrumentSettingValues): boolean {
+    const keys = Object.keys(a)
+    return keys.length === Object.keys(b).length && keys.every(key => key in b && a[key] === b[key])
+}
+
 interface SerializedVsrgTrack {
     instrument: SerializedInstrumentData
     hitObjects: SerializedVsrgHitObject[]
@@ -935,7 +1612,20 @@ interface SerializedVsrgTrack {
 }
 
 export class VsrgTrack {
+    /**
+     * Replaced whole by VsrgSong.setTrackField, never edited in place there: an undo Step holds
+     * the instrument it replaced by reference (ADR-0030).
+     */
     instrument: InstrumentData
+    /**
+     * COPY-ON-WRITE (ADR-0030): every method below that changes which hit objects the track holds,
+     * or their order, ASSIGNS a new array and leaves the old one exactly as it was. The song's undo
+     * keeps both arrays of an edit by reference (VsrgSong.#editHitObjects), so restoring one
+     * restores the exact order - the unsorted order moveHitObject leaves included - with no record
+     * of what a sort did. An in-place push, splice or sort on an array the history holds would
+     * rewrite a past state. The cost is one array copy per edit, where an add already sorted the
+     * whole array. Construction paths (deserialize, clone, the generator) build theirs as they like.
+     */
     hitObjects: VsrgHitObject[]
     color: string = '#FFFFFF'
     private lastPlayedHitObjectIndex: number = -1
@@ -983,7 +1673,8 @@ export class VsrgTrack {
     }
 
     sortTrack() {
-        this.hitObjects.sort((a, b) => a.timestamp - b.timestamp)
+        //a copy sorted, not the array sorted in place: see `hitObjects`
+        this.hitObjects = [...this.hitObjects].sort(byTimestamp)
     }
 
     getHitObjectAt(time: number, index: number) {
@@ -991,8 +1682,10 @@ export class VsrgTrack {
     }
 
     addHitObject(hitObject: VsrgHitObject) {
-        this.hitObjects.push(hitObject)
-        this.sortTrack()
+        //the same order the old push-then-sort gave: Array.prototype.sort is stable
+        const hitObjects = [...this.hitObjects, hitObject]
+        hitObjects.sort(byTimestamp)
+        this.hitObjects = hitObjects
     }
 
     createHitObjectAt(time: number, index: number) {
@@ -1026,29 +1719,27 @@ export class VsrgTrack {
         return removed
     }
 
-    setHeldHitObjectTail(hitObject: VsrgHitObject, duration: number) {
-        const removeBound = hitObject.timestamp + duration
-        const toRemove = this.getObjectsBetween(hitObject.timestamp, removeBound, hitObject.index)
+    /**
+     * The removal half of a hold's tail (VsrgSong.setHeldHitObjectTail, which writes the hit
+     * object's own fields itself so that they are recorded): every OTHER hit object on its lane
+     * that the tail of `duration` covers, a negative one reaching back before the head.
+     */
+    removeCoveredBy(hitObject: VsrgHitObject, duration: number) {
+        const toRemove = this.getObjectsBetween(hitObject.timestamp, hitObject.timestamp + duration, hitObject.index)
         toRemove.forEach(x => x !== hitObject && this.removeHitObjectAt(x.timestamp, x.index))
-        if (duration < 0) {
-            hitObject.holdDuration = Math.abs(duration)
-            hitObject.timestamp = removeBound
-        } else {
-            hitObject.holdDuration = duration
-        }
     }
 
     removeHitObject(hitObject: VsrgHitObject): boolean {
         const index = this.hitObjects.indexOf(hitObject)
         if (index === -1) return false
-        this.hitObjects.splice(index, 1)
+        this.hitObjects = withoutIndex(this.hitObjects, index)
         return true
     }
 
     removeHitObjectAt(time: number, index: number): boolean {
         const indexOf = this.hitObjects.findIndex(x => x.timestamp === time && x.index === index)
         if (indexOf === -1) return false
-        this.hitObjects.splice(indexOf, 1)
+        this.hitObjects = withoutIndex(this.hitObjects, indexOf)
         return true
     }
 
@@ -1107,9 +1798,17 @@ export class VsrgHitObject {
     }
 
     toggleNote(note: number) {
-        const exists = this.notes.find(x => x === note)
-        if (exists !== undefined) return this.removeNote(note)
-        this.setNote(note)
+        this.notes = this.toggledNotes(note)
+    }
+
+    /**
+     * What `notes` becomes when `note` is toggled, as a NEW array (or the same one, never edited).
+     * VsrgSong.toggleNoteInHitObject writes it through its recorded field write.
+     */
+    toggledNotes(note: number): number[] {
+        const index = this.notes.indexOf(note)
+        if (index === -1) return [...this.notes, note]
+        return withoutIndex(this.notes, index)
     }
 
     setNote(note: number) {
@@ -1117,11 +1816,11 @@ export class VsrgHitObject {
         this.notes = [...this.notes, note]
     }
 
+    //assigns a copy and never splices `notes`: an undo Step may hold the old array (ADR-0030)
     removeNote(note: number) {
         const index = this.notes.indexOf(note)
         if (index === -1) return
-        this.notes.splice(index, 1)
-        this.notes = [...this.notes]
+        this.notes = withoutIndex(this.notes, index)
     }
 
     clone(): VsrgHitObject {

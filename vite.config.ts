@@ -194,7 +194,10 @@ const plugins = lazyPlugins(() => {
       // constant silently disables that recovery; scripts/commentOnlyCheck.js and
       // scripts/classAttrCheck.js do pin it deliberately, to prove two builds of identical source
       // are byte-identical. The 'dev' fallback only applies to a bare `vite build`/`vite dev`.
-      version: { name: process.env.BUILD_VERSION_NAME || 'dev' },
+      // pollInterval: how often an open page asks whether a newer version is out, beside asking
+      // when it is shown again or focused (Kit's own default is an hour); a change of page then
+      // loads the new version (src/lib/newVersion.ts). version.json is a static file: no Worker runs.
+      version: { name: process.env.BUILD_VERSION_NAME || 'dev', pollInterval: 10 * 60 * 1000 },
 
       // Cloudflare Workers with static assets (wrangler.jsonc). Every page that prerenders is written
       // as a static asset, served without running the Worker; the Worker renders the rest on the
@@ -264,6 +267,13 @@ const plugins = lazyPlugins(() => {
   }
   return list;
 });
+
+// BUILD_SOURCE_MAPS=hidden, which scripts/buildApp.js sets: a source map beside each file of the
+// browser's code under _app/immutable, and no comment in the code that points at it, so no browser
+// asks for one. buildApp.js then moves the maps out of what is deployed (scripts/buildMaps.js), for
+// scripts/readStack.js to read an Error Report's stack with. `vp dev`, the tests and a bare
+// `vp build` write none.
+const hiddenSourceMaps = process.env.BUILD_SOURCE_MAPS === 'hidden';
 
 export default defineConfig({
   // `vp dev`, `vp build` and `vp preview` at the workspace root target the app itself
@@ -435,6 +445,12 @@ export default defineConfig({
     ],
   },
   plugins,
+  // The build's CSS minifier (Lightning CSS, at Vite's default target of Safari 16.4) rewrote every
+  // `max-width` media query as range syntax (`width<=920px`), which Safari reads only from 16.4: on
+  // iOS 15 the phone and portrait layouts never applied. 128 is Lightning CSS's
+  // Features.MediaRangeSyntax (lightningcss is not a dependency of the App), which `include` always
+  // writes as `min-`/`max-` features, the one range query of the source with them.
+  css: { lightningcss: { include: 128 } },
   worker: {
     format: 'es',
   },
@@ -443,13 +459,19 @@ export default defineConfig({
   // package's `main` unless told to. A dependency of a dependency that has only `main` (q, under
   // @insertish/zangodb) is then left as a bare `require`, and every page answers 500.
   environments: {
-    ssr: { optimizeDeps: { rolldownOptions: { resolve: { mainFields: ['module', 'main'] } } } },
+    ssr: {
+      optimizeDeps: { rolldownOptions: { resolve: { mainFields: ['module', 'main'] } } },
+      // A build by scripts/buildApp.js (BUILD_SOURCE_MAPS, below) writes no maps of the Worker's
+      // code, which Kit writes otherwise: nothing reads them.
+      ...(hiddenSourceMaps && { build: { sourcemap: false } }),
+    },
     // The client only: the server and the service worker load no root layout. Vite appends Kit's
     // own groups to these. A higher priority claims a module first; Kit's `sveltekit-manifest`
     // group, at the default 0, stays ahead of them all. No `maxSize`: splitting the root layout's
     // chunk made the pieces import each other in a cycle.
     client: {
       build: {
+        ...(hiddenSourceMaps && { sourcemap: 'hidden' as const }),
         rolldownOptions: {
           output: {
             codeSplitting: {

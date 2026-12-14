@@ -13,6 +13,8 @@
  */
 import type { MusicService } from '../sync/service';
 import type {
+  Author,
+  AuthorFindInput,
   AuthorPage,
   AuthorPageInput,
   LibraryFileInput,
@@ -242,6 +244,11 @@ export interface MusicAppService extends MusicService {
       get(
         input: AuthorPageInput
       ): Promise<Answer<AuthorPage, 'CURSOR_NOT_VALID' | 'AUTHOR_NOT_FOUND'>>;
+      /**
+       * The author with a handle now, while their page is shown, for a search of "@handle" alone
+       * to open it; AUTHOR_NOT_FOUND for any other handle.
+       */
+      find(input: AuthorFindInput): Promise<Answer<Author, 'AUTHOR_NOT_FOUND'>>;
     };
     /**
      * A Synced Song read through its Share Link [0047], live, with no Reader Pass and no Listening

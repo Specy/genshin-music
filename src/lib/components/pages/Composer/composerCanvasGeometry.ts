@@ -603,6 +603,8 @@ export function composerCanvasSize(input: {
  *    `100vh`, and an overflowing child cannot grow an absolutely positioned box with a definite
  *    height. `vh` and not `dvh`/`svh` for that reason: on mobile the JS value is the UA's `lvh`
  *    under either URL-bar convention, and `dvh` would shrink the placeholder by the bar's 25-45px.
+ *    This holds in landscape only: upright, App.css's portrait shell floors the root at `100dvh`
+ *    instead, and the composer is a landscape page (upright it is behind the rotate warning).
  *  - `...getBoundingClientRect().width` is the ICB width, which is `100vw` MINUS a classic root
  *    scrollbar. The composer route has none (`.composer-grid`'s height is driven by
  *    `.composer-left-control { height: calc(100vh - 5rem) }` and every other child of `.app` is out

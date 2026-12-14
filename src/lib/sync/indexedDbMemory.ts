@@ -29,6 +29,14 @@ const VERSION = 3;
 const DEVICE_KEY = 'device';
 type StoreName = 'songs' | 'writes' | 'folders' | 'accounts' | 'device';
 
+/** A transaction refused because the browser closed the connection: asked again on a new one. */
+class ConnectionClosed extends Error {
+  constructor(readonly cause: DOMException) {
+    super(cause.message);
+    this.name = 'ConnectionClosed';
+  }
+}
+
 /** The name of a game's database of sync: one for each game, as each has its own sign-in. */
 export function syncDatabaseName(storageId: string): string {
   return `${storageId}_sync`;
@@ -43,12 +51,37 @@ export interface IndexedDbMemoryOptions {
   readonly replaced?: () => void;
 }
 
+/** What the memory says of itself, beside what sync asks of it. */
+export interface WatchedMemory {
+  /**
+   * What was asked of the database and has no answer yet, each with the seconds it has waited
+   * ("open 12 s", "read device 3 s"): for a start that does not read the device, so that it can
+   * say what it waits on (./firstReadWatch.ts). `now` is the time to count from, Date.now's.
+   */
+  waiting(now?: number): string[];
+}
+
 export function indexedDbSyncMemory(
   name: string,
   { factory = indexedDB, replaced: onReplaced }: IndexedDbMemoryOptions = {}
-): SyncMemory {
+): SyncMemory & WatchedMemory {
   let opened: Promise<IDBDatabase> | null = null;
+  /** The connection `opened` gave, once it has: the one a close by the browser lets go of. */
+  let connection: IDBDatabase | null = null;
   let replaced = false;
+  /** What was asked of the database and is not answered yet, with when it was asked (waiting). */
+  const asked = new Set<{ readonly what: string; readonly since: number }>();
+  /** Whether the open under way was told that another connection holds the database. */
+  let held = false;
+
+  /** `ask`, noted as `what` until the database answers it, well or not. */
+  function noted<T>(what: string, ask: Promise<T>): Promise<T> {
+    const entry = { what, since: Date.now() };
+    asked.add(entry);
+    const answered = () => void asked.delete(entry);
+    ask.then(answered, answered);
+    return ask;
+  }
 
   function replace(): MemoryReplaced {
     replaced = true;
@@ -58,61 +91,118 @@ export function indexedDbSyncMemory(
 
   function open(): Promise<IDBDatabase> {
     if (replaced) return Promise.reject(replace());
-    opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = factory.open(name, VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        // Any older database is a developer's, from before the first published version: made anew.
-        for (const store of [...db.objectStoreNames]) db.deleteObjectStore(store);
-        db.createObjectStore('songs', { keyPath: 'id' });
-        db.createObjectStore('writes', { keyPath: 'id' });
-        db.createObjectStore('folders', { keyPath: 'id' });
-        db.createObjectStore('accounts', { keyPath: 'profile' });
-        db.createObjectStore('device');
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        // A later build asks for another version: this tab lets go, and writes nothing more.
-        db.onversionchange = () => {
-          replace();
-          db.close();
-          opened = null;
+    opened ??= noted(
+      'open',
+      new Promise<IDBDatabase>((resolve, reject) => {
+        const request = factory.open(name, VERSION);
+        held = false;
+        // Only noted, for waiting(): the open waits on as it did, until the other connection closes.
+        request.onblocked = () => {
+          held = true;
         };
-        resolve(db);
-      };
-      request.onerror = () => {
-        opened = null;
-        // The database is of a later version already: a newer build opened it first.
-        if (request.error?.name === 'VersionError') reject(replace());
-        else reject(request.error);
-      };
-    });
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          // Any older database is a developer's, from before the first published version: made anew.
+          for (const store of [...db.objectStoreNames]) db.deleteObjectStore(store);
+          db.createObjectStore('songs', { keyPath: 'id' });
+          db.createObjectStore('writes', { keyPath: 'id' });
+          db.createObjectStore('folders', { keyPath: 'id' });
+          db.createObjectStore('accounts', { keyPath: 'profile' });
+          db.createObjectStore('device');
+        };
+        request.onsuccess = () => {
+          const db = request.result;
+          connection = db;
+          // A later build asks for another version: this tab lets go, and writes nothing more.
+          db.onversionchange = () => {
+            replace();
+            db.close();
+            opened = null;
+          };
+          // The browser closed it (Safari can, as a page is hidden or kept to go back to): the next
+          // call opens the database again rather than failing on this connection for good.
+          db.onclose = () => forget(db);
+          resolve(db);
+        };
+        request.onerror = () => {
+          opened = null;
+          // The database is of a later version already: a newer build opened it first.
+          if (request.error?.name === 'VersionError') reject(replace());
+          else reject(request.error);
+        };
+      })
+    );
     return opened;
   }
 
-  /** A transaction of `store`, or MemoryReplaced once the database was let go. */
+  /** Lets go of `db`, if it is still the connection held, for the next call to open another. */
+  function forget(db: IDBDatabase) {
+    if (connection !== db) return;
+    connection = null;
+    opened = null;
+  }
+
+  /**
+   * A transaction of `store`, MemoryReplaced once the database was let go, or ConnectionClosed when
+   * the browser closed the connection before telling it (no close event yet).
+   */
   function transaction(db: IDBDatabase, store: StoreName, mode: IDBTransactionMode) {
     if (replaced) throw replace();
-    return db.transaction(store, mode);
+    try {
+      return db.transaction(store, mode);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'InvalidStateError')
+        throw new ConnectionClosed(error);
+      throw error;
+    }
+  }
+
+  /**
+   * What `ask` answers, asked of the database: once more on a connection opened anew if the one
+   * held was closed under it. `ask` starts its transaction at once, so a closed connection fails it
+   * before anything is read or written, and asking again changes nothing twice. A second close in a
+   * row fails with the browser's own error.
+   */
+  async function withDatabase<T>(ask: (db: IDBDatabase) => Promise<T>): Promise<T> {
+    const db = await open();
+    try {
+      return await ask(db);
+    } catch (error) {
+      if (!(error instanceof ConnectionClosed)) throw error;
+      forget(db);
+    }
+    try {
+      return await ask(await open());
+    } catch (error) {
+      throw error instanceof ConnectionClosed ? error.cause : error;
+    }
   }
 
   async function readAll<T>(store: StoreName, parse: (value: unknown) => T | undefined) {
-    const db = await open();
-    const values = await new Promise<unknown[]>((resolve, reject) => {
-      const request = transaction(db, store, 'readonly').objectStore(store).getAll();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
+    const values = await withDatabase((db) =>
+      noted(
+        `read all ${store}`,
+        new Promise<unknown[]>((resolve, reject) => {
+          const request = transaction(db, store, 'readonly').objectStore(store).getAll();
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        })
+      )
+    );
     return values.flatMap((value) => parse(value) ?? []);
   }
 
   async function read<T>(store: StoreName, key: string, parse: (value: unknown) => T | undefined) {
-    const db = await open();
-    const value = await new Promise<unknown>((resolve, reject) => {
-      const request = transaction(db, store, 'readonly').objectStore(store).get(key);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
+    const value = await withDatabase((db) =>
+      noted(
+        `read ${store}`,
+        new Promise<unknown>((resolve, reject) => {
+          const request = transaction(db, store, 'readonly').objectStore(store).get(key);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        })
+      )
+    );
     return parse(value);
   }
 
@@ -123,22 +213,26 @@ export function indexedDbSyncMemory(
     parse: (value: unknown) => T | undefined,
     changeOf: RecordChange<T>
   ): Promise<T | undefined> {
-    const db = await open();
-    return new Promise<T | undefined>((resolve, reject) => {
-      const changing = transaction(db, store, 'readwrite');
-      const objects = changing.objectStore(store);
-      let next: T | undefined;
-      const request = objects.get(key);
-      request.onsuccess = () => {
-        next = changeOf(parse(request.result));
-        if (next === undefined) objects.delete(key);
-        else if (store === 'device') objects.put(next, key);
-        else objects.put(next);
-      };
-      changing.oncomplete = () => resolve(next);
-      changing.onerror = () => reject(changing.error);
-      changing.onabort = () => reject(changing.error);
-    });
+    return withDatabase((db) =>
+      noted(
+        `write ${store}`,
+        new Promise<T | undefined>((resolve, reject) => {
+          const changing = transaction(db, store, 'readwrite');
+          const objects = changing.objectStore(store);
+          let next: T | undefined;
+          const request = objects.get(key);
+          request.onsuccess = () => {
+            next = changeOf(parse(request.result));
+            if (next === undefined) objects.delete(key);
+            else if (store === 'device') objects.put(next, key);
+            else objects.put(next);
+          };
+          changing.oncomplete = () => resolve(next);
+          changing.onerror = () => reject(changing.error);
+          changing.onabort = () => reject(changing.error);
+        })
+      )
+    );
   }
 
   return {
@@ -165,5 +259,10 @@ export function indexedDbSyncMemory(
       );
       return next ?? NEW_DEVICE_RECORD;
     },
+    waiting: (now = Date.now()) =>
+      [...asked].map(({ what, since }) => {
+        const step = what === 'open' && held ? 'open, held by another connection' : what;
+        return `${step} ${Math.max(0, Math.round((now - since) / 1000))} s`;
+      }),
   };
 }

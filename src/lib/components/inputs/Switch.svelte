@@ -53,6 +53,18 @@
     transition: transform 0.2s cubic-bezier(0, 0, 0.14, 0.88);
   }
 
+  /* Without color-mix (Safari before 16.2) the track and the knob would be drawn with no fill: the
+     track takes the primary a layer towards its text, the knob white. */
+  @supports not (color: color-mix(in srgb, red, red)) {
+    .switch-wrapper:not(.switch-wrapper-on) {
+      background-color: var(--primary-layer-20);
+    }
+
+    .switch-inner {
+      background-color: white;
+    }
+  }
+
   .switch-wrapper-on .switch-inner {
     transform: translateX(calc(2.5rem - 2 * var(--switch-inset) - var(--switch-knob)));
   }

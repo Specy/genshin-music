@@ -5,7 +5,7 @@
 // failure names the rule), then end to end through SettingsService and localStorage with the real
 // player settings, which is where a user's blob actually comes from.
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
-import {APP_NAME, INSTRUMENTS, PlayerSettings} from './imports'
+import {APP_NAME, INSTRUMENTS, PlayerSettings, VsrgComposerSettings, VsrgPlayerSettings} from './imports'
 import {reconcileSettings} from '../src/lib/core/Services/reconcileSettings'
 import {settingsService} from '../src/lib/core/Services/SettingsService'
 import {variantSettingOf} from '$lib/games/instrumentSettings'
@@ -249,5 +249,76 @@ describe('SettingsService loads player settings through the reconcile', () => {
         //the player resets this straight after loading; it must not write into the defaults
         settings.hidePracticeMode.value = true
         expect(PlayerSettings.data.hidePracticeMode.value).toBe(false)
+    })
+})
+
+/**
+ * Both VSRG pages had a "Max FPS" setting (`maxFps`, a select of 24..120, 48 by default) until the
+ * cap went (ADR-0028). Every blob saved before then still carries it. Removing a setting needs no
+ * `settingVersion` bump (ADR-0019): the stored key is dropped and the person's other choices load
+ * as they were, and the blob written back no longer has it.
+ */
+describe('SettingsService drops a stored maxFps and keeps every other VSRG setting', () => {
+    const MAX_FPS = {
+        type: 'select', songSetting: false, value: 120, options: [24, 30, 48, 60, 90, 120],
+    }
+
+    afterEach(() => vi.restoreAllMocks())
+
+    it('in the VSRG Composer\'s settings', () => {
+        const key = `${APP_NAME}_VsrgComposer_Settings`
+        localStorage.removeItem(key)
+        const data: Record<string, unknown> = JSON.parse(JSON.stringify(VsrgComposerSettings.data))
+        data.maxFps = {
+            ...MAX_FPS,
+            name: 'vsrg_composer_max_fps',
+            tooltip: 'vsrg_composer_max_fps_description',
+            category: 'editor_settings',
+        }
+        data.bpm = {...(data.bpm as object), value: 180}
+        data.isVertical = {...(data.isVertical as object), value: true}
+        data.scrollSnap = {...(data.scrollSnap as object), value: true}
+        localStorage.setItem(key, JSON.stringify({other: VsrgComposerSettings.other, data}))
+
+        const settings = settingsService.getVsrgComposerSettings()
+        expect(settings).not.toHaveProperty('maxFps')
+        expect(settings.bpm.value).toBe(180)
+        expect(settings.isVertical.value).toBe(true)
+        expect(settings.scrollSnap.value).toBe(true)
+        expect(Object.keys(settings).sort()).toEqual(Object.keys(VsrgComposerSettings.data).sort())
+        //written back without it, under the same version
+        const stored = JSON.parse(localStorage.getItem(key) ?? 'null')
+        expect(stored.other.settingVersion).toBe(VsrgComposerSettings.other.settingVersion)
+        expect(stored.data).not.toHaveProperty('maxFps')
+        expect(stored.data).toEqual(JSON.parse(JSON.stringify(settings)))
+        localStorage.removeItem(key)
+    })
+
+    it('in the VSRG Player\'s settings', () => {
+        const key = `${APP_NAME}_VsrgPlayer_Settings`
+        localStorage.removeItem(key)
+        const data: Record<string, unknown> = JSON.parse(JSON.stringify(VsrgPlayerSettings.data))
+        data.maxFps = {
+            ...MAX_FPS,
+            name: 'vsrg_player_max_fps',
+            tooltip: 'vsrg_player_max_fps_description',
+            category: 'player_settings',
+        }
+        data.scrollSpeed = {...(data.scrollSpeed as object), value: 2}
+        data.timingOffset = {...(data.timingOffset as object), value: 35}
+        data.missSounds = {...(data.missSounds as object), value: false}
+        localStorage.setItem(key, JSON.stringify({other: VsrgPlayerSettings.other, data}))
+
+        const settings = settingsService.getVsrgPlayerSettings()
+        expect(settings).not.toHaveProperty('maxFps')
+        expect(settings.scrollSpeed.value).toBe(2)
+        expect(settings.timingOffset.value).toBe(35)
+        expect(settings.missSounds.value).toBe(false)
+        expect(Object.keys(settings).sort()).toEqual(Object.keys(VsrgPlayerSettings.data).sort())
+        const stored = JSON.parse(localStorage.getItem(key) ?? 'null')
+        expect(stored.other.settingVersion).toBe(VsrgPlayerSettings.other.settingVersion)
+        expect(stored.data).not.toHaveProperty('maxFps')
+        expect(stored.data).toEqual(JSON.parse(JSON.stringify(settings)))
+        localStorage.removeItem(key)
     })
 })

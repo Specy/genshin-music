@@ -65,6 +65,15 @@ function browserFactory(): IDBFactory | null {
 
 export function shareNotesOf({ name, factory = browserFactory }: ShareNotesOptions): ShareNotes {
   let opened: Promise<IDBDatabase> | null = null;
+  /** The connection `opened` gave, once it has: the one a close by the browser lets go of. */
+  let connection: IDBDatabase | null = null;
+
+  /** Lets go of `db`, if it is still the connection held, for the next call to open another. */
+  function forget(db: IDBDatabase) {
+    if (connection !== db) return;
+    connection = null;
+    opened = null;
+  }
 
   function open(): Promise<IDBDatabase> {
     opened ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -80,11 +89,14 @@ export function shareNotesOf({ name, factory = browserFactory }: ShareNotesOptio
       };
       asked.onsuccess = () => {
         const db = asked.result;
+        connection = db;
         // A later build asks for another version: this tab lets go, and opens it again next time.
         db.onversionchange = () => {
           db.close();
-          opened = null;
+          forget(db);
         };
+        // The browser closed it (Safari can, as a page is hidden): opened again next time.
+        db.onclose = () => forget(db);
         resolve(db);
       };
       asked.onerror = () => reject(asked.error);
@@ -94,10 +106,24 @@ export function shareNotesOf({ name, factory = browserFactory }: ShareNotesOptio
     return opened;
   }
 
+  /**
+   * A transaction of the store, on a connection opened anew if the browser closed the one held
+   * before saying so: the transaction is refused before anything is read or written.
+   */
+  async function transaction(mode: IDBTransactionMode): Promise<IDBTransaction> {
+    const db = await open();
+    try {
+      return db.transaction(STORE, mode);
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error;
+      forget(db);
+      return (await open()).transaction(STORE, mode);
+    }
+  }
+
   async function write(run: (store: IDBObjectStore) => IDBRequest): Promise<void> {
     try {
-      const db = await open();
-      await request(run(db.transaction(STORE, 'readwrite').objectStore(STORE)));
+      await request(run((await transaction('readwrite')).objectStore(STORE)));
     } catch (error) {
       console.warn('music: a note of a shared song was not written', error);
     }
@@ -106,9 +132,8 @@ export function shareNotesOf({ name, factory = browserFactory }: ShareNotesOptio
   return {
     async note(link) {
       try {
-        const db = await open();
         const value: unknown = await request(
-          db.transaction(STORE, 'readonly').objectStore(STORE).get(link)
+          (await transaction('readonly')).objectStore(STORE).get(link)
         );
         return parseShareNote(value);
       } catch (error) {

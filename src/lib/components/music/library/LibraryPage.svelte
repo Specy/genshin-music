@@ -19,12 +19,14 @@
   import { onMount, tick, untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
+  import { replaceUnderSurfaces } from '$cmp/shell/closesOnBack.svelte';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { game } from '$game';
   import { MediaQuery } from 'svelte/reactivity';
   import IconBookOpen from '~icons/fa6-solid/book-open';
   import IconSearch from '~icons/lucide/search';
+  import IconUserSearch from '~icons/lucide/user-round-search';
   import IconXmark from '~icons/lucide/x';
   import IconFilter from '~icons/lucide/funnel';
   import IconGlobe from '~icons/lucide/globe';
@@ -47,12 +49,14 @@
   import SongCard from './SongCard.svelte';
   import ReaderCheck from './ReaderCheck.svelte';
   import SectionHeading from './SectionHeading.svelte';
+  import HandleMarks, { searchesByHandle } from './HandleMarks.svelte';
   import { listenKeyOf } from './LibrarySongRow.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import {
     LIBRARY_SEARCH_MAX,
+    handleSearchOf,
     type Game,
     type LibraryPage as LibraryPageData,
     type LibrarySong,
@@ -69,6 +73,7 @@
   import { keepOnceKnown } from '$lib/music/library/keepOnceKnown.svelte';
   import { EarlierLists, earlierFor } from '$lib/music/library/earlierLists.svelte';
   import { cachedLibraryView, rememberLibraryView } from '$lib/music/library/libraryCache';
+  import { authorRoute } from '$lib/music/library/addresses';
   import {
     filtersChosen,
     libraryAddress,
@@ -596,7 +601,9 @@
 
   /**
    * Shows `next` in the place of the view: in the address, which Back restores. The address is
-   * replaced rather than added to, so that Back leaves the page rather than undo each filter.
+   * replaced rather than added to, so that Back leaves the page rather than undo each filter; it is
+   * the page's own entry that is replaced, under the Filters panel's while it is open, so that a
+   * filter chosen there leaves it open and is still the view once it closes (replaceUnderSurfaces).
    */
   function show(next: LibraryView) {
     focusResults = false;
@@ -606,17 +613,18 @@
     if (query !== key) allOf = null;
     wanted = next;
     pending = [...pending, query];
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the view's query after it
-    void goto(query === '' ? path : `${path}?${query}`, {
-      replace: true,
-      reset: false,
-    }).finally(() => {
-      // A navigation that never arrived is waited for no more.
-      if (!pending.includes(query) || viewKey(readLibraryAddress(page.url.searchParams)) === query)
-        return;
-      pending = pending.filter((one) => one !== query);
-      if (pending.length === 0) wanted = null;
-    });
+    void replaceUnderSurfaces(query === '' ? path : `${path}?${query}`, { reset: false })
+      .catch((error: unknown) => console.error('library: the view was not shown', error))
+      .finally(() => {
+        // A navigation that never arrived is waited for no more.
+        if (
+          !pending.includes(query) ||
+          viewKey(readLibraryAddress(page.url.searchParams)) === query
+        )
+          return;
+        pending = pending.filter((one) => one !== query);
+        if (pending.length === 0) wanted = null;
+      });
   }
 
   function dropTyping() {
@@ -636,6 +644,37 @@
     searchTimer = null;
     const next = readSearch(typed);
     if (next !== view.search) show({ ...view, search: next });
+  }
+
+  /** The handle Enter looks up (enter), while its answer is awaited. */
+  let finding = $state<string | null>(null);
+
+  /**
+   * Enter in the search: a search that is one "@handle" alone (the Contract's handleSearchOf) opens
+   * that author's page when the library has one, and otherwise stays the search for their songs,
+   * which runs now as any other search does.
+   */
+  async function enter() {
+    search();
+    const handle = handleSearchOf(readSearch(typed));
+    const service = music.service;
+    if (handle === null || service === null || finding !== null) return;
+    finding = handle;
+    try {
+      const got = await service.public.authors.find({ handle });
+      // Left alone when the page closed or the search changed meanwhile.
+      if (!alive || !got.ok || handleSearchOf(readSearch(typed)) !== handle) return;
+      await goto(
+        resolve(
+          '/[library=library]/author/[id]/[[slug]]',
+          authorRoute(got.value.id, got.value.handle)
+        )
+      );
+    } catch (error) {
+      console.error('library: the author was not looked up', error);
+    } finally {
+      finding = null;
+    }
   }
 
   function clearSearch() {
@@ -826,30 +865,34 @@
     <div class="library-toolbar">
       <div class={['library-search', 'glass', { 'library-search-on': typed !== '' }]} role="search">
         <span class="library-search-glass" aria-hidden="true">
-          {#if fetching}
+          {#if fetching || finding !== null}
             <IconSpinner class="library-search-spinner" />
+          {:else if searchesByHandle(typed)}
+            <IconUserSearch />
           {:else}
             <IconSearch />
           {/if}
         </span>
-        <input
-          type="search"
-          enterkeyhint="search"
-          maxlength={LIBRARY_SEARCH_MAX}
-          placeholder={phone.current
-            ? t('library:search_placeholder_short')
-            : t('library:search_placeholder')}
-          aria-label={t('library:search_label')}
-          aria-describedby={tooShort ? 'library-search-hint' : undefined}
-          value={typed}
-          oninput={(event) => type(event.currentTarget.value)}
-          onkeydown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              search();
-            }
-          }}
-        />
+        <HandleMarks text={typed}>
+          <input
+            type="search"
+            enterkeyhint="search"
+            maxlength={LIBRARY_SEARCH_MAX}
+            placeholder={phone.current
+              ? t('library:search_placeholder_short')
+              : t('library:search_placeholder')}
+            aria-label={t('library:search_label')}
+            aria-describedby={tooShort ? 'library-search-hint' : undefined}
+            value={typed}
+            oninput={(event) => type(event.currentTarget.value)}
+            onkeydown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void enter();
+              }
+            }}
+          />
+        </HandleMarks>
         {#if typed !== ''}
           <button
             type="button"
@@ -1017,7 +1060,11 @@
         <div class="library-results-head" tabindex="-1" bind:this={resultsHead}>
           <SectionHeading
             id="library-results"
-            title={t('library:results')}
+            title={!shownSectionWhole
+              ? t('library:results')
+              : allOf === shownKey
+                ? t('library:best_rated')
+                : t('library:newest')}
             aside={shownSectionWhole ? backAside : undefined}
           />
         </div>

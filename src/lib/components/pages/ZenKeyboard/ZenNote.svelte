@@ -231,8 +231,8 @@
   // effect_update_depth_exceeded (reproduced live). untrack() confines the increment's read so
   // it isn't tracked as this effect's own dependency; {#key statusId} still re-keys normally,
   // since untrack only suppresses THIS effect's tracking, not the write's propagation to other
-  // subscribers. Do not remove untrack() here. Same fix pattern in VsrgLatestScore.svelte,
-  // Player.svelte, NumericalInput.svelte, zen-keyboard/+page.svelte.
+  // subscribers. Do not remove untrack() here. Same fix pattern in Player.svelte,
+  // NumericalInput.svelte, zen-keyboard/+page.svelte.
   $effect(() => {
     void note.data.status;
     void note.data.delay;

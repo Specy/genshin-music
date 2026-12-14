@@ -16,6 +16,20 @@ export type LeaveHandler = (target: NavigationTarget) => Promise<boolean>;
 
 export class LeaveGuard {
   private handler: LeaveHandler | null = null;
+  #unloadApproved = false;
+
+  /**
+   * Whether leaving was asked about and approved for a navigation that unloads the page (a newer
+   * version of the App loaded at a change of page): a page's own question on unload is then not
+   * asked a second time. Never set back: the page is going.
+   */
+  get unloadApproved(): boolean {
+    return this.#unloadApproved;
+  }
+
+  approveUnload(): void {
+    this.#unloadApproved = true;
+  }
 
   get hasHandler(): boolean {
     return this.handler !== null;

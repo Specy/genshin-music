@@ -52,7 +52,7 @@ export function startTelemetry(): () => void {
   window.addEventListener('pagehide', onPageHide);
 
   const sinks: TelemetrySink[] = [];
-  let report: Parameters<typeof setSinks>[1] = null;
+  let reporter: Parameters<typeof setSinks>[1] = null;
   if (COLLECTOR_ORIGIN !== '') {
     const collector = collectorSink({
       collector: COLLECTOR_ORIGIN,
@@ -62,11 +62,11 @@ export function startTelemetry(): () => void {
       device: () => telemetryConsent.device(),
     });
     sinks.push(collector.sink);
-    report = collector.report;
+    reporter = collector.reporter;
   }
   sinks.push(googleAnalytics({ ...game.meta.analytics, version: APP_VERSION }));
   if (import.meta.env.DEV) sinks.push(devSink());
-  setSinks(sinks, report);
+  setSinks(sinks, reporter);
   emit('app.started', { detail: appStartKind() });
   // What the songs' storage tells (the move, the integrity check, the restores, the old copy), as
   // Usage Events (./storageEvents.ts). Set here, before the shell starts the library.

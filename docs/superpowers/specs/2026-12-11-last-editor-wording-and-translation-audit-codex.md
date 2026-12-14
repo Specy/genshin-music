@@ -202,4 +202,3 @@ Elsewhere:
 ## 4. What I did not check
 
 I did not run the app in a browser to check wrapping, screen-reader output, or the download and share flows. The locale audit covered every key structurally, with targeted review for English remnants and clear meaning errors. It did not include a line-by-line language review of every translated value. The source audit covered the branch-changed files and the additional locations listed above. Other components, dependency and browser messages, and text embedded in images or videos may contain further gaps.
-

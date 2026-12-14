@@ -1,5 +1,6 @@
 <script lang="ts">
   import RailIcon from '$cmp/menu/RailIcon.svelte';
+  import RailFullscreenButton from '$lib/components/menu/RailFullscreenButton.svelte';
   import { onMount } from 'svelte';
   import { isMobile } from 'is-mobile';
   import { goto } from '$app/navigation';
@@ -284,6 +285,7 @@
   >
     <RailIcon glyph="close" />
   </MenuButton>
+  <RailFullscreenButton />
   <MenuButton
     onclick={functions.updateThisSong}
     class={[data.hasChanges && 'not-saved', 'has-save-state']}

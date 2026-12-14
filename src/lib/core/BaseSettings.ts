@@ -486,7 +486,6 @@ export type VsrgComposerSettingsDataType = {
     pitch: SettingsSelect<Pitch>
     isVertical: SettingsCheckbox
     autosave: SettingsCheckbox
-    maxFps: SettingsSelect<number>
     difficulty: SettingsSelect<number>
     scrollSnap: SettingsCheckbox
 }
@@ -535,22 +534,8 @@ export const VsrgComposerSettings = {
             value: false,
             category: "editor_settings",
         },
-        maxFps: {
-            name: "vsrg_composer_max_fps",
-            tooltip: "vsrg_composer_max_fps_description",
-            type: "select",
-            songSetting: false,
-            value: 48,
-            category: "editor_settings",
-            options: [
-                24,
-                30,
-                48,
-                60,
-                90,
-                120
-            ]
-        },
+        //no frame-rate setting: the canvas draws at the display's rate while it plays (ADR-0028). A
+        //stored `maxFps` is dropped on load and the other settings are kept (ADR-0019)
         scrollSnap: {
             name: "vsrg_scroll_snap",
             tooltip: "vsrg_scroll_snap_description",
@@ -583,7 +568,6 @@ export type VsrgPlayerSettingsDataType = {
     scrollSpeed: SettingsSelect<number>
     timingOffset: SettingsNumber
     missSounds: SettingsCheckbox
-    maxFps: SettingsSelect<number>
     keyboardLayout: SettingsSelect<VsrgKeyboardLayout>
     offset: SettingsNumber
     horizontalOffset: SettingsSlider
@@ -632,22 +616,8 @@ export const VsrgPlayerSettings = {
             value: true,
             category: "player_settings",
         },
-        maxFps: {
-            name: "vsrg_player_max_fps",
-            tooltip: "vsrg_player_max_fps_description",
-            type: "select",
-            songSetting: false,
-            value: 48,
-            category: "player_settings",
-            options: [
-                24,
-                30,
-                48,
-                60,
-                90,
-                120
-            ]
-        },
+        //no frame-rate setting: a run draws at the display's rate (ADR-0028). A stored `maxFps` is
+        //dropped on load and the other settings are kept (ADR-0019)
         keyboardLayout: {
             name: "vsrg_player_keyboard_layout",
             tooltip: "vsrg_player_keyboard_layout_description",

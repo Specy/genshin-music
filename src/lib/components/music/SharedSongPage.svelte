@@ -34,7 +34,8 @@
   import IconShareNodes from '~icons/fa6-solid/share-nodes';
   import IconWifi from '~icons/fa6-solid/wifi';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
-  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
+  import { documentTitle } from '$lib/seo';
+  import { sharePicture } from '$lib/music/library/previewPicture';
   import { emit } from '$lib/telemetry';
   import { revealInPlayer } from '$stores/PlayerSongRoute';
   import { songsStore } from '$stores/SongsStore.svelte';
@@ -136,6 +137,8 @@
           : { kind: 'loading' }
   );
   const link = $derived(shown.kind === 'ready' ? shown.link : null);
+  /** The picture a link to this page shows: the shared song's own, drawn for it, once the link is read. */
+  const picture = $derived(sharePicture(link, page.url.origin));
   /** The title the page shows: the one the service let through, never the file's own name. */
   const title = $derived(link?.title ?? t('shared_song:a_shared_song'));
   const otherGame = $derived(link !== null && link.game !== appGame);
@@ -449,7 +452,7 @@
 {#if shown.kind === 'gone'}
   <SharedLinkGone slug={page.params.slug} />
 {:else}
-  <PageMetadata image={SHARE_IMAGES.library} text={documentTitle(title)} {description} />
+  <PageMetadata image={picture} text={documentTitle(title)} {description} />
   <PageHeading text={title} />
   {#if shown.kind === 'ready' && link !== null}
     {@const sharer = link.author}

@@ -48,8 +48,10 @@ export function experimentProblem(env, deploying) {
 }
 
 /**
- * What the build is given: the experiment music service and Collector, the site key, and
- * PUBLIC_IS_BETA, which keeps the pages out of search engines as a beta's are (src/lib/env.ts).
+ * What the build is given: the experiment music service and Collector, the site key,
+ * PUBLIC_IS_BETA, which keeps the pages out of search engines as a beta's are, and
+ * PUBLIC_DRAWN_PREVIEWS off, since a Worker on Workers Free cannot draw the picture of a link
+ * preview in the CPU a request may use, so the pages name the static one (src/lib/env.ts).
  */
 export function experimentBuildEnv(env) {
   return {
@@ -57,5 +59,6 @@ export function experimentBuildEnv(env) {
     PUBLIC_COLLECTOR_ORIGIN: EXPERIMENT.collectorOrigin,
     PUBLIC_TURNSTILE_SITE_KEY: (env.PUBLIC_TURNSTILE_SITE_KEY ?? '').trim(),
     PUBLIC_IS_BETA: 'true',
+    PUBLIC_DRAWN_PREVIEWS: 'off',
   };
 }

@@ -19,7 +19,7 @@ function files(dir: string): string[] {
     })
 }
 
-type Environment = {name?: string, main?: string, assets?: unknown, services?: unknown[]}
+type Environment = {name?: string, main?: string, assets?: unknown, services?: unknown[], r2_buckets?: {binding: string, bucket_name: string}[]}
 
 /** wrangler.jsonc's environments: its comments and trailing commas taken out, read as JSON. */
 function wranglerEnvironments(): Record<string, Environment> {
@@ -45,14 +45,22 @@ describe('the routes rendered on the server', () => {
         expect(loads.filter(path => path.includes('.server.')).map(routeOf)).toEqual([])
     })
 
+    it('answer one address beside the pages, never prerendered: the pictures of link previews, under the library', () => {
+        const endpoints = files(ROUTES).filter(path => /\+server\.ts$/.test(path))
+        const answered = endpoints.filter(path => /export const prerender = false/.test(readFileSync(path, 'utf8'))).map(routeOf)
+        expect(answered).toEqual(['[library=library]/preview/[kind]/[id]/[hash].jpg'])
+    })
+
     it('need no music Worker where there is no music service: each Worker deployed has a twin with no MUSIC binding, chosen by the build\'s own variable', () => {
         const environments = wranglerEnvironments()
         // The experiment's Workers are always built with its music service (scripts/experiment.js).
         const deployed = Object.keys(environments).filter(name => !name.includes('local') && !name.endsWith('-off') && !name.endsWith('-experiment'))
         expect(deployed.sort()).toEqual(['genshin', 'genshin-beta', 'single-domain-beta', 'sky', 'sky-beta'])
         for (const name of deployed) {
-            const {services, ...rest} = environments[name]
+            // The bucket of link previews' pictures goes with the music service: with none, no picture is asked for.
+            const {services, r2_buckets: buckets, ...rest} = environments[name]
             expect(services, name).toEqual([expect.objectContaining({binding: 'MUSIC'})])
+            expect(buckets, name).toEqual([{binding: 'PREVIEWS', bucket_name: name.includes('beta') ? 'specy-link-previews-beta' : 'specy-link-previews'}])
             expect(environments[`${name}-off`], name).toEqual(rest)
         }
         // Each workflow deploys the Worker with the binding only when the variable its build takes the

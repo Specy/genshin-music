@@ -3,10 +3,10 @@
 <script lang="ts">
   /**
    * The account row at the top of each Settings panel, for the pages whose rail has no room for the
-   * account button: the picture, the name and @handle, how full the account is, and a button on
-   * the right, "Account", or "Sign in" when signed out (the interface study, 3.2). It keeps the
-   * panel's colours and takes the Song Library's sizes (HANDOFF.md): the picture and the button a
-   * finger's height, the details in the quiet meta line.
+   * account button: the picture, the name and @handle, how full the account is and when it last
+   * synced, and on the right "Sync now" as an icon beside "Account", or "Sign in" when signed out
+   * (the interface study, 3.2). It keeps the panel's colours and takes the Song Library's sizes
+   * (HANDOFF.md): the picture and the buttons a finger's height, the details in the quiet meta line.
    * A person the device knows is signed in shows as soon as sync has read that from the device
    * (music.sessionRead), not once the whole start is over (music.ready): that waits for the service
    * to confirm the sign-in and for a pass of sync, which on a phone with many songs or a slow
@@ -19,6 +19,8 @@
   import IconSignIn from '~icons/fa6-solid/right-to-bracket';
   import AppButton from '../inputs/AppButton.svelte';
   import ProfilePicture from './ProfilePicture.svelte';
+  import SyncNowButton from './SyncNowButton.svelte';
+  import SyncedTime from './SyncedTime.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { syncStore } from '$stores/SyncStore.svelte';
   import { music, startMusic } from '$lib/music/switch.svelte';
@@ -36,6 +38,8 @@
       ? own.handle
       : null
   );
+  /** Signed in with sync running: when it last synced, and "Sync now", show here too. */
+  const synced = $derived(account.kind === 'signed-in' && music.on && music.signedIn);
   const loading = $derived(!music.sessionRead || (account.kind === 'signed-out' && !music.ready));
   const detail = $derived.by(() => {
     if (account.kind === 'signed-out')
@@ -93,7 +97,13 @@
       {#if detail !== ''}
         <div class="account-row-detail">{detail}</div>
       {/if}
+      {#if synced}
+        <div class="account-row-detail"><SyncedTime /></div>
+      {/if}
     </div>
+    {#if synced}
+      <SyncNowButton compact class="account-row-button" />
+    {/if}
     <AppButton
       class="account-row-button"
       onclick={() => goto(resolve('/[account=account]', { account: 'account' }))}

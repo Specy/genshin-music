@@ -54,7 +54,7 @@ import {folderStore} from '../src/lib/stores/FoldersStore.svelte'
 import {playerStore} from '../src/lib/stores/PlayerStore.svelte'
 import {KeyboardProvider} from '../src/lib/providers/KeyboardProvider'
 import {BROWSER_DIALOGS} from '../src/lib/music/noticeDialogs.svelte'
-import {backgroundCounts, chartHistory} from '../src/lib/components/pages/VsrgComposer/chartChanges'
+import {backgroundCounts} from '../src/lib/components/pages/VsrgComposer/chartChanges'
 import {buildComposedSong} from './builders'
 import {VsrgSong} from './imports'
 import {pick, shownValue} from './appSelect'
@@ -905,14 +905,15 @@ describe('the VSRG Composer counts as an edit only what changes the chart', () =
         expect(backgroundCounts(shape, shape, true, false)).toBe(true)
     })
 
-    it('two saves asked at once take turns, and each takes off the count only the edits it wrote: an edit made after both stays unsaved', async () => {
+    it('two saves asked at once take turns, and each marks saved only the edits it wrote: an edit made after both stays unsaved', async () => {
         harness = await startHarness()
         const chart = new VsrgSong('Moonlit Chart')
         chart.addTrack()
         await harness.device.writeSong({...chart.serialize(), id: 'chart-1', folderId: null})
-        let changes = 0
-        const edits = chartHistory(() => changes, left => { changes = left })
-        const {session, stop} = sessionFor({songId: () => chart.id, clean: () => changes === 0, reload: () => {}})
+        // The chart's own history of Undo Steps, as its page hands it to a save (ADR-0030): the
+        // chart is unsaved while it does not stand where the last save wrote it.
+        const edits = chart.attachHistory()
+        const {session, stop} = sessionFor({songId: () => chart.id, clean: () => !edits.isDirty, reload: () => {}})
         try {
             const opened = await session.open('chart-1')
             if (opened === null) throw new Error('no chart')
@@ -930,34 +931,27 @@ describe('the VSRG Composer counts as an edit only what changes the chart', () =
                 }
                 return write(song)
             }
-            chart.set({bpm: 111})
-            changes += 1
+            chart.setBpm(111)
             const first = session.save(chart, edits)
             await vi.waitFor(() => expect(reached).toBe(true))
-            chart.set({bpm: 112})
-            changes += 1
+            chart.setBpm(112)
             const second = session.save(chart, edits)
             // Made after both were asked for, before the second began: the second writes it.
-            chart.set({bpm: 113})
-            changes += 1
+            chart.setBpm(113)
             open()
             expect(await first).toBe(true)
             expect(await second).toBe(true)
             expect((await harness.device.song('chart-1'))?.bpm).toBe(113)
-            expect(changes).toBe(0)
+            expect(edits.isDirty).toBe(false)
             expect(chart.id).toBe('chart-1')
             // An edit made while a save is under way stays unsaved.
             harness.device.writeSong = async song => {
-                if (song.bpm === 114) {
-                    chart.set({bpm: 115})
-                    changes += 1
-                }
+                if (song.bpm === 114) chart.setBpm(115)
                 return write(song)
             }
-            chart.set({bpm: 114})
-            changes += 1
+            chart.setBpm(114)
             expect(await session.save(chart, edits)).toBe(true)
-            expect(changes).toBe(1)
+            expect(edits.isDirty).toBe(true)
         } finally {
             stop()
         }

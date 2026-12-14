@@ -123,9 +123,12 @@ export class VsrgRunAudio {
     return this.clock.isRunning || this.pendingSeekMs !== null;
   }
 
-  /** Where the run is, in ms, as it is heard. */
-  positionMs(): number {
-    return this.clock.positionMs();
+  /**
+   * Where the run is, in ms, as it is heard at `atMs` on the performance.now() timeline (now when
+   * left out): a frame passes its own time (AudioRunClock.positionMs).
+   */
+  positionMs(atMs?: number): number {
+    return this.clock.positionMs(atMs);
   }
 
   /**

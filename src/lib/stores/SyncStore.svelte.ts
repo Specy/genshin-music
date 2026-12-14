@@ -4,6 +4,7 @@ import { browserPage } from '$lib/sync/browserPage';
 import { SIGNED_OUT_STATE, SyncEngine, type SyncState } from '$lib/sync/engine';
 import { listenToLibrary } from '$lib/sync/hooks';
 import { indexedDbSyncMemory, syncDatabaseName } from '$lib/sync/indexedDbMemory';
+import { watchFirstRead } from '$lib/sync/firstReadWatch';
 import { UPLOAD_FORM } from '$lib/sync/serviceSong';
 import type { MusicService } from '$lib/sync/service';
 import { broadcastTabs, sharedLock } from '$lib/sync/tabs';
@@ -11,10 +12,13 @@ import { heardSession, music } from '$lib/music/switch.svelte';
 import { hearTabs } from '$lib/music/library/publishedChanges.svelte';
 import { changedElsewhereOf } from '$lib/music/songGuard';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+import { mark } from '$lib/telemetry';
 import { logger } from '$stores/LoggerStore.svelte';
 import { logsStore } from '$stores/LogsStore.svelte';
-import { refusalDetail, songRefusalText } from '$lib/music/refusals';
-import { t } from '$i18n/binding.svelte';
+import { refusalCause, songRefusalText } from '$lib/music/refusals';
+import { keyOf, NO_KEY } from '$i18n/keyOf';
+import { waitOf } from '$lib/music/messages';
+import { language, t } from '$i18n/binding.svelte';
 import { library } from '$core/Services/library';
 import type { StorageState, StorageStatus } from '$core/Services/Database/songStorage';
 
@@ -125,26 +129,45 @@ class SyncStore {
     this.halt();
     this.expected = true;
     const tabs = broadcastTabs(`${storageId}-sync`);
+    const lockNames = [`${storageId}-sync`, `${storageId}-sync-songs`] as const;
+    const memory = indexedDbSyncMemory(syncDatabaseName(storageId), {
+      replaced: () => void this.replaced(engine),
+    });
     const engine: SyncEngine = new SyncEngine({
       service,
-      memory: indexedDbSyncMemory(syncDatabaseName(storageId), {
-        replaced: () => void this.replaced(engine),
-      }),
+      memory,
       device: browserDevice(),
-      lock: sharedLock(`${storageId}-sync`),
-      songLock: sharedLock(`${storageId}-sync-songs`),
+      lock: sharedLock(lockNames[0]),
+      songLock: sharedLock(lockNames[1]),
       tabs: tabs?.sync,
       // Hidden, the page sends what waits and stops its timed reads; shown again, it reads when
       // the last read is old (ADR-0025).
       page: browserPage(),
       // Each song sync could not save goes on the Error logs page, with its cause, whether or
-      // not a toast said it: most are met by a pass that no one is watching.
+      // not a toast said it: most are met by a pass that no one is watching. By the key of the
+      // words the person would read and the refusal's code: never the song's name or ID.
       refused: (song, refusal) =>
-        logsStore.addLog({
-          message: `${songRefusalText(refusal, song.name, this.state.allowance)}\n${refusalDetail(song.id, refusal)}`,
-          source: 'sync',
-          report: false,
-        }),
+        logsStore.capture(
+          syncLine(
+            'SyncRefusal',
+            `${keyOf(songRefusalText(refusal, song.name, this.state.allowance)) ?? NO_KEY} ${refusalCause(refusal)}`
+          ),
+          { source: 'sync', report: false }
+        ),
+    });
+    // A start that does not read the device's memory says what it waits on, on the Error logs
+    // page: the stall leaves "Loading…" and waiting editors, and no other word of it
+    // (src/lib/sync/firstReadWatch.ts). Sent as an Error Report too; the line that says the read
+    // came after all is not.
+    const firstRead = watchFirstRead({
+      read: () => engine.stateRead,
+      waiting: () => memory.waiting(),
+      lockNames,
+      say: (message, stalled) => {
+        // The mark first: the report made of the line carries it in its trail.
+        if (stalled) mark('sync.start.slow');
+        logsStore.capture(syncLine('SyncStart', message), { source: 'sync', report: stalled });
+      },
     });
     const unsubscribe = engine.subscribe((state) => {
       this.state = state;
@@ -153,6 +176,7 @@ class SyncStore {
       music.sessionRead = engine.stateRead;
       music.changedElsewhere = changedElsewhereOf(state, music.changedElsewhere);
       this.sayRefusedFolders(state);
+      firstRead.heard();
     });
     const stopListening = listenToLibrary(engine);
     const stopHearing = hearTabs(tabs?.published ?? null);
@@ -160,6 +184,7 @@ class SyncStore {
     this.engine = engine;
     this.tell(engine);
     this.stopAll = () => {
+      firstRead.stop();
       unsubscribe();
       stopListening();
       stopHearing();
@@ -201,6 +226,39 @@ class SyncStore {
     this.engine?.sendNow(id).catch((error: unknown) => console.error('sync', error));
   };
 
+  /** Whether a press of "Sync now" is under way in this tab, from the press until its pass ends. */
+  syncingByHand = $state(false);
+
+  /**
+   * "Sync now": reads the Account and sends every edit that waits, even within the wait after no
+   * answer (SyncEngine.syncByHand). Synced, the time the line shows moves to now and nothing more
+   * is said; a toast says why it was not.
+   */
+  syncByHand = async (): Promise<void> => {
+    const engine = this.engine;
+    if (engine === null || this.syncingByHand) return;
+    this.syncingByHand = true;
+    try {
+      await engine.syncByHand();
+    } catch (error) {
+      console.error('sync', error);
+    } finally {
+      if (this.engine === engine) this.syncingByHand = false;
+    }
+    if (this.engine !== engine) return;
+    const { activity, session } = engine.state;
+    if (session.kind !== 'signed-in') return;
+    if (activity.limited && activity.retryAt !== null)
+      logger.warn(
+        t('toast:not_synced'),
+        t('places:limited', {
+          wait: waitOf(Math.max(1, (activity.retryAt - Date.now()) / 1000), language()),
+        })
+      );
+    else if (activity.retryAt !== null)
+      logger.warn(t('toast:not_synced'), t('account:sync_no_answer'));
+  };
+
   /** Stops sync: what waits for it to start is answered null, and waits again only for a new run. */
   stop = () => {
     this.expected = false;
@@ -211,6 +269,7 @@ class SyncStore {
 
   /** Stops the engine that runs, if any, and says nobody is signed in. */
   private halt(): void {
+    this.syncingByHand = false;
     this.stopAll?.();
     this.stopAll = null;
     this.engine = null;
@@ -228,3 +287,10 @@ function canStartLater(state: StorageState): boolean {
 }
 
 export const syncStore = new SyncStore();
+
+/** A line of sync for the error log: named for what it is, its stack saying where it was raised. */
+function syncLine(name: 'SyncRefusal' | 'SyncStart', message: string): Error {
+  const line = new Error(message);
+  line.name = name;
+  return line;
+}

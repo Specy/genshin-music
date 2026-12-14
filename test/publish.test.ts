@@ -437,6 +437,21 @@ describe('publishing a song', () => {
         ]))
         expect(publish).not.toHaveBeenCalled()
         expect(titleField()?.value).toBe('Free gems at discord.gg/x')
+        // No @ in a title: the Song Library's search reads it as an author's handle.
+        type(titleField(), 'Starfall by @someone')
+        type(descriptionField(), '')
+        publishButton()?.click()
+        await vi.waitFor(() => expect(problems()).toEqual([
+            'Remove the @. In the Song Library, @ is used to search for authors.',
+        ]))
+        expect(publish).not.toHaveBeenCalled()
+    })
+
+    it('fills the title from the song\'s name without any @', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall (by @someone) ＠home'))
+        await openForm(id)
+        expect(titleField()?.value).toBe('Starfall (by someone) home')
     })
 
     it('says a refusal of the service it could not tell before as the Song Library\'s, never as no connection, keeping the form', async () => {

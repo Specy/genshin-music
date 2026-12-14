@@ -19,6 +19,8 @@
  *   of what opened over it, which stays open: the history then holds only what is open.
  * - Every change to the history goes through one queue, in order: SvelteKit's `goto` and
  *   `history.back()` both finish later, and the next one reads the entry the last one left.
+ * - A page that keeps in its address what is chosen inside something open over it (the Song
+ *   Library's filters) changes it under that (replaceUnderSurfaces), which stays open.
  * - What closes with the page, as another page is gone to, leaves its entry where it is: the page
  *   gone to has an entry of its own on top of it by then, which is not this one's to take off.
  * - SvelteKit runs the navigation hooks for a shallow `goto`; the App's pass them by
@@ -222,28 +224,74 @@ function release(layer: Layer): void {
     if (at === -1) return;
     // Taking this one's entry off takes off those of what opened over it. What of that is still
     // open is kept open, and its entries go back on in the order they were in.
-    const over = held
-      .slice(at + 1)
-      .map((token) => [...layers].find((one) => one.token === token))
-      .filter((one): one is Layer => one !== undefined && one.entry);
+    const over = layersOf(held.slice(at + 1));
     for (const one of over) keeping.add(one);
     try {
       await goBack(held.length - at);
-      for (const one of over) {
-        if (!one.entry) continue;
-        if (personActed()) {
-          await push(one);
-          continue;
-        }
-        // Put back without a press behind it, Back would pass it over: it stays open without one.
-        one.entry = false;
-        layers.delete(one);
-      }
-      // The watch reads the history as it is now before they are its to close again.
-      await tick();
+      await putBack(over);
     } finally {
       for (const one of over) keeping.delete(one);
     }
+  });
+}
+
+/** The open layers that hold the entries `tokens`, in their order. */
+function layersOf(tokens: readonly string[]): Layer[] {
+  return tokens
+    .map((token) => [...layers].find((one) => one.token === token))
+    .filter((one): one is Layer => one !== undefined && one.entry);
+}
+
+/**
+ * Puts back the entries of `over`, taken off the history while they stay open (in `keeping`):
+ * called in the queue.
+ */
+async function putBack(over: readonly Layer[]): Promise<void> {
+  for (const one of over) {
+    if (!one.entry) continue;
+    if (personActed()) {
+      await push(one);
+      continue;
+    }
+    // Put back without a press behind it, Back would pass it over: it stays open without one.
+    one.entry = false;
+    layers.delete(one);
+  }
+  // The watch reads the history as it is now before they are its to close again.
+  await tick();
+}
+
+/**
+ * Gives the page drawn the address `url` in place of its own, under what is open over it, which
+ * stays open: for a change made inside something open that the page keeps in its address, as the
+ * Song Library keeps its filters. A plain `goto` would replace the entry of what is on top, and
+ * with it the token that holds it open, which would close it; and the page's own entry under it
+ * would keep the old address, which Back and every other close go back to. So the entries of
+ * what is open come off, the page's own entry gets the new address, and theirs go back on, in
+ * the order they were in, as release() puts back what opened over what closes. In the queue, so
+ * that it never runs across an opening or a closing.
+ */
+export function replaceUnderSurfaces(
+  url: string,
+  options: Omit<NonNullable<Parameters<typeof goto>[1]>, 'replace' | 'shallow'> = {}
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    inOrder(async () => {
+      const held = stateLayers();
+      const over = layersOf(held);
+      for (const one of over) keeping.add(one);
+      try {
+        if (held.length > 0) await goBack(held.length);
+        // eslint-disable-next-line svelte/no-navigation-without-resolve -- callers resolve the destination
+        await goto(url, { ...options, replace: true });
+        await putBack(over);
+        resolve();
+      } catch (error) {
+        reject(error);
+      } finally {
+        for (const one of over) keeping.delete(one);
+      }
+    });
   });
 }
 

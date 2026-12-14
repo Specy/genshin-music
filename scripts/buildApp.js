@@ -4,10 +4,12 @@ import { prepareGameStatic } from './gameStatic.js';
 import { packageGame, startPackaging, writeSingleDomain } from './packageWorker.js';
 import { collectorEnv, musicChoice, musicEnv } from './musicService.js';
 import { writeLibraryShellFiles } from './libraryShellFiles.js';
+import { appBuildNumber, moveMaps } from './buildMaps.js';
 
+// `app` is the Collector's name of the App, which names its source maps (scripts/buildMaps.js).
 const GAMES = {
-  Sky: { id: 'sky', outDir: 'skyMusic' },
-  Genshin: { id: 'genshin', outDir: 'genshinMusic' },
+  Sky: { id: 'sky', outDir: 'skyMusic', app: 'sky-music' },
+  Genshin: { id: 'genshin', outDir: 'genshinMusic', app: 'genshin-music' },
 };
 const chosenApp = process.argv[2];
 // Historical quirk, preserved: any third argument that is not a --flag (scripts pass "false")
@@ -40,7 +42,7 @@ async function execute() {
   try {
     startPackaging();
     for (const app of toBuild) {
-      const { id, outDir } = GAMES[app];
+      const { id, outDir, app: appName } = GAMES[app];
       // Historical quirk, preserved: NO third argv → base '' (production
       // build:all); ANY third argv (scripts pass "false") → subpath base.
       const basePath = noRoot ? `/${outDir}` : '';
@@ -62,6 +64,9 @@ async function execute() {
           // commentOnlyCheck.js/classAttrCheck.js set for their byte-identical comparisons.
           BUILD_VERSION_NAME: process.env.BUILD_VERSION_NAME || SW_VERSION,
           PUBLIC_BASE_PATH: basePath,
+          // Hidden source maps of the browser's code (vite.config.ts), which moveMaps below takes
+          // out of what is deployed. Only a build through this script writes them.
+          BUILD_SOURCE_MAPS: 'hidden',
         },
       });
       // The adapter wrote the game to .svelte-kit/cloudflare (wrangler.jsonc's top level), where the
@@ -70,6 +75,11 @@ async function execute() {
       // The files the library's shell needs with no connection, beside it (scripts/libraryShellFiles.js).
       writeLibraryShellFiles(basePath);
       packageGame(outDir, basePath);
+      const build = appBuildNumber(SW_VERSION);
+      const maps = moveMaps(outDir, { app: appName, build });
+      console.log(
+        clc.green(`${maps} source maps of ${appName} ${build} moved to build/maps/${outDir}`)
+      );
       console.log(clc.green(`${app} build complete \n`));
     }
     // The Apps built under their base paths, as one Worker: the single-domain beta's with both, and

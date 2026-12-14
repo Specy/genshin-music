@@ -430,6 +430,22 @@ describe('the Song Library', () => {
         expect(await found('@ben_plays')).toEqual([b])
         expect(await found('かえる')).toEqual([b])
         expect(await found('pokemon ben')).toEqual([])
+        // With its @, a handle is the author's whole handle and nothing else.
+        expect(await found('ben_plays')).toEqual([b])
+        expect(await found('@ben')).toEqual([])
+        expect(await found('@ben_plays かえる')).toEqual([b])
+        expect(await found('@ben_plays pokemon')).toEqual([])
+    })
+
+    it('finds an author by the handle they have now, in any case', async () => {
+        const {service, standIn, publish} = world()
+        await publish(BEN, 2)
+        standIn.signInAs(BEN)
+        const profile = await service.profile.update({handle: 'ben_plays'})
+        expect(profile.ok).toBe(true)
+        if (!profile.ok) return
+        expect(await service.public.authors.find({handle: 'Ben_Plays'})).toEqual({ok: true, value: {id: profile.value.id, handle: 'ben_plays'}})
+        expect(await service.public.authors.find({handle: 'ben'})).toEqual({ok: false, error: {code: 'AUTHOR_NOT_FOUND'}})
     })
 
     it('filters by game, kind, length, instrument, category and original', async () => {

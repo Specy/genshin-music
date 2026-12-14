@@ -58,11 +58,6 @@
       oriented vertically or horizontally, it doesn't affect the beatmap.
     </li>
     <li>
-      <b class="blog-b">Max FPS</b>: When you "play" the beatmap inside the editor, it moves at a
-      certain FPS, high values might make the editor look smoother, but give a bit of inaccuracies
-      in the audio, find a value that is best for your device, it doesn't affect the beatmap.
-    </li>
-    <li>
       <b class="blog-b">Snap scroll to snap point</b>: When this is enabled, once you release your
       mouse/finger from moving the canvas, it will "snap" to the closest snap point it can find.
     </li>

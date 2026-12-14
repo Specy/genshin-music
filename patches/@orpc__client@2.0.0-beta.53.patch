@@ -1,0 +1,26 @@
+diff --git a/dist/error.js b/dist/error.js
+index ecb2351a22c5a77974d8bece78bbf9219692d453..817f60ef24095e57f124f68f8b220fdd27619a26 100644
+--- a/dist/error.js
++++ b/dist/error.js
+@@ -56,7 +56,10 @@ var ORPCError = class ORPCError extends Error {
+ 	*
+ 	* @see https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Static_initialization_blocks
+ 	*/
+-	static {
++	// Patched in genshin-music: a static block, which Safari before 16.4 cannot parse, written as
++	// the initializer of a private static field, which runs at the same moment and is as much a
++	// part of the class.
++	static #registered = (() => {
+ 		/**
+ 		* Store all ORPCError constructors
+ 		* for workaround of instanceof check in case multiple dependency graphs exist
+@@ -65,7 +68,8 @@ var ORPCError = class ORPCError extends Error {
+ 		globalThis[ORPC_ERROR_CONSTRUCTORS_SYMBOL] ??= /* @__PURE__ */ new WeakSet();
+ 		ORPCErrorConstructors = globalThis[ORPC_ERROR_CONSTRUCTORS_SYMBOL];
+ 		ORPCErrorConstructors.add(ORPCError);
+-	}
++		return true;
++	})();
+ 	/**
+ 	* @remarks
+ 	* **Note**: The `__brand` property is used for type branding, helping TypeScript distinguish

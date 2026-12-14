@@ -61,6 +61,7 @@ import {
   type ServiceWorkerUpdateStatus,
 } from '$lib/serviceWorkerUpdate';
 import { emit } from '$lib/telemetry';
+import { logsStore } from '$stores/LogsStore.svelte';
 
 const UPDATE_STATUS_TIMEOUT_MS = 1000;
 
@@ -143,6 +144,8 @@ async function registerValidSW(swUrl: string, config?: Config) {
   return navigator.serviceWorker
     .register(swUrl)
     .then((registration) => {
+      // Some browsers that only render the page (crawlers among them) answer with no registration.
+      if (!registration) return;
       registration.onupdatefound = () => {
         const installingWorker = registration.installing;
         if (installingWorker == null) {
@@ -190,8 +193,12 @@ async function registerValidSW(swUrl: string, config?: Config) {
         };
       };
     })
-    .catch((error) => {
-      console.error('Error during service worker registration:', error);
+    .catch((error: unknown) => {
+      // The worker's script not fetched, or a browser that refuses workers (crawlers, some in-app
+      // browsers): the App works without it. Kept on the device's Error logs page, never sent as
+      // an Error Report, as nothing in the App can be changed for it.
+      console.warn('Error during service worker registration:', error);
+      logsStore.capture(error, { source: 'service-worker', report: false });
     });
 }
 

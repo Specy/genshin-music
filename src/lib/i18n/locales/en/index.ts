@@ -11,9 +11,42 @@ export const i18n_en = {
     allow_and_continue: 'Allow and continue',
     continue: 'Continue',
   },
+  feedback: {
+    open: 'Feedback and help',
+    bug: 'Report a bug',
+    suggestion: 'Suggestion',
+    feedback: 'Other feedback',
+    help: 'Ask for help',
+    category: 'Category',
+    title: 'Title',
+    description: 'Description',
+    email: 'Email for replies (optional)',
+    link: 'Link my account ({{name}}) to this message',
+    attach: 'Attach files',
+    limits: 'Up to {{max}} files, {{mb}} MB in total.',
+    send: 'Send',
+    sent: 'Message sent',
+    reference: 'Keep this reference number if you contact us again.',
+    invalid_file: 'Check the file name, format and contents. Empty files aren’t accepted.',
+    invalid: 'Check the title, description and email address.',
+    account_error:
+      'We couldn’t verify your account. Check which account you’re using or send without linking it.',
+    wait: 'Too many requests. Please wait a few minutes before trying again.',
+    changed: 'This message has changed. Check the details before sending it again.',
+    failed: 'We couldn’t confirm delivery. Try again with the same message.',
+    recovery: 'Something went wrong. You can download your songs here or report a bug privately.',
+    raw_logs: 'These logs can contain private details. Check them before sharing a copy.',
+  },
   logs: {
     update_available:
       'There is a new version of the app available, do you want to reload to update? Make sure you close/refresh other tabs of the app',
+    // Under toast:update_available, when a newer version of the app is out and changing page could
+    // not load it by itself.
+    update_reload: 'Reload to use the new version of the app.',
+    // Under toast:update_available, when part of the page could not load because the app was
+    // updated since the page was opened.
+    update_part_not_loaded:
+      'Part of this page could not load because the app was updated. Reload to use the new version.',
     error_with_the_app: 'There was an error with the app!',
     loading_instruments: 'Loading instruments...',
     loading_song: 'Loading song...',
@@ -118,6 +151,8 @@ export const i18n_en = {
     success: 'Success',
     cancel: 'Cancel',
     close: 'Close',
+    // A button that reloads the page.
+    reload: 'Reload',
     save: 'Save',
     delete: 'Delete',
     edit: 'Edit',
@@ -233,6 +268,7 @@ export const i18n_en = {
     find_out_more: 'Find out more',
     close_promotion: 'Close promotion',
     install_app: 'Install App',
+    open_in_landscape: 'Open in landscape',
     rotate_screen:
       'For a better experience, add the website to the home screen, and rotate your device',
     expand_screen: 'Please increase your window size',
@@ -319,6 +355,8 @@ export const i18n_en = {
   },
   menu: {
     close_menu: 'Close menu',
+    fullscreen: 'Full screen',
+    leave_fullscreen: 'Leave full screen',
     toggle_menu: 'Toggle menu',
     open_settings_menu: 'Open settings menu',
     open_home_menu: 'Open home menu',
@@ -517,9 +555,6 @@ export const i18n_en = {
       vsrg_composer_pitch_description: 'The main pitch of the song',
       vsrg_composer_is_vertical: 'Vertical editor',
       vsrg_composer_is_vertical_description: 'If the editor is set horizontally or vertically',
-      vsrg_composer_max_fps: 'Max FPS (high values could stutter)',
-      vsrg_composer_max_fps_description:
-        'The FPS limiter of the editor, higher values could cause audio stutters',
       vsrg_scroll_snap: 'Snap the scroll to snap point',
       vsrg_scroll_snap_description: 'When scrolling, snap the timestamp to the closest snap point',
       vsrg_composer_autosave: 'Autosave changes',
@@ -532,9 +567,6 @@ export const i18n_en = {
       vsrg_player_approach_time: 'Approaching time',
       vsrg_player_approach_time_description:
         'The time between when the notes appear and when they reach the end (in ms)',
-      vsrg_player_max_fps: 'Max FPS',
-      vsrg_player_max_fps_description:
-        'The FPS limiter of the player, too high values could cause stutters',
       vsrg_player_keyboard_layout: 'Keyboard layout',
       vsrg_player_keyboard_layout_description: 'The keyboard layout of the player',
       vsrg_player_offset: 'Audio Offset',
@@ -632,6 +664,9 @@ export const i18n_en = {
     edit_chart: 'Edit chart',
     delete_track_question: 'Are you sure you want to remove this track? All notes will be deleted.',
     cannot_delete_last_track: 'Cannot delete last track',
+    //under toast:background_song_gone, after an undo or redo brought back a background song that
+    //has since been deleted from the library
+    background_song_gone: 'It is no longer in your songs, so the chart is shown without it.',
     snap: 'Snap', //this means snapping to a point, like anchoring to it
     background_song: 'Background Song',
     use_as_background: 'Use as background',
@@ -1739,6 +1774,8 @@ export const i18n_en = {
     text_character: 'Remove any tabs or invisible characters, or retype the text.',
     // A title, an original artist or a name holding a web address or an email address.
     text_address: 'Remove any web or email addresses.',
+    // A Published Song's title holding an @, which the Song Library's search reads as an author's handle.
+    text_handle_mark: 'Remove the @. In the Song Library, @ is used to search for authors.',
     // A song's description holding a link, a picture, an HTML tag or a web address.
     text_outside: 'Remove any links, images, HTML tags or web addresses.',
     // A profile's name that reads as Specy's, an app's or their staff's, such as "Specy Team" or "Admin".
@@ -1804,6 +1841,18 @@ export const i18n_en = {
     only_on_device: 'Songs only on this device: {{number}}',
     // A button beside the line above: it opens a list for choosing which of them to move.
     move_songs: 'Move to account',
+    // When this device last synced with the account, on the account page and in the Settings
+    // panels' account row. when is a time before now, already written in the language of the page,
+    // such as "5 minutes ago" or "yesterday".
+    synced: 'Synced {{when}}',
+    // The same after a week or more; date is a day, such as "Dec 4, 2026".
+    synced_on: 'Synced on {{date}}',
+    synced_just_now: 'Synced just now',
+    not_synced_yet: 'Not synced yet',
+    // A button that syncs with the account at once instead of waiting.
+    sync_now: 'Sync now',
+    // Under toast:not_synced, when "Sync now" got no answer from the account.
+    sync_no_answer: "Couldn't reach your account. Your changes stay on this device and sync later.",
     recently_deleted: 'Recently deleted',
     // number is a number of songs.
     recently_deleted_count: 'Recently deleted ({{number}})',
@@ -2248,15 +2297,23 @@ export const i18n_en = {
     category: {
       game: 'Game music',
       anime: 'Anime',
+      vocaloid: 'Vocaloid',
       'film-tv': 'Film and TV',
       pop: 'Pop',
+      'k-pop': 'K-pop',
       rock: 'Rock',
+      'hip-hop': 'Hip-hop and R&B',
+      rap: 'Rap',
       electronic: 'Electronic',
       classical: 'Classical',
       jazz: 'Jazz',
       folk: 'Folk',
+      worship: 'Hymns and worship',
       holiday: 'Holidays',
+      children: "Children's songs",
       meme: 'Memes',
+      // Scales, études and other pieces for practising rather than for listening.
+      exercise: 'Scales and exercises',
       original: 'Original music',
     },
     // A song made for the other app. app is that app's name, such as "Sky Music".
@@ -3218,6 +3275,7 @@ export const i18n_en = {
     instrument_not_loaded: 'Instrument not loaded',
     too_many_layers: 'Too many layers',
     song_not_loaded: 'Song not loaded',
+    background_song_gone: 'Background song not found',
     song_not_saved_yet: 'Song not saved yet',
     file_not_opened: 'File not opened',
     file_not_imported: 'File not imported',
@@ -3247,6 +3305,7 @@ export const i18n_en = {
     song_not_restored: 'Song not restored',
     song_gone: 'Song no longer on this device',
     edited_elsewhere: 'Edited on another device',
+    not_synced: 'Not synced',
     deleted_elsewhere: 'Deleted on another device',
     edits_copied: 'Edits saved as a copy',
     newer_version_open: 'Newer version opened',

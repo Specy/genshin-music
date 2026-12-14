@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { feedbackEnabled } from '$lib/feedback/config';
+  import { openFeedback } from '$lib/feedback/dialog.svelte';
   // THE HOME SCREEN'S CONTENT, rendered by two wrappers: HomePage.svelte (the live one, mounted by
   // routes/+page.svelte at '/') and Home.svelte (the old floating popup, kept mounted in the root
   // layout but dormant - nothing opens it any more). Everything that differs between the two is a
@@ -20,10 +22,10 @@
   //   4. HomePage.svelte becomes unused and can be deleted, and HomeAbout.svelte (the about text
   //      under the page's first screen) with it; Home.svelte is already complete.
   import { onMount } from 'svelte';
-  import type { Snippet } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import { page } from '$app/state';
   import { homeStore } from '$stores/HomeStore.svelte';
-  import { pwaStore } from '$stores/PwaStore.svelte';
+  import { pwaStore, wantsInstallGuide } from '$stores/PwaStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { hasVisitedPage } from '$stores/PageVisitStore.svelte';
@@ -38,6 +40,8 @@
   } from './appScale';
   import { appPathname } from '$lib/utils/appPathname';
   import { APP_NAME } from '$core/legacyConfig';
+  import { keepStorage, storageIsKept } from '$core/Services/Database/keepStorage';
+  import { songService } from '$core/Services/SongService';
   import { IS_BETA } from '$lib/env';
   import type { PagesVersionsKeys } from '$core/PagesVersions';
   import { game } from '$game';
@@ -58,8 +62,14 @@
   import IconMusicPlayer from '~icons/bi/music-player-fill';
   import IconPianoFilled from '~icons/tabler/piano-filled';
   import IconFileMusicFilled from '~icons/tabler/file-music-filled';
+  import IconPalette from '~icons/fa6-solid/palette';
+  import IconKeyboard from '~icons/fa6-solid/keyboard';
+  import IconMessage from '~icons/fa6-solid/message';
+  import IconDownload from '~icons/fa6-solid/download';
+  import { inkScale, type Ink } from '../utility/inkFit';
   import HomeComposerCardArt from './HomeComposerCardArt.svelte';
   import HomePlayerCardArt from './HomePlayerCardArt.svelte';
+  import HomeLibraryCardArt from './HomeLibraryCardArt.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { motionSafeThemeImage } from '$core/theme/themeImages';
   import { REDUCED_MOTION_QUERY } from '$lib/utils/reducedMotion';
@@ -86,6 +96,28 @@
     bottomControls?: Snippet;
   } = $props();
 
+  /**
+   * THE CHIPS' ICONS, SIZED BY THEIR INK (inkFit.ts), so the five that stand in one row read as one
+   * size (user, 2026-12-08): every icon's ink has the area of a square of INK_SIDE_EM, none longer
+   * than INK_LONGEST_EM. Only the pages that matter most carry one (user, 2026-12-14), and those
+   * chips come first, ahead of the plain links. Ink measured with getBBox, as fractions of the
+   * viewBox height.
+   */
+  const CHIP_GLYPHS = {
+    donate: { icon: IconHeart, ink: [0.917, 0.792], class: 'home-donate-heart' },
+    theme: { icon: IconPalette, ink: [1, 1] },
+    keybinds: { icon: IconKeyboard, ink: [1.125, 0.75] },
+    feedback: { icon: IconMessage, ink: [1, 1] },
+    install: { icon: IconDownload, ink: [1, 1] },
+  } as const satisfies Record<string, { icon: Component; ink: Ink; class?: string }>;
+  type ChipGlyph = keyof typeof CHIP_GLYPHS;
+  const INK_SIDE_EM = 1;
+  const INK_LONGEST_EM = 1.15;
+
+  function chipGlyphHeightEm(glyph: ChipGlyph): number {
+    return INK_SIDE_EM * inkScale(CHIP_GLYPHS[glyph].ink, INK_LONGEST_EM / INK_SIDE_EM);
+  }
+
   // hasVisited/isTwa/breakpoint/appScale below are local $state, not on a
   // shared store: nothing else in the app reads them (AppInit.svelte owns
   // every other piece of shared init state - homeStore's hasPersistentStorage,
@@ -104,12 +136,8 @@
   const welcomeNoticeKey = APP_NAME + '_WelcomeNotice_2';
   let hasVisited = $state(true);
   let isTwa = $state(false);
-  // Browsers with no install prompt to offer (every iOS browser - they are all WebKit - plus
-  // desktop Safari and Firefox) get the Install button anyway, pointing at the add-to-home-screen
-  // guide instead. Feature-detected, not UA-sniffed: Chromium exposes `onbeforeinstallprompt` on
-  // window even when the event never fires (already installed, criteria unmet), so this never
-  // shows the guide where the native prompt might still arrive. Hidden when already running
-  // installed - display-mode standalone, or iOS's own `navigator.standalone`.
+  // Browsers with no install prompt to offer get the Install button anyway, pointing at the
+  // add-to-home-screen guide instead (PwaStore's wantsInstallGuide says which).
   let showInstallGuide = $state(false);
   let breakpoint = $state(false);
   let appScale = $state(100);
@@ -143,25 +171,19 @@
     setGoogleAnalyticsConsent(allowAnalytics);
     localStorage.setItem(welcomeNoticeKey, 'true');
     hasVisited = true;
+    // Asked here, on the person's click, and on every save (keepStorage.ts); never at start.
+    void askForStorage();
 
     // The old marker still lets the rest of the app recognize returning visitors.
     if (localStorage.getItem(firstVisitKey) === null) {
       localStorage.setItem(firstVisitKey, 'true');
-      void askForStorage();
     }
   }
 
   async function askForStorage() {
-    try {
-      if (navigator.storage && navigator.storage.persist) {
-        if (await navigator.storage.persist()) {
-          logger.success(t('toast:storage_persisted'));
-        }
-      }
-    } catch (e) {
-      console.error(e);
-      logger.error(t('toast:storage_not_persisted'));
-    }
+    if (await storageIsKept()) return;
+    const hasSongs = async () => (await songService.getSongInfos()).length > 0;
+    if (await keepStorage(hasSongs)) logger.success(t('toast:storage_persisted'));
   }
 
   async function handleSpecyClick(e: MouseEvent) {
@@ -187,11 +209,7 @@
     hasVisited = localStorage.getItem(welcomeNoticeKey) === 'true';
 
     isTwa = isTWA();
-    showInstallGuide =
-      !isTwa &&
-      !('onbeforeinstallprompt' in window) &&
-      !window.matchMedia('(display-mode: standalone)').matches &&
-      !(navigator as Navigator & { standalone?: boolean }).standalone;
+    showInstallGuide = wantsInstallGuide();
     appScale = readStoredAppScale();
     musicOff = !musicExpected();
 
@@ -235,7 +253,7 @@
   href: string,
   isCurrent: boolean,
   label: string,
-  icon?: Snippet
+  glyph?: ChipGlyph
 )}
   {@const visited = hasVisitedPage(pageKey)}
   <AppLink
@@ -244,14 +262,20 @@
     class={[!visited && 'non-visited', isCurrent && 'current-page']}
     style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
   >
-    {@render icon?.()}
+    {#if glyph}{@render chipIcon(glyph)}{/if}
     {label}
   </AppLink>
 {/snippet}
 
-<!-- Donate's heart, in the red-pink of specy.app's own donate heart. -->
-{#snippet donateHeart()}
-  <IconHeart class="home-donate-heart" aria-hidden="true" />
+<!-- A chip's leading icon at its ink size (CHIP_GLYPHS); `width: auto` keeps the viewBox's own
+     proportions over the em width iconify gives it. -->
+{#snippet chipIcon(glyph: ChipGlyph)}
+  {@const Glyph = CHIP_GLYPHS[glyph]}
+  <Glyph.icon
+    class={'class' in Glyph ? Glyph.class : undefined}
+    aria-hidden="true"
+    style="height:{chipGlyphHeightEm(glyph).toFixed(3)}em;width:auto"
+  />
 {/snippet}
 
 {#snippet vsrgComposerIcon()}
@@ -317,21 +341,6 @@
 
 {#snippet sheetVisualizerIcon()}
   <IconFileMusicFilled class="middle-size-page-icon" width="1em" height="1em" />
-{/snippet}
-
-{#snippet faDownloadIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M216 0h80c13.3 0 24 10.7 24 24v168h87.7c17.8 0 26.7 21.5 14.1 34.1L269.7 378.3c-7.5 7.5-19.8 7.5-27.3 0L90.1 226.1c-12.6-12.6-3.7-34.1 14.1-34.1H192V24c0-13.3 10.7-24 24-24zm296 376v112c0 13.3-10.7 24-24 24H24c-13.3 0-24-10.7-24-24V376c0-13.3 10.7-24 24-24h146.7l49 49c20.1 20.1 52.5 20.1 72.6 0l49-49H488c13.3 0 24 10.7 24 24zm-124 88c0-11-9-20-20-20s-20 9-20 20 9 20 20 20 20-9 20-20zm64 0c0-11-9-20-20-20s-20 9-20 20 9 20 20 20 20-9 20-20z"
-    /></svg
-  >
 {/snippet}
 
 {#snippet faMinusIcon()}
@@ -515,6 +524,9 @@
       style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
       onclick={onNavigate}
     >
+      <div class="library-home-art">
+        <HomeLibraryCardArt />
+      </div>
       <IconBookOpen class="library-home-icon" />
       <span class="library-home-text">
         <span class="library-home-title">{t('library:title')}</span>
@@ -561,18 +573,31 @@
         '/donate',
         currentPage === '/donate',
         t('common:donate'),
-        donateHeart
+        'donate'
       )}
     {/if}
-
-    {@render pageRedirect('theme', '/theme', currentPage === '/theme', t('home:themes_name'))}
+    {@render pageRedirect(
+      'theme',
+      '/theme',
+      currentPage === '/theme',
+      t('home:themes_name'),
+      'theme'
+    )}
     {@render pageRedirect(
       'keybinds',
       '/keybinds',
       currentPage === '/keybinds',
-      t('home:keybinds_or_midi_name')
+      t('home:keybinds_or_midi_name'),
+      'keybinds'
     )}
+    {#if feedbackEnabled}
+      <AppButton onclick={(event) => openFeedback(event)}>
+        {@render chipIcon('feedback')}
+        {t('feedback:open')}
+      </AppButton>
+    {/if}
 
+    <!-- The plain links, after every chip with an icon. -->
     {@render pageRedirect('backup', '/backup', currentPage === '/backup', t('home:backup_name'))}
     {@render pageRedirect(
       'changelog',
@@ -586,13 +611,12 @@
       currentPage.startsWith('/blog'),
       t('home:blog_and_guides_name')
     )}
-
     <a href="https://specy.app" target="_blank" onclick={handleSpecyClick}>
       {t('home:other_apps_name')}
     </a>
     {#if pwaStore.state.installEvent}
       <AppButton onclick={pwaStore.install} cssVar="accent" class="home-chip-accent">
-        {@render faDownloadIcon()}
+        {@render chipIcon('install')}
         {t('home:install_app')}
       </AppButton>
     {:else if showInstallGuide}
@@ -601,7 +625,7 @@
         onclick={onNavigate}
         class="home-chip-accent bevel-accent"
       >
-        {@render faDownloadIcon()}
+        {@render chipIcon('install')}
         {t('home:install_app')}
       </AppLink>
     {/if}
@@ -1014,11 +1038,12 @@
     backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
   }
 
-  /* A chip with a leading icon (Donate's heart, Install App's download): the space left of the icon
-     is the space above it, as App.css's LEADING ICON RULE has it, and 0.125rem more (user's call:
-     exactly equal read as a touch tight at a chip's size). The chip is its line plus 0.4rem above
-     and below, so the space above an icon of 1.2em (iconify's size) is 0.4rem plus half of what
-     the line is taller than the icon. */
+  /* A chip with a leading icon (CHIP_GLYPHS): the space left of the icon is the space above it, as
+     App.css's LEADING ICON RULE has it, and 0.125rem more (user's call: exactly equal read as a
+     touch tight at a chip's size). The chip is its line plus 0.4rem above and below, so the space
+     above an icon of 1.2em is 0.4rem plus half of what the line is taller than the icon. The icons
+     are sized by ink and differ a little in height; the padding is one value for all of them, so
+     the chips' labels start alike. */
   .page-redirect-wrapper :global(a:has(> svg:first-child)),
   .page-redirect-wrapper :global(button:has(> svg:first-child)) {
     padding-left: calc(0.525rem + (1lh - 1.2em) / 2);
@@ -1075,6 +1100,21 @@
     border-radius: var(--control-radius);
     color: var(--primary-text);
     text-decoration: none;
+    /* For the shelf behind it: its own stacking context, so the art's z-index -1 is above the
+       card's fill and below the text. */
+    position: relative;
+    isolation: isolate;
+  }
+
+  /* The shelf of song cards, faint, faded out linearly from the right towards the text. */
+  .library-home-art {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    opacity: 0.15;
+    pointer-events: none;
+    mask-image: linear-gradient(to right, transparent 20%, black 85%);
   }
 
   @media (hover: hover) {

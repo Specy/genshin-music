@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { feedbackEnabled } from '$lib/feedback/config';
+  import { feedbackDialog } from '$lib/feedback/dialog.svelte';
+  import FeedbackHost from '$lib/feedback/FeedbackHost.svelte';
   import '$lib/css/App.css';
   import '$lib/css/Utility.scss';
   import { onMount } from 'svelte';
@@ -26,6 +29,7 @@
   import { appPathname } from '$lib/utils/appPathname';
   import { t } from '$i18n/binding.svelte';
   import { markAppStarted } from '$lib/appStarted';
+  import { loadNewVersion, newVersionWayOf, offerReload, watchCodeNotFound } from '$lib/newVersion';
   import { browser } from '$app/env';
   import { renderInRequestLanguage } from '$i18n/renderLanguage';
 
@@ -41,6 +45,9 @@
   // The first page is drawn: what comes after it reads the music service from the browser
   // ($lib/appStarted.ts). Every component under the layout has mounted by now (telemetry's sinks
   // too, in AppInit): `timing.app.ready` is the time from the page starting to load to here.
+  // Code loaded on demand that a newer version took away: a reload is offered (src/lib/newVersion.ts).
+  onMount(() => watchCodeNotFound());
+
   onMount(() => {
     markAppStarted();
     emit('timing.app.ready', { value: Math.round(performance.now()) });
@@ -83,6 +90,10 @@
   // entry instead of shrinking. A fix routing that case through history.back() instead would
   // race SvelteKit's own restore, so it isn't attempted.
   let bypassOnce = false;
+  //
+  // A newer version of the App out (src/lib/newVersion.ts): a change of page loads the page from
+  // the server instead, which brings the new version, once the page left has let it go; or offers
+  // a reload where loading anew would lose what the navigation carries.
   beforeNavigate(async (nav) => {
     // Only the history moving under the page drawn: nothing is left, so nothing is asked.
     if (onlyShallow(nav)) return;
@@ -90,14 +101,28 @@
       bypassOnce = false;
       return;
     }
-    if (nav.willUnload || !navigationGuard.hasHandler) return;
+    if (nav.willUnload) return;
     const url = nav.to?.url;
     if (!url) return;
+    if (!navigationGuard.hasHandler) {
+      const way = newVersionWayOf(nav);
+      if (way === 'load') loadNewVersion(nav);
+      else if (way === 'offer') offerReload('navigation');
+      return;
+    }
     nav.cancel();
     const target: NavigationTarget =
       nav.type === 'popstate' ? '__back__' : appPathname(url.pathname);
     const approved = await canLeave(target);
     if (approved) {
+      const way = newVersionWayOf(nav);
+      if (way === 'load') {
+        // Asked already: the page's own question on unload (the Composer's) is not asked again.
+        navigationGuard.approveUnload();
+        window.location.assign(url.href);
+        return;
+      }
+      if (way === 'offer') offerReload('navigation');
       bypassOnce = true;
       // `url` is nav.to.url, a URL object SvelteKit already resolved for this navigation
       // (not a hand-written route string) - the lint rule only recognizes resolve()'s own
@@ -148,7 +173,12 @@
 </script>
 
 <ThemeVars>
-  <BodyDropper showDropArea={true} onDrop={handleDrop} />
+  {#if feedbackDialog.opener === null}
+    <BodyDropper showDropArea={true} onDrop={handleDrop} />
+  {/if}
+  {#if feedbackEnabled}
+    <FeedbackHost />
+  {/if}
   <Logger />
   <NavigationProgress />
   <AsyncPrompt />

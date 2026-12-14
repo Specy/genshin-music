@@ -5,13 +5,16 @@
   import { page } from '$app/state';
   import isMobile from 'is-mobile';
   import { homeStore } from '$stores/HomeStore.svelte';
-  import { formatError, formatLogArgs, logsStore } from '$stores/LogsStore.svelte';
+  import '$stores/LogsStore.svelte';
   import { globalConfigStore } from '$stores/GlobalConfigStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { folderStore } from '$stores/FoldersStore.svelte';
   import { themeStore } from '$stores/ThemeStore.svelte';
   import { keyBinds } from '$stores/KeybindsStore.svelte';
-  import { pwaStore } from '$stores/PwaStore.svelte';
+  import { pwaStore, wantsInstallGuide } from '$stores/PwaStore.svelte';
+  import AppButton from '$lib/components/inputs/AppButton.svelte';
+  import AppLink from '$lib/components/AppLink.svelte';
+  import IconDownload from '~icons/fa6-solid/download';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
   import { AudioProvider } from '$lib/providers/AudioProvider';
   import { MIDIProvider } from '$lib/providers/MIDIProvider';
@@ -29,8 +32,11 @@
   import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
   import { scheduleStorageSurvey } from '$core/Services/storageSurvey';
   import { library, libraryReady, onceReady } from '$core/Services/library';
+  import { whenStorageNotKept } from '$core/Services/Database/keepStorage';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
-  import { appPathname } from '$lib/utils/appPathname';
+  import { isLandscapeOnlyPath } from './landscapeOnlyRoutes';
+  import { browserFullscreen } from './browserFullscreen.svelte';
+  import IconExpand from '~icons/fa6-solid/expand';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
   import {
     APP_NAME,
@@ -49,93 +55,44 @@
   // Effects-only orchestrator: no visual output except the rotate-screen
   // overlay markup below. Each block is commented with what it does.
 
-  let isOnMobile = $state(false);
+  // True until onMount says otherwise: the screen that asks to turn the device is server-rendered,
+  // and it shows only upright, which is almost always a phone or a tablet, so the phone's picture
+  // and words are the ones to draw first. A tall desktop window swaps to its own once mounted.
+  let isOnMobile = $state(true);
+  // The rotate screen's install button points at the add-to-home-screen guide where the browser
+  // has no install prompt to offer (PwaStore's wantsInstallGuide). Browser only, so set on mount.
+  let showInstallGuide = $state(false);
+  // Whether the rotate screen offers the browser's fullscreen, locked to landscape
+  // (browserFullscreen.svelte.ts). Browser only, so set on mount.
+  let offerLandscape = $state(false);
 
-  // THE ROTATE WARNING IS NOT GLOBAL, and the list below is the whole of what it covers: the
-  // editing/performance surfaces whose layout is landscape-only (a canvas with a keyboard under
-  // it, a scrolling track, a rail of tools). It used to show on EVERY route but /blog, which
-  // meant a phone held upright was refused the donate page, the changelog, the theme picker and
-  // the blog index - pages that are just text and cards and read fine in portrait. Those now
-  // render normally and get the bottom-bar menu instead (App.css' "Portrait shell" block).
-  //
+  // THE ROTATE WARNING IS NOT GLOBAL: it covers only the pages landscapeOnlyRoutes.ts lists.
   // Not to be confused with the '/blog' string in the dormant home-popup wiring further down -
   // that one gates the OLD home overlay, not this.
   //
-  // /vsrg-player is NOT on it: upright, its play column takes the whole width and its keys always
-  // sit at the foot of the columns, whatever the Keyboard layout setting says (the route's
-  // `keyboardLayout`), because the side buttons have no room beside a full-width column.
-  //
-  // Typed as readonly string[] rather than a const tuple so `.includes()` takes a plain string.
-  const LANDSCAPE_ONLY_ROUTES: readonly string[] = [
-    '/composer',
-    '/player',
-    '/vsrg-composer',
-    '/zen-keyboard',
-  ];
-
   // Read from $app/state's `page` (not a one-shot at mount) so a client-side navigation between
-  // a warned and a de-warned route flips the overlay without a reload. page.url.pathname carries
-  // the SvelteKit base prefix on no-root builds - appPathname() strips it before the route-literal
-  // comparison - and a trailing slash is normalised away so a `trailingSlash: 'always'` build
-  // still matches. The ORIENTATION half of the condition stays in CSS
-  // (@media (orientation: portrait) on .rotate-screen).
-  const isLandscapeOnlyRoute = $derived.by(() => {
-    const path = appPathname(page.url.pathname).replace(/\/+$/, '');
-    return LANDSCAPE_ONLY_ROUTES.includes(path === '' ? '/' : path);
+  // a warned and a de-warned route flips the overlay without a reload. The ORIENTATION half of
+  // the condition stays in CSS (@media (orientation: portrait) on .rotate-screen).
+  const isLandscapeOnlyRoute = $derived(isLandscapeOnlyPath(page.url.pathname));
+
+  // A phone locked to landscape for those pages (the button below, or the rail's fullscreen
+  // button) lets go of the lock on any other page: they read upright as well.
+  $effect(() => {
+    if (!isLandscapeOnlyRoute) browserFullscreen.release('landscape-pages');
   });
 
-  // Skipped entirely on localhost (dev convenience - keep the native
-  // console.error there).
-  onMount(() => {
-    if (window.location.hostname === 'localhost') return;
-    const originalErrorLog = console.error.bind(console);
-    console.error = (...args: unknown[]) => {
-      try {
-        originalErrorLog(...args);
-        logsStore.addLog({
-          error: args.find((arg): arg is Error => arg instanceof Error),
-          message: formatLogArgs(args),
-          source: 'console',
-        });
-      } catch (error) {
-        originalErrorLog('Error logging error', error);
-      }
-    };
-    return () => {
-      console.error = originalErrorLog;
-    };
-  });
+  // The App's errors (uncaught errors, unhandled rejections, and console.error outside localhost,
+  // where the native console stays for development) are heard by the error log itself, from the
+  // moment its module loads ($stores/LogsStore.svelte.ts, createErrorLog of
+  // @specy/specy-client/errors): earlier than this component mounts, and with nothing to undo.
 
-  // Unlike the error-log override above, these have no localhost guard.
-  // Most of the app is async, so an unhandled promise rejection is the common way an error
-  // escapes - those never reach the 'error' event.
+  // A damaged song (its notes gone or unreadable) read by a press that does not catch it: said, with
+  // where to restore it, as every place that opens a song says it (storageMessages.ts). The error
+  // log keeps the rejection itself, as it keeps any other.
   onMount(() => {
-    const errorInterceptor = (event: ErrorEvent) => {
-      const error = event.error instanceof Error ? event.error : undefined;
-      // Without an Error object (e.g. a cross-origin "Script error.") the location is all there is.
-      const location = event.filename ? ` (${event.filename}:${event.lineno}:${event.colno})` : '';
-      logsStore.addLog({
-        error,
-        message: error ? formatError(error) : `${event.message}${location}`,
-        source: 'uncaught',
-      });
-    };
-    const rejectionInterceptor = (event: PromiseRejectionEvent) => {
-      // A damaged song (its notes gone) read by a press that does not catch it: said, with where to
-      // restore it, as every place that opens a song says it (storageMessages.ts).
-      sayIfDamaged(event.reason);
-      logsStore.addLog({
-        error: event.reason instanceof Error ? event.reason : undefined,
-        message: `Unhandled rejection: ${formatError(event.reason)}`,
-        source: 'rejection',
-      });
-    };
-    window.addEventListener('error', errorInterceptor);
-    window.addEventListener('unhandledrejection', rejectionInterceptor);
-    return () => {
-      window.removeEventListener('error', errorInterceptor);
-      window.removeEventListener('unhandledrejection', rejectionInterceptor);
-    };
+    const sayDamaged = (event: PromiseRejectionEvent) => sayIfDamaged(event.reason);
+    window.addEventListener('unhandledrejection', sayDamaged);
+    return () => window.removeEventListener('unhandledrejection', sayDamaged);
   });
 
   type VirtualKeyboard = {
@@ -212,7 +169,16 @@
     homeStore.setState({
       hasPersistentStorage: Boolean(navigator.storage && navigator.storage.persist),
     });
+    // Said once per page load, when asking to keep the storage was refused and there are songs.
+    whenStorageNotKept(() =>
+      logger.warn(
+        t('toast:storage_not_persisted'),
+        t('settings:memory_not_persisted_description').replace(/\s+/g, ' ').trim()
+      )
+    );
     isOnMobile = 'ontouchstart' in window || isMobile();
+    showInstallGuide = wantsInstallGuide();
+    offerLandscape = browserFullscreen.available();
     checkIfneedsUpdate();
     linkServices();
     const shouldShowBackupWarning = settingsService.shouldShowBackupWarning(
@@ -310,11 +276,6 @@
         logger.info(t('toast:app_updated', { version: APP_VERSION }), UPDATE_MESSAGE);
         localStorage.setItem(APP_NAME + '_repeat_update_notice', 'false');
         localStorage.setItem(APP_NAME + '_Version', APP_VERSION);
-      }
-      if (navigator.storage && navigator.storage.persist) {
-        let isPersisted = await navigator.storage.persisted();
-        if (!isPersisted) isPersisted = await navigator.storage.persist();
-        console.log(isPersisted ? 'Storage Persisted' : 'Storage Not persisted');
       }
     }
 
@@ -464,6 +425,40 @@
       >
       <p>{t('home:expand_screen')}</p>
     {/if}
+    <!-- The install button's room is kept whether or not there is a button to put in it: the
+         browser's install prompt can arrive well after the page, and the picture and words above
+         must not move when it does. -->
+    <div class="rotate-screen-install">
+      {#if isOnMobile}
+        {#if pwaStore.state.installEvent}
+          <AppButton onclick={() => pwaStore.install().catch(() => {})} cssVar="accent">
+            <IconDownload aria-hidden="true" />
+            {t('home:install_app')}
+          </AppButton>
+        {:else if showInstallGuide}
+          <AppLink href="/blog/posts/add-to-home-screen" class="rotate-screen-guide bevel-accent">
+            <IconDownload aria-hidden="true" />
+            {t('home:install_app')}
+          </AppLink>
+        {/if}
+      {/if}
+    </div>
+    <!-- Kept like the install button's room above, on a phone, so nothing moves once the App
+         knows whether the browser has a fullscreen to offer. Below it, so an empty room (an
+         iPhone's) is only space at the foot. -->
+    {#if isOnMobile}
+      <div class="rotate-screen-install">
+        {#if offerLandscape}
+          <AppButton
+            onclick={() =>
+              browserFullscreen.enter({ orientation: 'landscape', owner: 'landscape-pages' })}
+          >
+            <IconExpand aria-hidden="true" />
+            {t('home:open_in_landscape')}
+          </AppButton>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -490,8 +485,37 @@
     text-align: center;
   }
 
-  .rotate-screen img,
-  .rotate-screen svg {
+  /* A fixed height, held whether or not a button is in it (the markup says why). */
+  .rotate-screen-install {
+    display: flex;
+    justify-content: center;
+    height: 2.75rem;
+    margin-top: 1.25rem;
+  }
+
+  .rotate-screen-install + .rotate-screen-install {
+    margin-top: 0.75rem;
+  }
+
+  .rotate-screen-install > :global(*) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 100%;
+    padding: 0 1.25rem;
+    border-radius: var(--control-radius);
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+
+  .rotate-screen-install :global(.rotate-screen-guide) {
+    background-color: var(--accent);
+    color: var(--accent-text);
+    text-decoration: none;
+  }
+
+  .rotate-screen > img,
+  .rotate-screen > svg {
     width: 60vw;
     height: 60vw;
     margin-bottom: 1rem;
@@ -510,6 +534,9 @@
   @media screen and (orientation: portrait) {
     .rotate-screen {
       display: flex;
+      /* Clear of the menu bar and the page's menu button, which App.css' portrait shell keeps over
+         this screen so the page can still be left. */
+      padding-bottom: calc(var(--menu-size) + 2rem);
     }
   }
 </style>

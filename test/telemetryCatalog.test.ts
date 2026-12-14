@@ -3,8 +3,14 @@
 import { readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
-import { EVENT_NAME_MAX, EVENT_WORD_PATTERN, EventWord } from '@specy/specy-client/events';
+import {
+  CLIENT_MARKS,
+  EVENT_NAME_MAX,
+  EVENT_WORD_PATTERN,
+  EventWord,
+} from '@specy/specy-client/events';
 import { CATALOG, EVENT_NAMES } from '$lib/telemetry/catalog';
+import { MARK_NAMES } from '$lib/telemetry/catalog/marks';
 import { NOT_FOUND_SCREEN, OTHER_SCREEN, screenOf } from '$lib/telemetry/screen';
 
 const everyName = Object.values(CATALOG).flat() as string[];
@@ -41,6 +47,20 @@ describe('the catalogue', () => {
         'zen',
       ].sort()
     );
+  });
+});
+
+describe('the marks', () => {
+  it.each([...MARK_NAMES])('names %s in the shape and bound of a Collector word', (name) => {
+    expect(name).toMatch(EVENT_WORD_PATTERN);
+    expect(name.length).toBeLessThanOrEqual(EVENT_NAME_MAX);
+    expect(EventWord.safeParse(name).success).toBe(true);
+  });
+
+  it('share no name with an event, nor with the marks the Collector\'s client makes itself', () => {
+    const taken: readonly string[] = [...everyName, ...CLIENT_MARKS];
+    expect(MARK_NAMES.filter((name) => taken.includes(name))).toEqual([]);
+    expect(new Set(MARK_NAMES).size).toBe(MARK_NAMES.length);
   });
 });
 

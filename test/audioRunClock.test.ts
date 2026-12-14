@@ -1,7 +1,7 @@
 // Guards for a run's place on the audio clock (src/lib/audio/AudioRunClock.ts, ADR-0026): the
 // VSRG pages' clock. jsdom has no AudioContext, so the context is a plain object with the three
 // readings the clock takes from it, and the run's source is two numbers the test moves.
-import {describe, expect, it} from 'vite-plus/test'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {AudioRunClock, contextRunAudioSource, heardTimeOf} from '../src/lib/audio/AudioRunClock'
 
 function contextOf(reading: {
@@ -45,6 +45,54 @@ describe('the time being heard', () => {
         // The context is replaced and its clock begins again.
         context = contextOf({currentTime: 0.5})
         expect(source.heardNow()).toBe(0.5)
+    })
+})
+
+describe('the time being heard, read at a given moment', () => {
+    afterEach(() => {
+        vi.restoreAllMocks()
+    })
+
+    // The output timestamp says 10 s was heard at 5000 ms on the performance clock, and the
+    // performance clock now reads 5030: a frame that began at 5010 reads the moment it began.
+    function stampedSource() {
+        vi.spyOn(performance, 'now').mockReturnValue(5030)
+        const context = contextOf({currentTime: 10.1, stamp: {contextTime: 10, performanceTime: 5000}})
+        return contextRunAudioSource(() => context)
+    }
+
+    it('reads a frame\'s own time earlier than now as earlier, and no time given as now', () => {
+        expect(stampedSource().heardNow(5010)).toBeCloseTo(10.01, 9)
+        expect(stampedSource().heardNow()).toBeCloseTo(10.03, 9)
+    })
+
+    it('never steps back: a frame read after a press made later in that frame draws at the press', () => {
+        const source = stampedSource()
+        expect(source.heardNow(5010)).toBeCloseTo(10.01, 9)
+        // a press, read at now
+        expect(source.heardNow()).toBeCloseTo(10.03, 9)
+        // the next frame began at 5020, before the press was handled: it reads the press's moment
+        expect(source.heardNow(5020)).toBeCloseTo(10.03, 9)
+        // and a later frame reads its own time again
+        expect(source.heardNow(5040)).toBeCloseTo(10.04, 9)
+    })
+
+    it('reaches the run\'s position through the clock, which passes the moment on', () => {
+        const asked: (number | undefined)[] = []
+        const time = {t: 0}
+        const clock = new AudioRunClock({
+            now: () => time.t,
+            heardNow: (atMs?: number) => {
+                asked.push(atMs)
+                // heard 20 ms behind now, and the moment asked for counted from 5000 ms
+                return time.t - 0.02 + (atMs === undefined ? 0 : (atMs - 5000) / 1000)
+            },
+        })
+        clock.anchor(0, 0)
+        time.t = 1.02
+        expect(clock.positionMs()).toBeCloseTo(1000, 6)
+        expect(clock.positionMs(4990)).toBeCloseTo(990, 6)
+        expect(asked).toEqual([undefined, 4990])
     })
 })
 

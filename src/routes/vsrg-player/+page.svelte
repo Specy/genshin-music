@@ -47,6 +47,7 @@
   import { t } from '$i18n/binding.svelte';
   import { rateChart } from '$core/Songs/vsrgRating';
   import { VsrgRunTracker } from '$cmp/pages/VsrgPlayer/vsrgRun';
+  import { browserFullscreen } from '$cmp/shell/browserFullscreen.svelte';
 
   let settings = $state(settingsService.getDefaultVsrgPlayerSettings());
   // UPRIGHT, THE KEYS ARE ALWAYS IN THE COLUMNS. The play column takes the whole width there (the
@@ -148,6 +149,7 @@
       offVisibility();
       clearResume();
       quitRun('page');
+      browserFullscreen.release('vsrg-run');
       runAudio.dispose();
       keyboardAudioPlayer.destroy();
       vsrgPlayerStore.resetScore();
@@ -167,6 +169,7 @@
     from: 'menu' | 'retry' = 'menu',
     made: { source: VsrgChartSource; fingerprint: string } | null = null
   ) {
+    if (type === 'play') playFullscreen();
     quitRun('replaced');
     // a saved chart is named by its song; a made one comes with its name from playMadeChart, and a
     // chart with neither (never saved) keeps no best
@@ -233,9 +236,8 @@
     settings[setting.key] = { ...settings[setting.key], value: data.value };
     updateSettings();
     if (setting.key === 'offset') runAudio.setOffset(data.value as number);
-    //maxFps needs nothing here: it is a plain prop the canvas already receives, and the
-    //renderer picks the change up by diffing it (it used to be pushed through a store event
-    //that fired before the prop landed, so the renderer re-read the previous value)
+    //the settings the canvas reads (scroll speed, timing offset) need nothing here: they are plain
+    //props it already receives, and the renderer picks a change up by diffing them
   }
 
   function updateSettings(override?: VsrgPlayerSettingsDataType) {
@@ -246,7 +248,19 @@
     canvasSizes = sizes;
   }
 
+  /**
+   * A run plays in the browser's fullscreen on a phone in a browser tab, its screen held to the way
+   * the phone is held, so that tilting it mid-run does not turn the column (browserFullscreen.svelte.ts).
+   * Called in the tap that starts the run, before anything is awaited: the browser grants
+   * fullscreen only to a tap. The lock goes when the run ends; the fullscreen stays until the
+   * person leaves it.
+   */
+  function playFullscreen() {
+    void browserFullscreen.enter({ orientation: 'current', owner: 'vsrg-run' });
+  }
+
   function onStopSong() {
+    browserFullscreen.release('vsrg-run');
     quitRun('stop');
     isPlaying = false;
     clearResume();
@@ -267,6 +281,8 @@
 
   /** A library song played through a chart made from it at the level chosen (madeChart.ts). */
   async function playMadeChart(from: SongStorable, level: ChartLevel) {
+    // here as well as in onSongSelect: the chart is made first, which may take the tap's time
+    playFullscreen();
     levelChoice = null;
     if (from.id === null) return;
     const keys = madeChartKeys;
@@ -301,6 +317,7 @@
 
   /** The run reached its end: its score shows, its best is kept, its timing is said. */
   function finishRun() {
+    browserFullscreen.release('vsrg-run');
     isPlaying = false;
     runAudio.stop();
     vsrgPlayerStore.showScore();
@@ -471,10 +488,9 @@
       <VsrgPlayerCanvas
         {keyboardLayout}
         onTick={handleTick}
-        maxFps={settings.maxFps.value}
         scrollSpeed={approachMs}
         inputOffset={settings.timingOffset.value}
-        runPositionMs={() => runAudio.positionMs()}
+        runPositionMs={(frameTimeMs) => runAudio.positionMs(frameTimeMs)}
         {onSizeChange}
         {playHitObject}
         onEmptyPress={() => {
@@ -527,7 +543,6 @@
   }
 
   .vsrg-player-grid {
-    opacity: 0.96;
     width: 100%;
     height: 100%;
     display: grid;
@@ -538,5 +553,14 @@
       'b';
     perspective: 100vh;
     grid-template-rows: 1fr min-content;
+  }
+
+  /* SEE-THROUGH ONLY OVER AN IMAGE: the theme's background image shows faintly through the play
+     column and its keys. Without one there is only the page's flat colour behind, and opacity below
+     1 would cost a blended pass over the whole column on every frame for under 4% of a difference
+     against that colour, which is taken: unlike the VSRG Composer's canvas (canvasOpacity.ts), the
+     colours are not mixed to make it up. `has-background-image` is AppBackground's. */
+  :global(.has-background-image) .vsrg-player-grid {
+    opacity: 0.96;
   }
 </style>

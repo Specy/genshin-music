@@ -42,6 +42,9 @@
   import RecentlyDeleted from './RecentlyDeleted.svelte';
   import OwnSongsCard from './library/OwnSongsCard.svelte';
   import MoveSongsButton from './MoveSongsButton.svelte';
+  import SyncNowButton from './SyncNowButton.svelte';
+  import SyncedTime from './SyncedTime.svelte';
+  import { statusText } from '$lib/music/places';
   import { ACCOUNT_PAGE_FRESH_MS, accountStore } from '$stores/AccountStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { syncStore } from '$stores/SyncStore.svelte';
@@ -450,6 +453,20 @@
               class="allowance-fill"
               style="width:{Math.round(allowanceShare(sync.allowance) * 1000) / 10}%"
             ></div>
+          </div>
+        {/if}
+        {#if music.on && music.signedIn}
+          <!-- When this device last synced, the changes still waiting, and "Sync now". -->
+          <div class="account-sync">
+            <div class="account-sync-text">
+              <span class="account-sync-time"><SyncedTime /></span>
+              {#if sync.waiting > 0}
+                <span class="account-muted">
+                  {statusText({ kind: 'waiting', number: sync.waiting, offline })}
+                </span>
+              {/if}
+            </div>
+            <SyncNowButton class="account-sync-button" />
           </div>
         {/if}
         <!-- Said once: the count above says what the account holds, even none; the songs only on this
@@ -931,6 +948,30 @@
     padding: 0.875rem 1rem;
     border-radius: var(--radius-card);
     background-color: var(--inner-tile);
+  }
+
+  .account-sync {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.625rem 1rem;
+  }
+
+  .account-sync-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .account-sync-time {
+    font-weight: 700;
+  }
+
+  .account-sync :global(.account-sync-button) {
+    flex-shrink: 0;
+    background-color: var(--primary);
   }
 
   .account-device-count {

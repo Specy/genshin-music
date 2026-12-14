@@ -118,20 +118,116 @@
       When something goes wrong, the app sends an error report to the same server. It includes the
       error message, where in the app’s code it happened and the address of the page you were on.
       The app removes extra details in the address, starting at the first <code>?</code> or
-      <code>#</code>. The report also includes the screen and the names of the last events before
-      the error. The app shows you a short code you can quote when you ask for help. The report
+      <code>#</code>. The app shows you a short code you can quote when you ask for help. The report
       includes that code.
     </p>
     <p>
-      A report never carries the visit ID. If a request failed, the report includes its reference
-      number. The music server’s logs can match that number to your account for 7 days.
+      The report also says what led to the error: the screen you were on and up to 30 of the last
+      things that happened before it. These are the names of events, and a few other moments: the
+      page being hidden or shown again, the browser going offline or back online, a request to the
+      server failing, with its reason code, and your account being slow to load. Each comes with
+      roughly how long before the error it happened, as a word such as “seconds” or “minutes”, never
+      an exact time.
     </p>
+    <p>
+      The report describes the page at that moment: whether the app is installed, the layout
+      (portrait or landscape), whether you use touch or a mouse, whether you are signed in, whether
+      the page was visible, whether the browser was online, and roughly how long the page had been
+      open.
+    </p>
+    <p>
+      The server adds the kind of browser and its main version number, the system it runs on, such
+      as Android or Windows, and whether it is a mobile device. It works these out from what your
+      browser sends with every request, and keeps only those words, not the text your browser sent.
+    </p>
+    <p>
+      A report never carries the visit ID. If a request failed, the report includes its reference
+      number. The music server’s logs can match that number to your account for 7 days, which links
+      the report to your account for that time. Before the report is 7 days old, our server deletes
+      the reference number from it, and after that the report is not linked to any account, unless
+      its code was in a message you sent with your account linked.
+    </p>
+    <p>
+      Our server keeps each report and counts it together with other reports of the same error, so
+      we can see how often an error happens, since when and in which versions of the app. Reports of
+      the same error have the same kind of error, a message of the same shape and, where it can
+      tell, the same places in the app’s code.
+    </p>
+    <p>
+      Before an error leaves the app, the app removes from its message, from the places in the app’s
+      code and from the page’s address anything that could be yours, and the server removes it
+      again:
+    </p>
+    <ul>
+      <li>everything in an address from the first <code>?</code> or <code>#</code>;</li>
+      <li>
+        anything that looks like an ID, such as the ID of an account, a song or a shared link, or a
+        sign-in token;
+      </li>
+      <li>email addresses;</li>
+      <li>a song or file written into an address, such as a <code>data:</code> address;</li>
+      <li>
+        text in quotes, such as the name of a song, a folder or a file, which becomes only how many
+        characters it had;
+      </li>
+      <li>the names of your files, keeping only their kind, such as <code>.json</code>;</li>
+      <li>the addresses of browser extensions, which would say which ones you have installed;</li>
+      <li>
+        in a page’s address, every part that is not a plain word, such as a song’s ID and the title
+        after it. The app names the page by what kind of page it is instead, such as a shared song’s
+        page.
+      </li>
+    </ul>
+    <p>
+      Times are kept to the minute. These rules can miss something unusual, so we add to them when
+      we find one.
+    </p>
+
+    <h2>Messages you send</h2>
+    <p>
+      When you send a message from Feedback and help, we receive what you write in it: the category,
+      the title, the description and, if you give one, your email address. We also receive the files
+      you attach and, if you choose to link your account, which account sent it.
+    </p>
+    <p>
+      Every message also carries, without being shown in the form, a description of your device: the
+      size of the screen and of the window, what your browser says about itself (its name, version
+      and system), whether it is a mobile device, whether you use touch, and whether the app is
+      installed.
+    </p>
+    <p>
+      If the app met errors on this device, the message also carries its recent errors, again
+      without being shown: up to the last 30, each with the kind of error, its message, where in the
+      app’s code it happened, the page and screen it happened on, how many times it happened and
+      when, to the minute, and the app’s version. If the app sent an error report for one, it adds
+      that report’s code and what the report said about what led to the error and the page at that
+      moment. It never adds the visit ID, the device ID or the reference number of a failed request.
+      Each error is cleaned by the rules above before the app keeps it, and our server cleans it
+      again. To survive a reload, the app keeps these errors in this browser; Clear logs on the
+      Error page deletes them.
+    </p>
+    <p>
+      An error code in a message ties the error report with that code to the message, for as long as
+      we keep both. If you linked your account to the message, the report is then linked to your
+      account too. If you did not, the report can still be matched to your account during its first
+      7 days, when it includes the reference number of a failed request.
+    </p>
+    <p>Only the app’s developer reads your messages. They are stored with Cloudflare.</p>
 
     <h2>How long it is kept</h2>
     <p>
-      Usage events are kept for about three months, and error reports for 7 days. Daily totals made
-      from the events, such as how many visits each screen had, are kept longer. They hold no visit
-      ID or device ID.
+      Usage events are kept for about three months. Daily totals made from the events, such as how
+      many visits each screen had, are kept longer. They hold no visit ID or device ID.
+    </p>
+    <p>
+      Error reports are kept for 3 months, and the reference number of a failed request in them for
+      7 days. For each error, we keep how many reports came each day and from each version of the
+      app, with the error’s kind, its latest message and where in the app’s code it happened, for 13
+      months after its last report. These counts hold no visit ID, device ID or reference number.
+    </p>
+    <p>
+      How long messages you send are kept, with their files and recent errors, is not decided yet.
+      This page will say it once it is.
     </p>
 
     <h2 id="google-analytics">Usage analytics</h2>

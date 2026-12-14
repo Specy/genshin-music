@@ -371,7 +371,9 @@
             y={canvasY}
             width={bw}
             height={canvasH}
-            fill={isLight ? 'var(--composer-preview-beat-light)' : 'var(--composer-preview-beat-dark)'}
+            fill={isLight
+              ? 'var(--composer-preview-beat-light)'
+              : 'var(--composer-preview-beat-dark)'}
           />
         {/each}
 

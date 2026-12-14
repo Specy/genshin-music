@@ -11,6 +11,8 @@
   import IconUser from '~icons/fa6-solid/user';
   import IconDiscord from '~icons/fa6-brands/discord';
   import IconGithub from '~icons/fa6-brands/github';
+  import IconExpand from '~icons/fa6-solid/expand';
+  import IconCompress from '~icons/fa6-solid/compress';
   import { inkScale, type Ink } from '../utility/inkFit';
 
   type Glyph = {
@@ -42,6 +44,8 @@
     account: { icon: IconUser, ink: [0.875, 1] },
     discord: { icon: IconDiscord, ink: [1.148, 0.875] },
     github: { icon: IconGithub, ink: [0.969, 0.945] },
+    fullscreen: { icon: IconExpand, ink: [0.875, 0.875] },
+    leaveFullscreen: { icon: IconCompress, ink: [0.875, 0.875] },
   } as const satisfies Record<string, Glyph>;
 
   export type RailGlyph = keyof typeof GLYPHS;

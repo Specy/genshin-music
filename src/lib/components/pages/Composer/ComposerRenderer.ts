@@ -36,6 +36,14 @@ import { game } from '$game';
 import { noteLabelForDisplay } from '$lib/games/jianpu';
 import type { ControllerGlyph } from '$cmp/NoteLabel.svelte';
 import { inkScale } from '$cmp/utility/inkFit';
+import { OrdinalSlots, PARKED_X, type SlotKind } from '$cmp/pixiSpriteSlots';
+import {
+  COAST_ARRIVAL_PX,
+  COAST_DECAY_PER_MS,
+  FLICK_MAX_SPEED_PX_PER_MS,
+  FLICK_MIN_SPEED_PX_PER_MS,
+  FLICK_WINDOW_MS,
+} from '$cmp/canvasFlick';
 import { isMobile } from 'is-mobile';
 import Color, { type ColorInstance } from 'color';
 import {
@@ -45,10 +53,12 @@ import {
   Matrix,
   Rectangle,
   Sprite,
+  Mesh,
+  MeshGeometry,
+  Texture,
   type FederatedPointerEvent,
   type RendererPreference,
   type Text,
-  type Texture,
 } from 'pixi.js';
 import type { Instrument } from '$lib/audio/Instrument.svelte';
 import { ThemeProvider, subscribeTheme } from '$core/theme/ThemeProvider.svelte';
@@ -89,7 +99,6 @@ import {
   proViewAxis,
   rowForNumber,
   visibleRowRange,
-  yForNumber,
   zoomedCameraY,
   type EditableZone,
   type ProScroll,
@@ -184,6 +193,7 @@ import {
   ComposerTimelineMinimapBuilder,
 } from './composerTimelineMinimap';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
+import { FrameLoop } from '$core/FrameLoop';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
 import { composerUsage } from './composerUsage';
 
@@ -614,26 +624,6 @@ const COLUMN_RULER_FLAG_HOVER_ALPHA = 0.5;
  */
 const RULER_SCRUB_AUDIO_MS = 50;
 
-/**
- * The cap put on the notes Application's Ticker while the song is playing. Stopped-song motion
- * (dragging, wheeling, easing and coasting) leaves pixi's maxFPS at 0, meaning uncapped, so direct
- * canvas interaction can follow the display's refresh rate.
- *
- * pixi's cap is a frame-SKIP gate rather than a clock of its own: `Ticker.update` computes
- * `delta = (now - lastFrame) | 0` and returns without emitting when that is below `1000 / maxFPS`
- * (node_modules/pixi.js/lib/ticker/Ticker.mjs, the maxFPS setter and update()'s early return). So
- * the executed frames are unevenly spaced on a display whose refresh rate is not a multiple of
- * this. This class derives every position from the wall clock rather than by integrating a delta,
- * so uneven gaps cost smoothness and never accumulate into drift - see motionPositionAt.
- *
- * At 48 on a 60Hz display the gaps alternate between one and two display frames. What the cap does
- * NOT reduce on any display is the number of times the browser wakes the page: pixi's `_tick` still
- * runs on every requestAnimationFrame and the gate only skips the listener body.
- *
- * Setting it ABOVE the display's refresh rate is a no-op, because the gate never fires.
- */
-const COMPOSER_MOTION_MAX_FPS = 48;
-
 /** A breakpoint remains legible even when a long song makes one timeline column sub-pixel wide. */
 const TIMELINE_BREAKPOINT_MIN_WIDTH = 3;
 const TIMELINE_BREAKPOINT_INSET = 5;
@@ -784,56 +774,11 @@ function rightPressCancelledBy(
 }
 
 /**
- * THE FLICK'S MEMORY, in ms: a release's velocity is read from the pointer samples in this
- * trailing window and from nothing older (see stagePointer.samples and coastFromRelease). Reading
- * the speed AT the release rather than over the gesture is what makes drag-pause-release measure
- * ~0 - a stilled pointer's samples age out of the window, so the release finds no fresh pair to
- * read a speed from and settles as an ordinary drag. The window also bounds the samples array:
- * every push prunes to it, so a 1000Hz mouse holds ~100 entries and a long gesture buys no more.
- */
-const FLICK_WINDOW_MS = 100;
-
-/**
- * The speed at which a stage-drag release becomes a FLICK, in SCREEN px/ms - at or above this the
- * release Coasts (see settleStageDrag), below it the drag settles exactly as it always did.
- * Stated at the hand and not on the grid, for the reason DRAG_SLOP_PX is: what counts as a throw
- * does not change when columnsPerCanvas rescales the columns under it. Velocity-only, with no
- * distance requirement - the window above already guarantees the speed is CURRENT.
- */
-const FLICK_MIN_SPEED_PX_PER_MS = 0.4;
-
-/**
- * The cap on what a release can claim, in the same units. The Coast's travel is
- * speed / COAST_DECAY_PER_MS, so without a cap one spuriously fast sample pair (touch drivers
- * interpolate) buys an arbitrarily long throw; at the cap the travel is 3 / 0.0035 ≈ 857px worth
- * of columns, about half a wide canvas, which is as far as a flick should ever carry.
- */
-const FLICK_MAX_SPEED_PX_PER_MS = 3;
-
-/**
- * λ of the Coast's exponential decay, per ms: position(t) = to − (to − from) * e^(−λ * elapsed),
- * which departs at λ * (to − from) columns per ms - and `to` is CHOSEN as the release position plus
- * v/λ (rounded, clamped), so the Coast leaves at the release's own speed and the handoff from the
- * finger has no jerk in it. The same λ fixes the feel: ~63% of the remaining distance is gone
- * every 1/λ ≈ 286ms.
- */
-const COAST_DECAY_PER_MS = 0.0035;
-
-/**
- * The remainder at which a Coast counts as ARRIVED, in px. An exponential never reaches its
- * target, so the duration is fixed at birth as the time the remainder takes to decay to this -
- * ln(distancePx / this) / λ - and motionPositionAt returns `to` exactly from then on, the same
- * arrival pattern `easing` uses. Half a pixel is invisible at any zoom, and it doubles as the
- * degenerate-Coast test in coastFromRelease: a landing this close to the release position is not
- * a motion at all.
- */
-const COAST_ARRIVAL_PX = 0.5;
-
-/**
  * What ComposerRenderer.overlayColumn holds when NO column carries the selected overlay, which is
  * the whole of R1's "the line and the highlight are mutually exclusive" in one value. A column index
  * is a non-negative array index, so `index === NO_OVERLAY_COLUMN` is false for every drawn column
- * and `columnViews.get(NO_OVERLAY_COLUMN)` is undefined - so paintColumn, paintSelectionOverlay and
+ * and the pool holds no view for it (`columnSlots.holding(NO_OVERLAY_COLUMN)` is undefined) - so
+ * paintColumn, paintSelectionOverlay and
  * syncOverlayColumn all need no mode test of their own.
  */
 const NO_OVERLAY_COLUMN = -1;
@@ -1445,6 +1390,46 @@ interface ProPaintGeometry {
   topBleed: number;
 }
 
+/**
+ * THE INERT ROWS ON SCREEN, which every column of one paint shares (ComposerRenderer.proRowBands):
+ * which rows they are depends on the axis, the zone, the row height, the camera and the region, and
+ * nothing of the column, so they are worked out once for all of them and again only when one of
+ * those moves. ONE OBJECT, WRITTEN IN PLACE, and its arrays only ever grow, as proPaint is.
+ */
+interface ProRowBands {
+  /** What the rows were worked out from - the key the next paint compares against. */
+  axis: ProViewAxis | null;
+  zone: EditableZone | null;
+  rowHeight: number;
+  cameraY: number;
+  regionHeight: number;
+  topBleed: number;
+  /** How many inert rows are on screen; the arrays hold at least that many. */
+  count: number;
+  /** Each one's top in a column's own coordinates, `row * rowHeight - cameraY`, in row order. */
+  tops: number[];
+  /**
+   * Where the hatch tile starts above the camera's top, `cameraY % GRID_HATCH_SPACING`: the `y`
+   * offset hatchFill gave the Graphics' texture fill, which laid its tile in the song's rows.
+   */
+  tileTop: number;
+}
+
+/** Where a view's band mesh sits among its children: after the background, the overlay, the marker. */
+const BAND_CHILD_START = 3;
+/** A band is a quad: its four corners, as buildRectangle triangulates a rect. */
+const BAND_QUAD_VERTICES = 4;
+
+/**
+ * How many rows between a zone's two lines take no note: the most row bands a column can show,
+ * which it does when the whole zone is on screen.
+ */
+function inertRowCount(zone: EditableZone): number {
+  let count = 0;
+  for (let number = zone.min; number <= zone.max; number++) if (!isAddable(zone, number)) count++;
+  return count;
+}
+
 interface ColumnPaintParams {
   index: number;
   notes: ColumnNote[];
@@ -1489,9 +1474,13 @@ interface ColumnPaintParams {
  * never above the one read now. `!==` is what keeps that from being load-bearing - the equivalence
  * disappears the moment the object half does, and both version-only forms (with `!==` and with `>`)
  * fail the collision rows.
+ *
+ * `column` NULL IS "THERE IS NOTHING HERE TO COMPARE A COLUMN AGAINST", which no column equals. A
+ * view owns ONE key and its painter writes both halves in place: a key object per painted column
+ * was garbage made for every column entering the window.
  */
 interface ColumnPaintKey {
-  column: NoteColumn;
+  column: NoteColumn | null;
   version: number;
 }
 
@@ -1500,11 +1489,13 @@ interface ColumnPaintKey {
  * ComposerRenderer.motion), which is what makes "two sources wrote the position in the same frame"
  * unrepresentable rather than merely unlikely.
  *
- * THE TICKER RULE, and the whole of R2's idle requirement in one line: the notes Application's
- * Ticker runs if and only if this is not `resting`. FOUR methods write the field - enterMotion,
- * rest, settleAt and destroy - and each pairs its write with the matching startMotionFrames /
- * stopMotionFrames call in the same statement pair, which is what keeps the two from drifting
- * apart. enterMotion is the only one that starts them; the other three all assign `resting`.
+ * THE FRAME RULE, and the whole of R2's idle requirement in one line: the renderer's frame loop
+ * (`frameLoop`, a FrameLoop) runs if and only if this is not `resting`. FOUR methods write the field
+ * - enterMotion, rest, settleAt and destroy - and each pairs its write with the matching
+ * startMotionFrames / stopMotionFrames call in the same statement pair, which is what keeps the two
+ * from drifting apart. enterMotion is the only one that starts them; the other three all assign
+ * `resting`. While it runs it calls back on every frame the display shows, at whatever rate that
+ * is: there is no cap (ADR-0028).
  *
  * THE RESTING INVARIANT: `resting` means the position is the whole column index this class last
  * asked `selectColumn` for, and every transition into it that anything can observe goes through
@@ -1591,7 +1582,7 @@ type Motion =
    * toward the song's start or end at a speed the band's depth sets, and a scrub anywhere else
    * writes nothing at all, ever. It is a frame writer BECAUSE a finger held motionless in the band
    * emits no pointer events - the creep is a state the hand holds, not a motion it makes - and the
-   * frames are already running for the whole of any drag by the Ticker rule above.
+   * frames are already running for the whole of any drag by the frame rule above.
    *
    * REJECTED: a fourth `kind` for it, or a `frozen` flag beside the position. Both would put a
    * second answer to "what is moving the canvas" in the union - and every branch that reasons about
@@ -1695,10 +1686,11 @@ interface RulerScrub {
  * holds the just-started segment - but the
  * previous one is consumed only as frames read past its end (scrollPositionAt drops expired
  * entries lazily), so around every boundary two segments are live at once, and the frames and the
- * ticks run on different cadences: a 1/8 column at 220bpm lasts 34ms against emitted frames up to
- * 32ms apart, and a backgrounded tab stops emitting frames entirely while the transport's
- * worker-timer ticks keep appending. What the queue guarantees is the CHAIN: each appended segment
- * begins, in position, exactly where the previous one's travel ends (`from` advances by one), so
+ * ticks run on different cadences: a 1/8 column at 220bpm lasts 34ms, two frames at 60Hz and less
+ * than one when a frame comes late, and a backgrounded tab takes no frames at all while the
+ * transport's worker-timer ticks keep appending. What the queue guarantees is the CHAIN: each
+ * appended segment begins, in position, exactly where the previous one's travel ends (`from`
+ * advances by one), so
  * however the two cadences interleave a frame reads one contiguous timeline rather than whatever
  * single segment survived.
  *
@@ -1715,98 +1707,267 @@ interface ScrollSegment {
 }
 
 /**
- * One column of the notes stage, owned by ComposerRenderer's pool and REUSED: acquired when a
- * column enters the drawn window, released back to the free list when it leaves, never destroyed
- * in between. Before the pool existed, drawNotesStage destroyed and rebuilt every display object
- * in the window on every update - ~276 of them per playback tick at the default columnsPerCanvas.
+ * One column of the notes stage, owned by ComposerRenderer's pool and REUSED: the pool is an
+ * OrdinalSlots keyed by the column's index (see ComposerRenderer.columnSlots), so a column keeps
+ * one view for as long as it is in the drawn window, a column entering the window takes the view
+ * at its place in the ring, and a column leaving it PARKS its view (park(), PARKED_X) - which stays
+ * a child of the notes group, so neither adds nor removes one. Views are destroyed only with the
+ * texture cache they borrow from. Before the pool existed, drawNotesStage destroyed and rebuilt
+ * every display object in the window on every update - ~276 of them per playback tick at the
+ * default columnsPerCanvas; before the views were kept by index, a view entering or leaving was
+ * added to or removed from the group, and pixi rebuilt the group's instructions for each.
  *
- * Four child slots are fixed for the life of the view - background, selection overlay, breakpoint
- * marker, tail Graphics - followed by note sprites grown on demand. THAT ORDER IS THE DRAW ORDER:
- * pixi renders a container's children in array order, and `zIndex` decides nothing unless the
- * PARENT sets sortableChildren, which nothing here does. It is the same order the pre-pool code
- * produced by nesting the overlay and the breakpoint marker inside the background Sprite and adding
- * the rest as siblings.
+ * Three child slots come first and are fixed for the life of the view - background, selection
+ * overlay, breakpoint marker - then, in the Pro View, the ROW BANDS' mesh (added once, when a zone
+ * first has inert rows - growBands), then the tail Graphics, then note sprites grown on demand.
+ * THAT ORDER IS THE DRAW ORDER: pixi renders a container's children in array order, and `zIndex`
+ * decides nothing unless the PARENT sets sortableChildren, which nothing here does. It is the same
+ * order the pre-pool code produced by nesting the overlay and the breakpoint marker inside the
+ * background Sprite and adding the rest as siblings, and the bands sit exactly where they were drawn
+ * when they were the first shapes of the tail Graphics.
  *
- * paint() writes the view's own placement and presentation (the container's x, y, alpha and
- * visible) and every property of a child that varies from column to column - the background's
- * texture, the overlay's texture, alpha and visibility, the marker's texture and visibility, and
- * each note sprite's texture, row and alpha - whether or not THIS column uses it: an unused overlay
- * is hidden, a surplus note sprite is hidden. Writing them without first checking what the view
- * already holds is what makes a reused view safe; a "set it only if it changed" paint is how a pool
- * ends up showing the previous occupant's texture, alpha or row.
+ * paint() writes the view's own placement and presentation (the container's x, y and alpha) and
+ * every property of a child that varies from column to column - the background's texture, the
+ * overlay's texture, alpha and place, the marker's texture and place, and each note sprite's
+ * texture, row, alpha and place - whether or not THIS column uses it: an unused overlay is parked,
+ * a surplus note sprite is parked. Writing them without first checking what the view already holds
+ * is what makes a reused view safe; a "set it only if it changed" paint is how a pool ends up
+ * showing the previous occupant's texture, alpha or row.
  *
- * What it leaves alone: the child positions that are the same for every column (the background, the
- * overlay and the marker sit at the container's origin, and a note sprite's x does too, so those
- * are the constructor's zeroes), and the tail Graphics' DRAWING - ComposerRenderer.paintTails
- * clears and refills that immediately after every paint(). Nothing writes that Graphics' own
- * placement or alpha, so it draws from the container's origin at full opacity and the per-bar alpha
- * lives in the fill ops.
+ * PARKED, NEVER HIDDEN, the pool's own rule one level down (PARKED_X): a child this column does not
+ * use is moved to PARKED_X and one it uses is put back at the container's origin, x 0. Flipping its
+ * `visible` (or `renderable`) instead marks the notes group's structure as changed, and pixi then
+ * rebuilds the group's whole instruction set on the next render - a column entering the window
+ * with a breakpoint, a different count of notes or an overlay the column before it on that view
+ * did not have would rebuild it once per column crossed. A moved sprite costs pixi its own transform
+ * and four vertices repacked into the batch it is already in, and a parked one is still drawn, off
+ * the canvas, which the GPU clips. `alpha` 0 would keep the structure too, and would make the GPU
+ * blend a whole transparent column of pixels for an unused overlay; nothing in a view is hit-tested
+ * (the notes group's `interactiveChildren` is false), so a parked child's pointer state is left
+ * alone.
  *
- * test/composerRenderer.test.ts is what keeps those two paragraphs honest rather than aspirational:
+ * What it leaves alone: the child positions that are the same for every column (y 0 for the
+ * overlay and the marker, which sit at the container's origin when shown), and the tail Graphics'
+ * DRAWING - ComposerRenderer.paintTails redraws that immediately after every paint(), through
+ * tails() and closeTails() below. Nothing writes that Graphics' own placement or alpha, so it draws
+ * from the container's origin at full opacity and the per-bar alpha lives in the fill ops. The row
+ * bands are written by paintBands, which ComposerRenderer.paintProRowBands calls after every
+ * Pro View paint().
+ *
+ * test/composerRenderer.test.ts is what keeps those paragraphs honest rather than aspirational:
  * it reads the placement, texture, position, alpha and visibility of every child off a pool that
  * has been driven incrementally, and compares them both against the drawing rules and against a
  * second renderer freshly mounted at the same state.
  */
 class ColumnView {
   readonly container = new Container();
-  /** Cleared and refilled by ComposerRenderer.paintTails - the view owns the object, not the drawing. */
+  /**
+   * Redrawn by ComposerRenderer.paintTails - the view owns the object, not the drawing. It held the
+   * held notes' tails and the Pro View's row bands; both are drawn by objects pixi only moves now
+   * (tailSprites, the band mesh), and it holds the bands only on pixi's Canvas renderer, which has
+   * no pipe for a mesh. Its place among the children is where the tails and the bands were drawn.
+   */
   readonly tailGraphics = new Graphics();
   /**
-   * What this view last painted, or null for "there is nothing here to compare a column against".
-   * Owned by ComposerRenderer rather than by paint(): it is written by paintColumn immediately
-   * after paint() + paintTails, so the key and the pixels are recorded in one place, and cleared by
-   * releaseColumnView.
-   *
-   * WHAT MAKES A NON-NULL KEY MEAN "this view is showing that column, at the index it is mapped to"
-   * is the acquire/paint pairing: columnIsAlreadyPainted only ever reads a view found in
-   * `columnViews`, a view only enters that map through acquireColumnView, and acquireColumnView's
-   * one caller is paintColumn, which paints it at that index and writes this field on the next
-   * line. So the key cannot describe a different column, a different index, or a moment before the
-   * view's current occupancy.
-   *
-   * It carries no index for that reason - the map key is the index - and the index-derived half of
-   * a column's paint (its x, its bar-group slot, the every-4th larger variant) cannot have moved
-   * under a view that has been at one map index since it was painted.
-   *
-   * CLEARING IT ON RELEASE IS REDUNDANT AGAINST THAT PAIRING, and kept anyway: a released view
-   * keeps every pixel it painted and can wait out arbitrarily many updates outside the scene graph,
-   * including the full repaints that would have corrected it, so if a future path ever acquired a
-   * view WITHOUT painting it, a stale key would be the difference between a repaint and another
-   * column's pixels. Stated as a redundancy rather than as the mechanism because no test in
-   * test/composerRenderer.test.ts distinguishes the two - measured: removing this line alone leaves
-   * the file green.
+   * Whether tailGraphics holds any shape, as of the last paint's closeTails(); a new Graphics holds
+   * none. What lets a column with no tail, painted on a view whose last column had none either,
+   * leave the Graphics untouched (see tails()).
    */
-  paintKey: ColumnPaintKey | null = null;
+  private tailsHeld = false;
+  /** Whether this paint has drawn into tailGraphics yet - see tails(). */
+  /**
+   * The held notes' tails, one sprite per tail the column shows, after the tail Graphics and before
+   * the note sprites: grown by growTails and never shrunk, the ones a paint does not use parked.
+   */
+  private readonly tailSprites: Sprite[] = [];
+  /** How many of tailSprites the last paint showed. */
+  private paintedTails = 0;
+  /** Whether this paint has drawn into tailGraphics yet - see tails(). */
+  private tailsStarted = false;
+  /**
+   * What this view last painted, its `column` null for "there is nothing here to compare a column
+   * against". Owned by ComposerRenderer rather than by paint(): it is written by paintColumn
+   * immediately after paint() + paintTails, so the key and the pixels are recorded in one place, and
+   * cleared by park().
+   *
+   * WHAT MAKES A KEY WITH A COLUMN MEAN "this view is showing that column, at the index it is held for"
+   * is the hold/paint pairing: columnIsAlreadyPainted only ever reads a view the pool says it
+   * HOLDS for that index (OrdinalSlots.holding), and the pool hands a view to a new index only
+   * through `show`, whose callers in ComposerRenderer.paintWindow paint every view they did not find
+   * held for its index, writing this field on the line after the paint. So the key cannot describe
+   * a different column, a different index, or a moment before the view's current occupancy.
+   *
+   * It carries no index for that reason - the pool's ordinal is the index - and the index-derived
+   * half of a column's paint (its x, its bar-group slot, the every-4th larger variant) cannot have
+   * moved under a view that has been held for one index since it was painted.
+   *
+   * CLEARING IT ON PARK IS REDUNDANT AGAINST THAT PAIRING, and kept anyway: a parked view keeps
+   * every pixel it painted and can wait out arbitrarily many updates off the canvas, including the
+   * full repaints that would have corrected it, so if a future path ever showed a view WITHOUT
+   * painting it, a stale key would be the difference between a repaint and another column's
+   * pixels. Stated as a redundancy rather than as the mechanism because no test in
+   * test/composerRenderer.test.ts distinguishes the two.
+   */
+  readonly paintKey: ColumnPaintKey = { column: null, version: 0 };
   private readonly background: Sprite;
   private readonly overlay: Sprite;
   private readonly breakpointMarker: Sprite;
   private readonly noteSprites: Sprite[] = [];
-  /** How many of noteSprites are currently shown; the rest are hidden, not removed. */
+  /** How many of noteSprites are currently shown; the rest are parked, not hidden or removed. */
   private paintedNotes = 0;
+  /**
+   * The Pro View's row bands, ONE MESH holding a quad per band (BAND_QUAD_VERTICES each), made the
+   * first time the view is to hold any and its child BAND_CHILD_START from then on. Null in the
+   * Compressed View and on pixi's Canvas renderer, which draw none this way (see
+   * ComposerRenderer.paintProRowBands).
+   */
+  private bandMesh: Mesh<MeshGeometry> | null = null;
+  /** How many quads bandMesh holds; the ones past paintedBands are collapsed to a point. */
+  private bandQuads = 0;
+  /** How many of the quads the last paint showed. */
+  private paintedBands = 0;
+  /**
+   * The tile every band repeats: the cache's hatch, which every band of the pool shares, so that a
+   * band never takes a texture its batch does not already hold. Null only for a cache with no hatch,
+   * where a band is the plain tinted fill the Graphics drew there.
+   */
+  private readonly bandTile: Texture | null;
 
-  constructor(cache: ComposerCacheData) {
-    this.background = new Sprite(cache.standard[0]);
-    this.overlay = new Sprite(cache.standard[2]);
-    this.overlay.visible = false;
-    this.breakpointMarker = new Sprite(cache.breakpoints[1]);
-    this.breakpointMarker.visible = false;
+  /**
+   * `cache` is the texture cache the pool's first paint draws from (the pool makes its whole ring
+   * then, OrdinalSlots), so that a view's sprites start on textures of the cache the batch is
+   * already drawing. Undefined only if a view were made with no cache, which nothing paints.
+   * `bands` is how many row bands to make it with - see ComposerRenderer.ensureBandCapacity.
+   */
+  constructor(cache: ComposerCacheData | undefined, bands: number) {
+    this.background = new Sprite(cache?.standard[0]);
+    this.overlay = new Sprite(cache?.standard[2]);
+    this.overlay.x = PARKED_X;
+    this.breakpointMarker = new Sprite(cache?.breakpoints[1]);
+    this.breakpointMarker.x = PARKED_X;
+    this.bandTile = cache?.hatch ?? null;
     this.container.addChild(this.background);
     this.container.addChild(this.overlay);
     this.container.addChild(this.breakpointMarker);
     this.container.addChild(this.tailGraphics);
+    this.growBands(bands);
+  }
+
+  /**
+   * Makes the view hold at least `count` row bands. The first time, that adds the band mesh just
+   * before the tail Graphics, which is a change of the notes group's structure; after it, a mesh
+   * with more vertices than its batch was built for is one too (MeshPipe.validateRenderable). So
+   * ComposerRenderer grows every view of the pool in one paint (ensureBandCapacity) rather than
+   * each as its column enters. The bands already shown are kept.
+   */
+  growBands(count: number): void {
+    if (count <= this.bandQuads) return;
+    const positions = new Float32Array(count * BAND_QUAD_VERTICES * 2);
+    const uvs = new Float32Array(positions.length);
+    const indices = new Uint32Array(count * 6);
+    for (let quad = 0; quad < count; quad++) {
+      //buildRectangle's two triangles over its four vertices, in its order: top left, top right,
+      //bottom left, bottom right
+      const first = quad * BAND_QUAD_VERTICES;
+      indices.set([first, first + 1, first + 2, first + 1, first + 3, first + 2], quad * 6);
+    }
+    const geometry = new MeshGeometry({ positions, uvs, indices });
+    //a batch of its own past 100 vertices would be a draw call per view
+    geometry.batchMode = 'batch';
+    const mesh = this.bandMesh;
+    if (mesh === null) {
+      //a plain tinted fill where the cache has no hatch, which is what hatchFill gave the Graphics
+      this.bandMesh = new Mesh({ geometry, texture: this.bandTile ?? Texture.WHITE });
+      this.container.addChildAt(this.bandMesh, BAND_CHILD_START);
+    } else {
+      const previous = mesh.geometry;
+      positions.set(previous.positions);
+      uvs.set(previous.uvs);
+      mesh.geometry = geometry;
+      previous.destroy();
+    }
+    this.bandQuads = count;
+  }
+
+  /**
+   * THE ROW BANDS, written as the paint rule writes every child: each quad shown is given its
+   * corners and its tile coordinates on every paint, the ones shown before and not now collapse to
+   * a point, and the mesh takes the column's tint. Its texture, its count of vertices and its place
+   * among the children never change, so pixi repacks its vertices into the batch it is in and
+   * rebuilds nothing (MeshPipe.validateRenderable).
+   *
+   * EACH QUAD IS THE RECT THE GRAPHICS DREW, to the bit: the same four corners in the same order
+   * (buildRectangle, `0, top, width, rowHeight`), whose y the column's transform leaves as it is, and
+   * the same tile coordinates, worked out with the very arithmetic the Graphics' texture fill used
+   * (generateTextureMatrix's global space over hatchFill's matrix, then buildUvs): `u = s * x + p * s`
+   * and `v = s * y + q * s`, `s` one over the tile's size, `p` and `q` where the tile starts left of
+   * the column's edge and above the camera's top. Both are stored as 32-bit floats, as the batch
+   * stores the Graphics' own.
+   *
+   * `rows` is null where there is no zone, which shows none; `tint` is the inert-row colour of the
+   * column, `width` the column's less its edge line, `tileX` the tile's start (`p`).
+   */
+  paintBands(rows: ProRowBands | null, tint: number, width: number, tileX: number): void {
+    const count = rows === null ? 0 : rows.count;
+    if (count > this.bandQuads) this.growBands(count);
+    const mesh = this.bandMesh;
+    if (mesh === null) return;
+    const geometry = mesh.geometry;
+    const positions = geometry.positions;
+    const uvs = geometry.uvs;
+    if (rows !== null && count > 0) {
+      mesh.tint = tint;
+      const tile = this.bandTile;
+      //a fill with no tile is a plain colour: every vertex samples the white texture at 0, 0
+      const s = tile === null ? 0 : 1 / tile.source.width;
+      const tx = tileX * s;
+      const ty = rows.tileTop * s;
+      const right = 0 + width;
+      for (let i = 0; i < count; i++) {
+        const top = rows.tops[i];
+        const bottom = top + rows.rowHeight;
+        const at = i * BAND_QUAD_VERTICES * 2;
+        positions[at] = 0;
+        positions[at + 1] = top;
+        positions[at + 2] = right;
+        positions[at + 3] = top;
+        positions[at + 4] = 0;
+        positions[at + 5] = bottom;
+        positions[at + 6] = right;
+        positions[at + 7] = bottom;
+        if (tile === null) continue;
+        uvs[at] = s * 0 + tx;
+        uvs[at + 1] = s * top + ty;
+        uvs[at + 2] = s * right + tx;
+        uvs[at + 3] = s * top + ty;
+        uvs[at + 4] = s * 0 + tx;
+        uvs[at + 5] = s * bottom + ty;
+        uvs[at + 6] = s * right + tx;
+        uvs[at + 7] = s * bottom + ty;
+      }
+    }
+    //a quad collapsed to the origin covers no pixel
+    positions.fill(0, count * BAND_QUAD_VERTICES * 2, this.paintedBands * BAND_QUAD_VERTICES * 2);
+    if (count > 0 || this.paintedBands > 0) {
+      geometry.getBuffer('aPosition').update();
+      geometry.getBuffer('aUV').update();
+    }
+    this.paintedBands = count;
   }
 
   paint(params: ColumnPaintParams): void {
     const { cache, notes, instruments, currentLayer, songPitch, sizes } = params;
     this.container.x = sizes.width * params.index;
-    // The other three of the container's own presentation properties, written for the same reason
+    // The other two of the container's own presentation properties, written for the same reason
     // the child properties below are: this object outlives the column it is painting for, and the
     // pool is keyed on it. Nothing in this class writes them elsewhere today, so these are writes
-    // of the values they already hold - which is the point: a release/acquire cycle that starts
-    // hiding or fading a view does not need a matching restore added somewhere else to be safe.
+    // of the values they already hold - which is the point: a park that starts fading a view does
+    // not need a matching restore added somewhere else to be safe. Its `visible` is not one of
+    // them: the pool parks a view by its `x` (park()) and nothing ever hides one, and a write of it
+    // here could only ever flip it, which is a change of the group's structure (see PARKED, NEVER
+    // HIDDEN above).
     this.container.y = 0;
     this.container.alpha = 1;
-    this.container.visible = true;
     this.background.texture = params.background;
     //The Pro background has no baked horizontal rules (ComposerCache receives `columnLines: []`),
     //so extending it vertically is a plain colour continuation rather than a stretched grid. It
@@ -1818,7 +1979,7 @@ class ColumnView {
     this.background.height = sizes.height + topBleed;
     this.paintSelection(cache, params.isSelected, params.isToolsSelected, params.cutEdges);
     this.breakpointMarker.texture = cache.breakpoints[1];
-    this.breakpointMarker.visible = params.isBreakpoint;
+    this.breakpointMarker.x = params.isBreakpoint ? 0 : PARKED_X;
     if (params.pro) return this.paintProNotes(params, params.pro);
     //`row` is the note's CANONICAL Song-Grid slot, not any instrument's button (ADR-0004),
     //resolved for the note's OWN track at its own Basepoint (ADR-0007) — which is what puts a
@@ -1844,10 +2005,11 @@ class ColumnView {
       sprite.y = (COMPOSER_NOTE_POSITIONS[row] * sizes.height) / NOTES_PER_COLUMN;
       //stranded notes (no button on their own instrument at its Basepoint) are visibly dimmed
       sprite.alpha = mark === undefined ? 1 : 0.45;
-      sprite.visible = true;
+      //the place, which is what brings back a sprite the last paint parked
+      sprite.x = 0;
       painted++;
     }
-    for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].visible = false;
+    for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].x = PARKED_X;
     this.paintedNotes = painted;
   }
 
@@ -1878,12 +2040,9 @@ class ColumnView {
       instruments
     )) {
       if (layerStatus === 0) continue;
-      const y = yForNumber({
-        axis: pro.axis,
-        number,
-        rowHeight: pro.rowHeight,
-        cameraY: pro.cameraY,
-      });
+      //yForNumber's statement, without the object its call takes, once per note of every column
+      //entering the window
+      const y = rowForNumber(pro.axis, number) * pro.rowHeight - pro.cameraY;
       if (y <= -pro.rowHeight - pro.topBleed || y >= sizes.height) continue;
       const mark = strandedNumbers.get(number);
       const texture =
@@ -1901,10 +2060,11 @@ class ColumnView {
       //the Compressed View's own dimming, on the Pro View's own definition of stranded: no button on
       //the note's OWN track's instrument at that track's Basepoint
       sprite.alpha = mark === undefined ? 1 : 0.45;
-      sprite.visible = true;
+      //the place, which is what brings back a sprite the last paint parked
+      sprite.x = 0;
       painted++;
     }
-    for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].visible = false;
+    for (let i = painted; i < this.paintedNotes; i++) this.noteSprites[i].x = PARKED_X;
     this.paintedNotes = painted;
   }
 
@@ -1934,13 +2094,14 @@ class ColumnView {
     if (cutEdges !== null && !isSelected && !isToolsSelected) {
       this.overlay.texture = cache.cut[cutEdges];
       this.overlay.alpha = 1;
-      this.overlay.visible = true;
+      this.overlay.x = 0;
       return;
     }
     const toolsOnly = isToolsSelected && !isSelected;
     this.overlay.texture = toolsOnly ? cache.standard[3] : cache.standard[2];
     this.overlay.alpha = toolsOnly ? 0.4 : 0.8;
-    this.overlay.visible = isSelected || isToolsSelected;
+    //parked rather than hidden, as every child here (see the class)
+    this.overlay.x = isSelected || isToolsSelected ? 0 : PARKED_X;
   }
 
   private noteSpriteAt(index: number, texture: Texture): Sprite {
@@ -1952,6 +2113,126 @@ class ColumnView {
     this.noteSprites.push(sprite);
     this.container.addChild(sprite);
     return sprite;
+  }
+
+  /** How many note sprites the view holds, shown or parked - see ComposerRenderer.ensureNoteCapacity. */
+  get noteCapacity(): number {
+    return this.noteSprites.length;
+  }
+
+  /** The texture the view's last note sprite holds, which the other views grow theirs on. */
+  lastNoteTexture(): Texture | null {
+    const last = this.noteSprites[this.noteSprites.length - 1];
+    return last === undefined ? null : last.texture;
+  }
+
+  /**
+   * Makes the view hold at least `count` note sprites, the new ones parked on `texture` - a note
+   * icon the batch already draws, so that showing one later with it needs no new texture slot.
+   */
+  growNotes(count: number, texture: Texture): void {
+    while (this.noteSprites.length < count) {
+      const sprite = new Sprite(texture);
+      sprite.x = PARKED_X;
+      this.noteSprites.push(sprite);
+      this.container.addChild(sprite);
+    }
+  }
+
+  /** Opens a paint of the tail Graphics: nothing in it is cleared until tails() is first asked. */
+  openTails(): void {
+    this.tailsStarted = false;
+  }
+
+  /** How many tail sprites the view holds, shown or parked - see ComposerRenderer.ensureTailCapacity. */
+  get tailCapacity(): number {
+    return this.tailSprites.length;
+  }
+
+  /**
+   * Makes the view hold at least `count` tail sprites, each parked and added after the tail
+   * Graphics and the tail sprites before it, so before every note sprite: tails draw under notes.
+   */
+  growTails(count: number): void {
+    while (this.tailSprites.length < count) {
+      const sprite = new Sprite(Texture.WHITE);
+      sprite.x = PARKED_X;
+      const at = this.container.getChildIndex(this.tailGraphics) + 1 + this.tailSprites.length;
+      this.container.addChildAt(sprite, at);
+      this.tailSprites.push(sprite);
+    }
+  }
+
+  /**
+   * THE `shown`th HELD-NOTE TAIL OF THIS PAINT, a bar `width` by `height` at `x`, `y` in `color` at
+   * `alpha`: a sprite of pixi's white texture, scaled and tinted, written whole as the paint rule
+   * writes every child (ComposerRenderer.paintTails). It is the rect and fill the tail Graphics drew,
+   * vertex for vertex - the sprite's left and top are the rect's `x` and `y`, its right and bottom
+   * the rect's far edges, under the same column transform - and in the same colour and alpha, which
+   * pixi packs into the vertices the same way for both; and a white texel is white wherever it is
+   * sampled. Only its place, size, tint and alpha change, never its texture, so pixi rebuilds
+   * nothing for it.
+   */
+  showTail(
+    shown: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    color: number,
+    alpha: number
+  ): void {
+    if (shown >= this.tailSprites.length) this.growTails(shown + 1);
+    const tail = this.tailSprites[shown];
+    tail.x = x;
+    tail.y = y;
+    tail.width = width;
+    tail.height = height;
+    tail.tint = color;
+    tail.alpha = alpha;
+  }
+
+  /** Parks the tail sprites past the `shown` this paint used that the last paint showed. */
+  parkTails(shown: number): void {
+    for (let i = shown; i < this.paintedTails; i++) this.tailSprites[i].x = PARKED_X;
+    this.paintedTails = shown;
+  }
+
+  /**
+   * THE TAIL GRAPHICS TO DRAW THE NEXT SHAPE INTO, cleared before the first shape of the paint if
+   * it held any. Asked for every shape rather than once per paint, so that a paint that draws
+   * nothing never clears a Graphics that is already empty: any change to a Graphics' shapes, a
+   * clear() of an empty one included, makes pixi rebuild the notes group's whole instruction set
+   * on the next render (GraphicsPipe.validateRenderable asks for a rebuild for every batchable
+   * Graphics that changed), and most columns of most songs draw no tail at all - so a column
+   * entering the window, painted on a view whose last column drew none either, changes nothing
+   * pixi has to redo. A column that draws a tail, or a view that held one, still does.
+   */
+  tails(): Graphics {
+    if (!this.tailsStarted) {
+      if (this.tailsHeld) this.tailGraphics.clear();
+      this.tailsStarted = true;
+    }
+    return this.tailGraphics;
+  }
+
+  /** Closes the paint: a Graphics that held shapes and was given none this time is cleared now. */
+  closeTails(): void {
+    if (!this.tailsStarted && this.tailsHeld) this.tailGraphics.clear();
+    this.tailsHeld = this.tailsStarted;
+  }
+
+  /**
+   * TAKEN OFF THE CANVAS when its column leaves the drawn window (the pool's SlotKind.park): moved
+   * to PARKED_X and left in the notes group, where it is still in its batch and draws nowhere -
+   * which costs pixi a transform update of this view, where removing it rebuilt the whole group's
+   * instructions. Its pointer state is not touched: the notes group hit-tests its own hitArea and
+   * none of its children (`interactiveChildren = false`). paint() writes `x` again, which is what
+   * brings it back. The key goes, for the reason paintKey gives.
+   */
+  park(): void {
+    this.container.x = PARKED_X;
+    this.paintKey.column = null;
   }
 
   destroy(): void {
@@ -1972,6 +2253,24 @@ export class ComposerRenderer {
   /** A renderer instance gets one fresh WebGL context before its terminal Canvas fallback. */
   private hasRestartedWebGL = false;
   private destroyed = false;
+  /**
+   * THE FRAME LOOP, the canvas' one source of frames (ADR-0029, and see the Motion type for the rule
+   * that says when it runs) and, between motions, of the single frames a change asks for
+   * (requestRender). Built in the constructor, since it is handed onFrame, and kept for the
+   * renderer's life - across a replaced Application too, which reads nothing of the loop.
+   *
+   * It does NOT step while the page is hidden (`stepWhileHidden: false`). Playback advances on the
+   * transport's own worker-timer ticks, which go on appending scroll segments in a background tab
+   * (see ScrollSegment), and a frame only draws where they put the playhead: a step no one can see
+   * would only render unseen. A running loop waits on its animation frame instead, and the first
+   * frame after the page is shown reads the schedule at its own time and lands where the song is. A
+   * render asked for while the page is hidden waits for that frame the same way: it is not lost.
+   */
+  private readonly frameLoop: FrameLoop;
+  /** Something changed the scene since the last render: the next frame renders it (requestRender). */
+  private needsRender = false;
+  /** Inside onFrame, before its render: a render asked for now is the render about to happen. */
+  private inFrame = false;
   /** The one-shot idle settle reset by every direct wheel delta. */
   private wheelSettleTimeout: Timer = 0;
   private cache: ComposerCache | null = null;
@@ -1980,8 +2279,9 @@ export class ComposerRenderer {
   // Persistent scene objects, created once per renderer instance - in FIELD INITIALISERS rather than
   // in init(), which test/composerRenderer.test.ts relies on: it counts plain Container
   // constructions after mounting to mean "the pool grew", so a container built inside init() would
-  // read as a pooled view against nothing. notesColumnsContainer's children are the pooled
-  // ColumnViews currently on screen (see the pool below); timelineContentContainer's are rebuilt by
+  // read as a pooled view against nothing. notesColumnsContainer's children are the column pool's
+  // two half-containers, which hold every ColumnView the pool has made, drawn or parked (see the
+  // pool below, columnSlots); timelineContentContainer's are rebuilt by
   // drawTimelineStage, which only runs from draw() - on the full repaint and on the narrowed one
   // alike, which is why draw()'s own docstring lists the whole timeline rebuild among the things
   // narrowing does not save.
@@ -2079,7 +2379,7 @@ export class ComposerRenderer {
    * THE ADD-PAGE BUTTON past the last column (ADD_PAGE_FILL_ALPHA): the page-sized card in one
    * container on the notes stage, in BOTH views, and its plus in a second one (addPagePlusLayer). A
    * sibling of notesColumnsContainer rather than a child, because that container's children are the
-   * column pool in index order; so it is MOVED by its `x` on every scroll the way the Column Ruler's
+   * column pool's alone (columnSlots); so it is MOVED by its `x` on every scroll the way the Column Ruler's
    * content is (see syncAddPage), and redrawn only when the page's width, the region's height, the
    * view or the theme's ink changes.
    *
@@ -2207,11 +2507,11 @@ export class ComposerRenderer {
   private cameraTarget = 0;
   /**
    * The running camera ease, or null. Its curve and duration are the scroll's (easeOutCubic over
-   * PRO_CAMERA_EASE_MS), read off the wall clock by the same frame - see advanceCameraEase.
+   * PRO_CAMERA_EASE_MS), read at the frame's own time by the same frame - see advanceCameraEase.
    *
-   * IT IS THE SECOND THING THAT CAN KEEP THE TICKER RUNNING, which is the one place it touches the
-   * Motion rule: the frames run while this is non-null even at scroll rest (stopMotionFrames defers
-   * to it). Null in the Compressed View at every instant, so that rule is unchanged there.
+   * IT IS THE SECOND THING THAT CAN KEEP THE FRAME LOOP RUNNING, which is the one place it touches
+   * the Motion rule: the frames run while this is non-null even at scroll rest (stopMotionFrames
+   * defers to it). Null in the Compressed View at every instant, so that rule is unchanged there.
    */
   private cameraEase: { from: number; to: number; startMs: number; durationMs: number } | null =
     null;
@@ -2257,6 +2557,10 @@ export class ComposerRenderer {
    * (syncProCamera's 'relock').
    */
   private proZoom = 1;
+  /** proRowHeightPx's answer and the height and zoom it was worked out for (NaN: never). */
+  private readonly rowHeightFor = { height: Number.NaN, zoom: Number.NaN, rowHeight: 0 };
+  /** The object proGeometry() writes its answer into, made at its first call in the Pro View. */
+  private proPaint: ProPaintGeometry | null = null;
   /**
    * THE PINCH IN PROGRESS, or null. Two fingers on the notes stage, the distance between them as it
    * was last measured, and nothing else: the zoom itself lives in `proZoom` above, so an interrupted
@@ -2328,8 +2632,8 @@ export class ComposerRenderer {
   /**
    * The minor and major ticks, in ONE Graphics: two queued passes and two fills, so the two
    * hierarchies cannot drift apart in colour and so a band with only labelled columns on it pays no
-   * fill for the minor set (drawColumnRulerTicks - the pattern paintProRowBands and drawProZone
-   * both use).
+   * fill for the minor set (drawColumnRulerTicks - the pattern drawProZone and the row-label strip's
+   * inert rows both use).
    */
   private readonly columnRulerTicks = new Graphics();
   /**
@@ -2353,6 +2657,8 @@ export class ComposerRenderer {
    * resize) or the theme does - see drawColumnRulerSelection.
    */
   private readonly columnRulerSelection = new Graphics();
+  /** columnRulerLabelStepFor's answer and the two inputs it was worked out for (NaN: never). */
+  private readonly labelStepFor = { columnWidth: Number.NaN, barLength: Number.NaN, labelStep: 0 };
   /** The column width columnRulerSelection was last drawn at; 0 until its first draw. */
   private columnRulerSelectionWidth = 0;
   /**
@@ -2401,8 +2707,18 @@ export class ComposerRenderer {
    * printing the previous tempo's timestamps until something else happened to move the window.
    */
   private columnRulerKey: {
+    /** the drawn window the band was last synced at - written in place when only it moved */
     first: number;
     last: number;
+    /**
+     * WHAT OF THE WINDOW THE MARKS ARE A FUNCTION OF: the first and last column in it carrying a
+     * tick (a multiple of COLUMN_RULER_BASE_LABEL_STEP), and the first and last carrying a
+     * breakpoint (-1 for none) - see syncColumnRuler for why these four decide the whole band.
+     */
+    tickFirst: number;
+    tickLast: number;
+    flagFirst: number;
+    flagLast: number;
     labelStep: number;
     columnWidth: number;
     columns: NoteColumn[];
@@ -2445,7 +2761,7 @@ export class ComposerRenderer {
    * `lastX` IS WHERE THE FINGER IS STANDING, in canvas x, written at the press and by every move -
    * and it is here because the EDGE CREEP is driven by the frames rather than by the pointer stream.
    * A finger held motionless in an edge band emits no events at all, so the thing that has to keep
-   * asking "is it still pushing?" is advanceRulerCreep on the Ticker, and the only x it can ask
+   * asking "is it still pushing?" is advanceRulerCreep on the frame, and the only x it can ask
    * about is the last one an event reported. Canvas x and not band-local, because that is what
    * rulerColumnAt and rulerEdgeScrollAt both take.
    *
@@ -2492,20 +2808,88 @@ export class ComposerRenderer {
   private proViewLocked: boolean;
 
   /**
-   * The column pool. `columnViews` is what is ON SCREEN, keyed by column index; `freeColumnViews`
-   * holds detached views waiting to be reused. The invariant, maintained by acquire/release and
-   * nothing else: a view is in exactly one of the two, views in the map are children of
-   * notesColumnsContainer in ASCENDING INDEX ORDER, and views in the free list have no parent.
+   * THE COLUMN POOL, KEYED BY COLUMN INDEX (OrdinalSlots, src/lib/components/pixiSpriteSlots.ts):
+   * the drawn window is a contiguous ascending range of indexes, which is exactly the ordinal
+   * window that pool is made for. A column keeps one view for as long as it is drawn; one entering
+   * the window takes the view at its place in the ring and one leaving it parks its view, so a
+   * column crossed adds and removes no child of the notes group and changes nothing pixi has to
+   * rebuild its instructions for. Only paintWindow opens a paint of it.
    *
-   * Ascending order is not cosmetic bookkeeping - it is what makes the pooled scene graph the same
-   * tree the pre-pool rebuild produced, so "the pool changed nothing visible" is a claim about the
-   * tree rather than about columns happening not to overlap.
+   * DRAW ORDER IS ASCENDING INDEX ORDER, as it was when the views were kept in the group in counted
+   * order, and that is not cosmetic: a view's sprites can reach past its column's edge, so which of
+   * two neighbours is on top is part of the picture, and it is what makes the pooled scene graph
+   * draw what the pre-pool rebuild drew. The pool keeps it for every two indexes less than its size
+   * apart - its two half-containers, each in slot order, the newer generation's on top (see
+   * OrdinalSlots) - and the window is always narrower than that, since the pool is sized from the
+   * window's widest (windowCapacity) and grows by its own reseat if a window is ever wider.
    *
    * Every view holds textures from the CURRENT ComposerCache, so cache regeneration destroys the
-   * pool outright (dropColumnPool) rather than releasing it - see recalculateCacheAndSizes.
+   * pool's views outright (dropColumnPool) rather than parking them - see recalculateCacheAndSizes.
+   * Its two half-containers outlive that, in the notes group, empty until the next paint.
    */
-  private readonly columnViews = new Map<number, ColumnView>();
-  private readonly freeColumnViews: ColumnView[] = [];
+  private readonly columnKind: SlotKind<ColumnView> = {
+    //the whole ring is made at the pool's first paint, which only paints with a cache in hand, and
+    //each view with as many row bands as the others hold (ensureBandCapacity)
+    create: () => {
+      const view = new ColumnView(this.cache?.cache, this.bandsAsMeshes() ? this.bandCapacity : 0);
+      //...and as many note sprites (ensureNoteCapacity)
+      if (this.noteGrowTexture) view.growNotes(this.noteCapacity, this.noteGrowTexture);
+      view.growTails(this.tailCapacity);
+      this.columnViews.push(view);
+      return view;
+    },
+    node: (view) => view.container,
+    park: (view) => view.park(),
+    //nothing to give back: paint() writes the place park() took, and every property beside it
+    unpark: () => {},
+    destroy: (view) => view.destroy(),
+  };
+  private readonly columnSlots = new OrdinalSlots(this.notesColumnsContainer, 1, this.columnKind);
+  /**
+   * Every view the pool holds, drawn, parked or spare, in the order they were made: what
+   * ensureBandCapacity grows, since the pool hands out only the views it draws. Emptied with the
+   * pool (dropColumnPool).
+   */
+  private readonly columnViews: ColumnView[] = [];
+  /**
+   * HOW MANY ROW BANDS EVERY VIEW HOLDS: the most inert rows any zone this renderer has painted has
+   * had, which is the most a column can show at any camera or zoom. Only grows, and outlives the
+   * pool, so that a pool made again is made with them.
+   */
+  private bandCapacity = 0;
+  /**
+   * HOW MANY NOTE SPRITES EVERY VIEW HOLDS: the most a column painted on this pool has drawn. A view
+   * grew one as a column with more notes than it held entered, which adds a child to the notes group
+   * and so rebuilds its instructions; the views of a ring are each used for the first time over its
+   * first lap, so that was about one rebuild per column crossed until the ring had gone round. Every
+   * view now grows to the new most in the paint that first needs it (ensureNoteCapacity), and the
+   * views made later are made with it. Reset with the pool, whose views' textures it was grown on.
+   */
+  private noteCapacity = 0;
+  /** The note texture the views last grew their note sprites on, from the current cache. */
+  private noteGrowTexture: Texture | null = null;
+  /**
+   * HOW MANY TAIL SPRITES EVERY VIEW HOLDS: the most tails a column painted on this pool has shown,
+   * grown on every view at once for the reason noteCapacity is (ensureTailCapacity). Reset with the
+   * pool.
+   */
+  private tailCapacity = 0;
+  /** The inert rows on screen, written in place by proRowBands - see ProRowBands. */
+  private readonly rowBands: ProRowBands = {
+    axis: null,
+    zone: null,
+    rowHeight: 0,
+    cameraY: 0,
+    regionHeight: 0,
+    topBleed: 0,
+    count: 0,
+    tops: [],
+    tileTop: 0,
+  };
+  /** The object paintColumn hands every ColumnView.paint, made at the first paint - see there. */
+  private paintParams: ColumnPaintParams | null = null;
+  /** What visibleColumnRange answers in, rewritten by every call - see there. */
+  private readonly drawnWindow = { first: 0, last: -1 };
 
   private state: ComposerRendererState;
   /**
@@ -2620,7 +3004,7 @@ export class ComposerRenderer {
    * gliding and scrollPosition is wherever it was put.
    */
   private scrollSegments: ScrollSegment[] = [];
-  /** What is moving the scroll position, and with it whether the Ticker runs - see Motion. */
+  /** What is moving the scroll position, and with it whether the frame loop runs - see Motion. */
   private motion: Motion = { kind: 'resting' };
   /**
    * The rounded viewport x the outline was last MOVED to, or NaN for "it has never been moved". The
@@ -2804,6 +3188,17 @@ export class ComposerRenderer {
   /** Whether the timeline press landed inside the viewport rectangle rather than beside it. */
   private onSlider = false;
   private cacheRecalculateDebounce: Timer = 0;
+  /**
+   * A cache rebuild that came due while the page was hidden and waits for it to be shown (see
+   * rebuildCacheAndSizes). One flag rather than a queue: a rebuild reads the size and theme of the
+   * moment it runs, so any number asked for while hidden are the same one rebuild.
+   */
+  private cacheRebuildOwed = false;
+  /**
+   * A timeline minimap job stopped while the page was hidden, before its next slice (see
+   * runTimelineMinimapSlice); showing the page queues that slice again.
+   */
+  private timelineMinimapParked = false;
 
   constructor(
     private readonly canvasContainer: HTMLElement,
@@ -2811,6 +3206,7 @@ export class ComposerRenderer {
     private readonly callbacks: ComposerRendererCallbacks
   ) {
     this.state = initialState;
+    this.frameLoop = new FrameLoop(this.onFrame, { stepWhileHidden: false });
     this.proViewLocked = initialState.viewLocked;
     this.timelineMinimapWasPlaying = initialState.isPlaying;
     this.scrollPosition = initialState.selected;
@@ -2915,13 +3311,14 @@ export class ComposerRenderer {
      * holds.
      *
      * What it costs back: the group cannot merge into the stage's batch, so the playhead and the
-     * timeline strip beside it are a second draw call. And a column entering or leaving the pool
-     * now sets structureDidChange on THIS group rather than on the stage's, so the instruction
-     * rebuild it forces no longer invalidates the playhead's - the pool churn is if anything
-     * cheaper than before.
+     * timeline strip beside it are a second draw call. And whatever changes the group's structure -
+     * the pool's generation swap once every pool-size columns, a cache rebuild's new ring - sets
+     * structureDidChange on THIS group rather than on the stage's, so the instruction rebuild it
+     * forces leaves the playhead's alone. A column entering or leaving the window changes no
+     * structure at all: its view is shown or parked in place (columnSlots).
      *
      * Not cacheAsTexture: that also enables a render group, but its texture is only refreshed by an
-     * explicit updateCacheTexture() call, so the pool adding and removing views would show stale
+     * explicit updateCacheTexture() call, so the pool painting and parking views would show stale
      * pixels until something asked.
      */
     this.notesColumnsContainer.enableRenderGroup();
@@ -2967,27 +3364,10 @@ export class ComposerRenderer {
     //without ever being handed a state, through subscribeTheme below
     this.playheadGraphics.visible = this.playheadIsVisible(this.state);
 
-    /**
-     * THE FRAME LOOP, on the notes Application's own Ticker - see the Motion type for the rule that
-     * says when it runs, and startMotionFrames/stopMotionFrames for the only two callers of
-     * start/stop.
-     *
-     * pixi's TickerPlugin registers `app.render` on this ticker at UPDATE_PRIORITY.LOW during
-     * `Application.init`, regardless of `autoStart` - `autoStart` only decides whether `start()` is
-     * called (node_modules/pixi.js/lib/app/TickerPlugin.mjs). That listener is REMOVED here, so
-     * every render this class does is one it asked for: onMotionFrame renders only on a frame that
-     * actually moved the position, which is what makes a schedule stalled on a late tick cost no
-     * renders at all, and it leaves update()-driven repaints rendering synchronously rather than
-     * waiting up to a capped frame for the next tick.
-     *
-     * ONE TICKER FOR THE WHOLE CANVAS: the mini-timeline is a container on this same stage, so it
-     * rides on the render a frame already makes and never asks for one of its own. What the merge
-     * did NOT remove is a second requestAnimationFrame - `Ticker.autoStart` is false and the
-     * timeline Application's ticker was never started, so it had asked for none.
-     */
-    this.notesApp.ticker.remove(this.notesApp.render, this.notesApp);
-    this.syncMotionMaxFps(this.state.isPlaying);
-    this.notesApp.ticker.add(this.onMotionFrame, this);
+    //THE FRAMES COME FROM `frameLoop`, NOT FROM pixi'S TICKER - see disownTicker for what is left of
+    //that one. ONE LOOP FOR THE WHOLE CANVAS: the mini-timeline is a container on this same stage, so
+    //it rides on the render a frame already makes and never asks for one of its own.
+    this.disownTicker(this.notesApp);
 
     this.timelineContentContainer.eventMode = 'static';
     this.timelineContentContainer.interactiveChildren = false;
@@ -3027,10 +3407,13 @@ export class ComposerRenderer {
     // swipe or palm rejection ends the pointer stream with no event either handler can see. A drag
     // is a MOTION now rather than a boolean, and a `dragging` motion nothing ends freezes the whole
     // canvas: syncScrollSchedule returns at its first statement on every update after it, so the
-    // scene stops following `selected` while the song plays on, and the Ticker rule keeps the
+    // scene stops following `selected` while the song plays on, and the frame rule keeps the
     // frames running for the life of the renderer.
     window.addEventListener('pointercancel', this.resetPointerDown);
     window.addEventListener('blur', this.resetPointerDown);
+    //...and the page being shown, which runs what was held back while it was hidden: a cache
+    //rebuild (rebuildCacheAndSizes) and a timeline minimap job (runTimelineMinimapSlice)
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     // REPORTED HERE AND NOT ONLY FROM recalculateCacheAndSizes, which is behind a 50ms debounce:
     // the three timeline buttons are absolutely positioned from this report now, so waiting for the
@@ -3061,6 +3444,25 @@ export class ComposerRenderer {
     return app;
   }
 
+  /**
+   * THE APPLICATION'S OWN TICKER, LEFT INERT. pixi's TickerPlugin creates it during
+   * `Application.init` and registers `app.render` on it at UPDATE_PRIORITY.LOW whatever `autoStart`
+   * says - `autoStart: false` only decides that `start()` is not called
+   * (node_modules/pixi.js/lib/app/TickerPlugin.mjs). This class never starts it: its frames come
+   * from `frameLoop`, at the display's rate. The render listener is removed as well, so that the
+   * ticker holds no listener at all, and a pixi Ticker with no listener asks for no animation frame
+   * even when started (`_requestIfNeeded` tests `_head.next`): nothing that might call
+   * `app.start()` can bring back a second loop or a render this class did not ask for. The ticker
+   * itself is left in place rather than detached, because `app.start()`/`app.stop()` and the
+   * plugin's own destroy hook all read it; Application.destroy destroys it.
+   *
+   * Called for the first Application in init() and for a replacement after a lost context, which is
+   * the only other place an Application is made.
+   */
+  private disownTicker(app: Application): void {
+    app.ticker.remove(app.render, app);
+  }
+
   private observeNotesContext(canvas: HTMLCanvasElement): void {
     this.contextRecoveryDispose?.();
     this.contextRecoveryDispose = observeWebGLContext(canvas, {
@@ -3083,9 +3485,41 @@ export class ComposerRenderer {
   private handleContextRestored = () => {
     if (this.destroyed || this.replacingLostRenderer) return;
     this.contextLost = false;
+    // A context restored while the page is hidden is often taken away again before the page is
+    // shown, and rebuilding on it then is what fails to compile (see rebuildCacheAndSizes): the
+    // rebuild is only owed here, and showing the page runs it.
+    if (this.pageHidden) {
+      this.cacheRebuildOwed = true;
+      return;
+    }
     // This rebuilds every generated texture, drops all sprites borrowing the old ones, and renders
     // the current state. It is intentionally the same path as theme/geometry invalidation.
     this.recalculateCacheAndSizes();
+  };
+
+  private get pageHidden(): boolean {
+    return document.visibilityState === 'hidden';
+  }
+
+  /**
+   * THE PAGE SHOWN AGAIN: what was held back while it was hidden runs now, in this event, which
+   * comes before the first animation frame of the shown page, so that frame already draws from the
+   * new cache. A debounced rebuild still pending is folded into this one, since both would read
+   * the same size and theme.
+   */
+  private handleVisibilityChange = () => {
+    if (this.destroyed || this.pageHidden) return;
+    if (this.cacheRebuildOwed) {
+      if (this.cacheRecalculateDebounce) clearTimeout(this.cacheRecalculateDebounce);
+      this.rebuildCacheAndSizes();
+    }
+    //after the rebuild, which starts a minimap job of its own (invalidateTimelineMinimap) and so
+    //cancels a parked one rather than leaving two
+    const build = this.timelineMinimapBuild;
+    if (build && this.timelineMinimapParked) {
+      this.timelineMinimapParked = false;
+      this.scheduleTimelineMinimapSlice(build.generation);
+    }
   };
 
   /**
@@ -3128,7 +3562,6 @@ export class ComposerRenderer {
     this.contextRecoveryDispose?.();
     this.contextRecoveryDispose = null;
     oldCanvas.removeEventListener('wheel', this.handleWheel);
-    oldApp.ticker.remove(this.onMotionFrame, this);
     oldApp.stage.removeChild(this.notesColumnsContainer);
     oldApp.stage.removeChild(this.proZoneGraphics);
     oldApp.stage.removeChild(this.proArrowsGraphics);
@@ -3162,9 +3595,9 @@ export class ComposerRenderer {
     if (this.state.proView) replacement.stage.addChild(this.columnRulerStrip);
     if (this.state.proView) replacement.stage.addChild(this.proStripContainer);
     replacement.stage.addChild(this.timelineStrip);
-    replacement.ticker.remove(replacement.render, replacement);
-    replacement.ticker.add(this.onMotionFrame, this);
-    this.syncMotionMaxFps(this.state.isPlaying);
+    //...and its ticker as inert as the first one's. A motion running through the swap goes on: its
+    //frames come from `frameLoop`, which keeps running and reads `notesApp` afresh on every frame.
+    this.disownTicker(replacement);
 
     oldCanvas.replaceWith(replacement.canvas);
     replacement.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
@@ -3185,7 +3618,7 @@ export class ComposerRenderer {
   private computeCanvasSize(): { width: number; height: number; columnWidth: number } {
     const sizes = document.body.getBoundingClientRect();
     this.remScale = rootFontScale();
-    const { width, height } = composerCanvasSize({
+    const { width: canvasWidth, height } = composerCanvasSize({
       remScale: this.remScale,
       bodyWidth: sizes.width,
       bodyHeight: sizes.height,
@@ -3201,7 +3634,10 @@ export class ComposerRenderer {
       //the same timeline height AND the same view, or the region and the canvas disagree by a band
       timelineHeight: this.timelineHeight,
     });
-    const columnWidth = nearestEven(width / this.numberOfColumnsPerCanvas);
+    // A collapsed preview or very narrow window can leave less than a pixel per column.
+    // Keep both sizes positive and even. The column width divides the pool and scroll geometry.
+    const width = Math.max(2, canvasWidth);
+    const columnWidth = Math.max(2, nearestEven(width / this.numberOfColumnsPerCanvas));
     return { width, height, columnWidth };
   }
 
@@ -3361,10 +3797,17 @@ export class ComposerRenderer {
    * already goes through, so nothing else in this class has to know a gesture happened.
    */
   private proRowHeightPx(): number {
-    return proRowHeight({
-      notesRegionHeight: this.height,
-      zoom: this.proZoom,
-    });
+    //REMEMBERED against its two inputs, since every frame that moves the Pro View's canvas asks for
+    //it and the call takes an object; any other read of the same height and zoom is this number
+    if (this.rowHeightFor.height !== this.height || this.rowHeightFor.zoom !== this.proZoom) {
+      this.rowHeightFor.height = this.height;
+      this.rowHeightFor.zoom = this.proZoom;
+      this.rowHeightFor.rowHeight = proRowHeight({
+        notesRegionHeight: this.height,
+        zoom: this.proZoom,
+      });
+    }
+    return this.rowHeightFor.rowHeight;
   }
 
   /**
@@ -3522,15 +3965,27 @@ export class ComposerRenderer {
     this.panProCameraBy(this.shiftedWheelDeltaPx(e));
   }
 
-  /** What a column view needs to place its notes, or null in the Compressed View. */
+  /**
+   * What a column view needs to place its notes, or null in the Compressed View.
+   *
+   * ONE OBJECT, WRITTEN IN PLACE on every call (proPaint): it is asked by every paint of the window,
+   * which in the Pro View is every frame that moves the canvas, and a frame of a steady glide builds
+   * nothing. Its holders use it for the paint that asked for it and keep nothing of it - drawNotesStage
+   * records the axis itself (proAxis), not this object.
+   */
   private proGeometry(): ProPaintGeometry | null {
     if (!this.state.proView) return null;
-    return {
-      axis: this.proAxis(),
-      cameraY: this.cameraY,
-      rowHeight: this.proRowHeightPx(),
-      topBleed: COLUMN_RULER_HEIGHT,
-    };
+    const axis = this.proAxis();
+    const rowHeight = this.proRowHeightPx();
+    const pro = this.proPaint;
+    if (!pro) {
+      this.proPaint = { axis, cameraY: this.cameraY, rowHeight, topBleed: COLUMN_RULER_HEIGHT };
+      return this.proPaint;
+    }
+    pro.axis = axis;
+    pro.cameraY = this.cameraY;
+    pro.rowHeight = rowHeight;
+    return pro;
   }
 
   /** The current layer's instrument name and effective Basepoint - what the zone and the strip both ask. */
@@ -3726,14 +4181,15 @@ export class ComposerRenderer {
   }
 
   /**
-   * ONE FRAME OF THE CAMERA EASE, off the wall clock and with the scroll's own easeOutCubic - see
+   * ONE FRAME OF THE CAMERA EASE, at the frame's time and with the scroll's own easeOutCubic - see
    * motionPositionAt for why every position in this class is read from the clock rather than
-   * integrated from a delta.
+   * integrated from a delta, and why the elapsed time is clamped at 0: the ease is stamped by a
+   * handler, which can run after the frame it is first read in began.
    */
   private advanceCameraEase(nowMs: number): void {
     const ease = this.cameraEase;
     if (!ease) return;
-    const elapsed = nowMs - ease.startMs;
+    const elapsed = Math.max(0, nowMs - ease.startMs);
     if (elapsed >= ease.durationMs) {
       //cleared BEFORE the apply, so the stop below is not declined by the ease it just finished
       this.cameraEase = null;
@@ -3756,20 +4212,16 @@ export class ComposerRenderer {
    * instead would fix the first half and not the second - and it would put the notes region's own
    * hitarea (`0..height` in container space, testStageHitarea) somewhere the pointer is not. So the
    * drawn window is repainted, which costs what one note edit costs and happens only while a camera
-   * ease is running.
+   * ease is running - and renders once in the frame, however many camera moves a pinch or a wheel
+   * delivers before it (requestRender).
    */
   private applyCameraY(cameraY: number): void {
     this.cameraY = cameraY;
     if (!this.notesApp || this.contextLost || this.replacingLostRenderer) return;
     const cacheData = this.cache?.cache;
     if (!cacheData || this.state.isRecordingAudio) return;
-    const pro = this.proGeometry();
-    const counterLimit = this.counterLimit();
     const { first, last } = this.visibleColumnRange();
-    this.releaseColumnViewsOutside(first, last);
-    for (let index = first; index <= last; index++) {
-      this.paintColumn(index, cacheData, this.columnSize, counterLimit, pro);
-    }
+    this.paintWindow(first, last, cacheData, 'all');
     this.syncOverlayColumn(cacheData);
     this.drawProZone();
     this.drawProArrows();
@@ -3779,7 +4231,7 @@ export class ComposerRenderer {
     //grip's note out from under the mouse
     if (this.rightPress?.moved) this.syncCarry();
     else if (this.hoverGrip) this.setHoverGrip(null);
-    this.notesApp.render();
+    this.requestRender();
   }
 
   /**
@@ -3965,10 +4417,12 @@ export class ComposerRenderer {
   }
 
   /**
-   * THE ROW BANDS, drawn into the column's OWN tail Graphics and therefore between its background
-   * and its notes - which is the draw order spec §6 asks for and the only place in the pooled scene
-   * that sits between those two (a view's children are a fixed prefix plus note sprites, and pixi
-   * draws them in array order).
+   * THE ROW BANDS, drawn by the column's OWN view and therefore between its background and its
+   * notes - which is the draw order spec §6 asks for and the only place in the pooled scene that
+   * sits between those two (a view's children are a fixed prefix, the bands, the tail Graphics and
+   * the note sprites, and pixi draws them in array order). They also stay under the held notes'
+   * tails, and over the selection overlay, as they did when they were the first shapes of that
+   * Graphics.
    *
    * ONE KIND, stated per row rather than per note: the INERT ROWS INSIDE THE BAND - numbers between
    * the zone's two lines that map to no button (an instrument that skips a semitone, or one whose
@@ -3990,23 +4444,36 @@ export class ComposerRenderer {
    * PER COLUMN AND NOT ONCE FOR THE CANVAS, which also decides where the bands stop: they are drawn
    * exactly where the song's columns are, so the empty canvas beyond the last column stays empty
    * rather than being ruled to the edge.
+   *
+   * ONE MESH PER COLUMN, A QUAD PER INERT ROW ON SCREEN, rather than rects in the view's tail
+   * Graphics (2026-12-13). pixi rebuilds the notes group's whole instruction set for any change to a
+   * batchable Graphics (GraphicsPipe.validateRenderable) and triangulates its shapes again, and
+   * nearly every column in this view has bands, so nearly every column entering the window, and
+   * every camera move, rebuilt it. The mesh only has its vertices, its tile coordinates and its tint
+   * rewritten, which pixi repacks into the batch it is in. And it is the same picture to the bit:
+   * the quads are the Graphics' rects, corner for corner and in its triangle order, with the tile
+   * coordinates its texture fill worked out, in its arithmetic, drawn by the same batch shader with
+   * the same tile and tint (see ColumnView.paintBands); the screenshots of 2026-12-13 found no pixel
+   * changed. A TilingSprite per band was tried first: its tile coordinates come out of a matrix
+   * inversion, a rounding away from the fill's, and a few dozen pixels of a shot moved by one level.
+   *
+   * pixi's Canvas renderer, the last of the renderers this canvas falls back to, has no pipe for a
+   * mesh, so there the bands are still the Graphics' rects, drawn first into the tail Graphics.
+   *
+   * WHICH ROWS is the same for every column of a paint (proRowBands); what a column adds is its
+   * tint, its width and where the tile starts across it.
    */
   private paintProRowBands(
-    graphics: Graphics,
+    view: ColumnView,
     index: number,
     sizes: { width: number; height: number },
     pro: ProPaintGeometry
   ): void {
-    const { axis, rowHeight, cameraY } = pro;
-    const { first, last } = visibleRowRange({
-      axis,
-      rowHeight,
-      cameraY,
-      notesRegionHeight: sizes.height,
-      topBleed: pro.topBleed,
-    });
-    const zone = this.proZone;
-    if (!zone) return;
+    if (!this.proZone) {
+      view.paintBands(null, 0, 0, 0);
+      return;
+    }
+    const rows = this.proRowBands(pro, sizes.height);
     //the colour of THIS column's background (paintColumn's choice, made again from the same
     //inputs), so the row is a tone of the column it crosses
     const { tempoChanger } = this.state.columns[index];
@@ -4018,21 +4485,125 @@ export class ComposerRenderer {
         : inertRows.tempo[tempoChanger];
     //short of the column's edge line, which stays unbroken down the column
     const lineWidth = (index + 1) % 4 === 0 ? GRID_BAR_LINE_WIDTH : GRID_LINE_WIDTH;
-    let inert = false;
-    for (let row = first; row <= last; row++) {
-      const number = numberForRow(axis, row);
-      if (number < zone.min || number > zone.max || isAddable(zone, number)) continue;
-      graphics.rect(0, row * rowHeight - cameraY, sizes.width - lineWidth, rowHeight);
-      inert = true;
+    if (!this.bandsAsMeshes()) {
+      for (let i = 0; i < rows.count; i++) {
+        view.tails().rect(0, rows.tops[i], sizes.width - lineWidth, pro.rowHeight);
+      }
+      if (rows.count > 0)
+        view.tails().fill(this.hatchFill(color, index * sizes.width, pro.cameraY));
+      return;
     }
-    if (inert) graphics.fill(this.hatchFill(color, index * sizes.width, cameraY));
+    //the tile laid in the SONG's coordinates, as hatchFill lays it: the column's left edge is
+    //`index * width` into the song, and the tile starts that much modulo its size left of it
+    view.paintBands(
+      rows,
+      color,
+      sizes.width - lineWidth,
+      (index * sizes.width) % GRID_HATCH_SPACING
+    );
+  }
+
+  /**
+   * Whether the row bands are band meshes: everywhere but on pixi's Canvas renderer, which has no
+   * pipe for a mesh (see paintProRowBands).
+   */
+  private bandsAsMeshes(): boolean {
+    return this.notesApp?.renderer.name !== 'canvas';
+  }
+
+  /**
+   * The inert rows on screen at this paint's camera, worked out again only when the axis, the zone,
+   * the row height, the camera or the region moved - see ProRowBands. A zone it has not seen yet
+   * grows every view to the zone's whole count of inert rows first, which no camera or zoom can
+   * exceed, so that a view never grows as its column enters.
+   */
+  private proRowBands(pro: ProPaintGeometry, regionHeight: number): ProRowBands {
+    const bands = this.rowBands;
+    const zone = this.proZone;
+    const { axis, rowHeight, cameraY, topBleed } = pro;
+    if (
+      bands.axis === axis &&
+      bands.zone === zone &&
+      bands.rowHeight === rowHeight &&
+      bands.cameraY === cameraY &&
+      bands.regionHeight === regionHeight &&
+      bands.topBleed === topBleed
+    ) {
+      return bands;
+    }
+    if (zone && zone !== bands.zone) this.ensureBandCapacity(inertRowCount(zone));
+    bands.axis = axis;
+    bands.zone = zone;
+    bands.rowHeight = rowHeight;
+    bands.cameraY = cameraY;
+    bands.regionHeight = regionHeight;
+    bands.topBleed = topBleed;
+    let count = 0;
+    if (zone) {
+      const { first, last } = visibleRowRange({
+        axis,
+        rowHeight,
+        cameraY,
+        notesRegionHeight: regionHeight,
+        topBleed,
+      });
+      for (let row = first; row <= last; row++) {
+        const number = numberForRow(axis, row);
+        if (number < zone.min || number > zone.max || isAddable(zone, number)) continue;
+        bands.tops[count] = row * rowHeight - cameraY;
+        count++;
+      }
+    }
+    bands.count = count;
+    bands.tileTop = cameraY % GRID_HATCH_SPACING;
+    //never more than the zone's own count, which the line above the key grew every view to
+    this.ensureBandCapacity(count);
+    return bands;
+  }
+
+  /**
+   * Makes every view of the pool hold as many note sprites as `grown` has just grown to, in this one
+   * paint, parked on the note texture it grew its last on - see noteCapacity. A parked sprite is
+   * drawn off the canvas, so the picture is the one the views drew growing one by one.
+   */
+  private ensureNoteCapacity(grown: ColumnView): void {
+    const texture = grown.lastNoteTexture();
+    if (texture === null) return;
+    this.noteCapacity = grown.noteCapacity;
+    this.noteGrowTexture = texture;
+    const views = this.columnViews;
+    for (let i = 0; i < views.length; i++) views[i].growNotes(this.noteCapacity, texture);
+  }
+
+  /**
+   * Makes every view of the pool hold `count` tail sprites, in this one paint, as ensureNoteCapacity
+   * does for note sprites: a view adding one is a change of the notes group's structure, which is
+   * paid once for the pool rather than once for each view as a column with more tails reaches it.
+   */
+  private ensureTailCapacity(count: number): void {
+    this.tailCapacity = count;
+    const views = this.columnViews;
+    for (let i = 0; i < views.length; i++) views[i].growTails(count);
+  }
+
+  /**
+   * Makes every view of the pool hold `count` row bands, in this one paint: growing is adding
+   * children, a change of the notes group's structure, so it is paid once for the whole pool rather
+   * than once per column as each entered the window. Views the pool makes later are made with them.
+   */
+  private ensureBandCapacity(count: number): void {
+    if (count <= this.bandCapacity || !this.bandsAsMeshes()) return;
+    this.bandCapacity = count;
+    const views = this.columnViews;
+    for (let i = 0; i < views.length; i++) views[i].growBands(count);
   }
 
   /**
    * A fill that repeats the cache's hatch tile in `color`, or the plain colour when there is no tile
-   * yet. The tile is laid in the SONG's coordinates rather than each Graphics' own: `x` and `y` are
-   * where this Graphics' origin sits in the song (its column's left edge, the camera's top), so the
-   * diagonals run on unbroken from column to column and move with the rows they mark.
+   * yet, for the row-label strip's inert rows. The tile is laid against the camera rather than the
+   * Graphics' own origin: `x` and `y` are where that origin sits (its left edge, the camera's top), so
+   * the diagonals move with the rows they mark. The columns' bands lay it the same way, as tile
+   * offsets of their own (paintProRowBands).
    */
   private hatchFill(color: number, x: number, y: number) {
     const texture = this.cache?.cache.hatch;
@@ -4532,6 +5103,21 @@ export class ComposerRenderer {
   }
 
   /**
+   * columnRulerLabelStep for this column width and bar length, REMEMBERED against the two: the
+   * ladder is asked on every frame that moves the Pro View's canvas (syncColumnRuler), its argument
+   * is an object, and its answer moves only with a resize or a beat-marks change.
+   */
+  private columnRulerLabelStepFor(columnWidth: number, barLength: number): number {
+    const remembered = this.labelStepFor;
+    if (remembered.columnWidth !== columnWidth || remembered.barLength !== barLength) {
+      remembered.columnWidth = columnWidth;
+      remembered.barLength = barLength;
+      remembered.labelStep = columnRulerLabelStep({ columnWidth, barLength });
+    }
+    return remembered.labelStep;
+  }
+
+  /**
    * THE BAND, BROUGHT INTO AGREEMENT WITH THE SCROLL - applyScrollPosition's Column Ruler half, and
    * called from the three seams the notes region is painted from: the frame path
    * (applyScrollPosition), the full repaint (drawNotesStage's pro branch), and the tempo flip
@@ -4618,15 +5204,13 @@ export class ComposerRenderer {
     if (!TextClass) return false;
     const columnWidth = this.columnSize.width;
     const { first, last } = this.visibleColumnRange();
-    const labelStep = columnRulerLabelStep({ columnWidth, barLength: this.counterLimit() });
+    const labelStep = this.columnRulerLabelStepFor(columnWidth, this.counterLimit());
     const { columns, structureVersion, bpm, breakpoints } = this.state;
     const ink = this.theme.pro.stripText;
     const breakpointInk = this.paintBreakpointColor;
     const previous = this.columnRulerKey;
-    if (
-      previous &&
-      previous.first === first &&
-      previous.last === last &&
+    const unmoved =
+      previous !== null &&
       previous.labelStep === labelStep &&
       previous.columnWidth === columnWidth &&
       previous.columns === columns &&
@@ -4635,13 +5219,46 @@ export class ComposerRenderer {
       previous.ink === ink &&
       previous.breakpoints === breakpoints &&
       previous.breakpointInk === breakpointInk &&
-      previous.height === this.height
+      previous.height === this.height;
+    if (unmoved && previous.first === first && previous.last === last) return false;
+    //THE WINDOW MOVED, AND THE MARKS MAY NOT HAVE. The ticks are on the multiples of the base step
+    //in the window and the readings on the multiples of the label step, which are multiples of the
+    //base step too (the ladder's rule), so the ticks' first and last column decide both sets. The
+    //breakpoint marks are the song's breakpoints in the window, which is every one of them between
+    //the first and the last there, so those two decide that set. A window that moved by a column
+    //carrying none of them draws exactly the ops the band already holds, and is not redrawn: each
+    //redraw of these Graphics rebuilds the stage group's instructions, and a refill writes the
+    //readings, so a frame crossing a column used to pay both twice per column crossed and now pays
+    //them only when a tick, a reading or a breakpoint comes or goes.
+    const base = COLUMN_RULER_BASE_LABEL_STEP;
+    const tickFirst = Math.ceil(first / base) * base;
+    const tickLast = Math.floor(last / base) * base;
+    let flagFirst = -1;
+    let flagLast = -1;
+    for (let index = first; index <= last; index++) {
+      if (breakpoints.includes(index) || isFixedBreakpoint(index, columns.length)) {
+        if (flagFirst === -1) flagFirst = index;
+        flagLast = index;
+      }
+    }
+    if (
+      unmoved &&
+      previous.tickFirst === tickFirst &&
+      previous.tickLast === tickLast &&
+      previous.flagFirst === flagFirst &&
+      previous.flagLast === flagLast
     ) {
+      previous.first = first;
+      previous.last = last;
       return false;
     }
     this.columnRulerKey = {
       first,
       last,
+      tickFirst,
+      tickLast,
+      flagFirst,
+      flagLast,
       labelStep,
       columnWidth,
       columns,
@@ -4716,8 +5333,8 @@ export class ComposerRenderer {
    * identity are in needsUnconditionalRepaint; `structureVersion` takes the narrowed repaint; the
    * ink arrives through recalculateCacheAndSizes. This closes the eighth.
    *
-   * IT RENDERS ITSELF for the reason syncPlayheadVariant does: nothing else in the update is
-   * guaranteed to, and a tempo the band only shows once the user next scrolls is not a tempo edit
+   * IT ASKS FOR ITS OWN RENDER for the reason syncPlayheadVariant does: nothing else in the update
+   * is guaranteed to, and a tempo the band only shows once the user next scrolls is not a tempo edit
    * they can see. Which is also why THE BAND'S OWN KEY IS THE DECIDER and not the `previous`
    * comparison above it - that comparison is a cheap pre-filter for the thousands of updates that
    * carry an unchanged tempo, and it cannot answer the FIRST update, where `previousUpdate` is null
@@ -4741,8 +5358,7 @@ export class ComposerRenderer {
     //the grid is three of columnRulerKey's own fields, so re-running the sync IS the notice - and it
     //is the same call the frame path makes, so there is no second way for the band to be filled
     if (!this.syncColumnRuler()) return;
-    if (this.contextLost || this.replacingLostRenderer) return;
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   /**
@@ -4981,10 +5597,6 @@ export class ComposerRenderer {
     return this.width * this.playheadXFraction();
   }
 
-  private windowGeometry(): ColumnWindowGeometry {
-    return { width: this.width, columnWidth: this.columnSize.width, playheadX: this.playheadX() };
-  }
-
   /** The notes container's offset that puts `scrollPosition` under the playhead. */
   private containerX(): number {
     return this.playheadX() - this.scrollPosition * this.columnSize.width;
@@ -5025,18 +5637,17 @@ export class ComposerRenderer {
    * no-op for the whole of playback and for every update that did not move the transport, in both
    * views.
    *
-   * IT RENDERS ITSELF when the mark is on screen, because nothing else in the update is guaranteed
-   * to. The graphics is a sibling of the columns rather than a child, so a play press that finds
-   * the scroll position already where the transport wants it reaches update()'s resting tail and
-   * returns without a render, and a swap the user only sees when something else next moves the
-   * canvas is not a swap on the flip. When the playhead is hidden - snap mode, or a recording -
-   * there is nothing to show yet, and whatever makes it visible again renders then.
+   * IT ASKS FOR ITS OWN RENDER when the mark is on screen, because nothing else in the update is
+   * guaranteed to. The graphics is a sibling of the columns rather than a child, so a play press
+   * that finds the scroll position already where the transport wants it reaches update()'s resting
+   * tail and returns without asking, and a swap the user only sees when something else next moves
+   * the canvas is not a swap on the flip. When the playhead is hidden - snap mode, or a recording -
+   * there is nothing to show yet, and whatever makes it visible again asks then.
    */
   private syncPlayheadVariant(state: ComposerRendererState): void {
     if (this.playheadVariant(state) === this.drawnPlayheadVariant) return;
     this.drawPlayhead();
-    if (this.contextLost || this.replacingLostRenderer) return;
-    if (this.playheadIsVisible(state)) this.notesApp?.render();
+    if (this.playheadIsVisible(state)) this.requestRender();
   }
 
   /**
@@ -5127,71 +5738,92 @@ export class ComposerRenderer {
   public recalculateCacheAndSizes = () => {
     if (this.contextLost || this.replacingLostRenderer || this.destroyed) return;
     if (this.cacheRecalculateDebounce) clearTimeout(this.cacheRecalculateDebounce);
-    this.cacheRecalculateDebounce = setTimeout(() => {
-      if (!this.notesApp || this.contextLost || this.replacingLostRenderer || this.destroyed)
-        return;
-      const { width, height, columnWidth } = this.computeCanvasSize();
-      const oldCache = this.cache;
-      // BEFORE the resize, which is what canvasHeight() reads: it is stated against `this.height`,
-      // so resizing first would size the canvas to the PREVIOUS frame's notes region and leave the
-      // strip drawn over the columns until the next resize caught up.
-      this.width = width;
-      this.height = height;
-      this.columnSize = { width: columnWidth, height };
-      this.notesApp.renderer.resize(width, this.canvasHeight());
-      //...and the two regions are placed against that new height: the strip sits under the notes
-      //region (over it in the Pro View), and the notes region under the strip's band there
-      this.positionNotesRegion();
-      this.positionTimelineStrip();
-      this.positionColumnRuler();
-      //...and the camera is re-taken WITHOUT an ease: the row height is derived from the notes
-      //region, so a resize (or a theme rebuild, which comes through here too) restates the axis
-      //under it, and sliding from a camera measured in the old rows would be a slide from nowhere.
-      //The locked view is at its target anyway, so this moves nothing a user can see; an unlocked
-      //one keeps the pan it is holding, re-clamped to the travel the new row height gives the axis.
-      if (this.state.proView) this.syncProCamera(this.state, 'rebuild');
-      const breakpointColor = composerBreakpointMarkerColor();
-      this.cache = this.generateCache(
-        columnWidth,
-        height,
-        isMobile() ? 2 : 4,
-        this.timelineHeight,
-        breakpointColor
-      );
-      // EVERY input to a pooled view changed here: the column geometry AND every texture it holds
-      // (the old cache's textures are destroyed 500ms below, so a surviving pool would end up
-      // pointing at destroyed GPU resources). Nothing in the state diff can see any of this - theme
-      // and resize have no props channel - so the pool is dropped outright rather than released for
-      // reuse, and draw() below repaints from nothing.
-      this.dropColumnPool();
-      // ...and the accent the pool paints tails in moves here, with the repaint below, rather than
-      // when handleThemeChange replaced this.theme - see the field.
-      this.paintTailAccent = this.theme.tailAccent;
-      //The cache received this exact Color instance above; its notes-canvas marker and the timeline
-      //line therefore change to the same colour in the same repaint.
-      this.paintBreakpointColor = breakpointColor.rgbNumber();
-      //either mark spans the notes region's height and is placed from its horizontal centre (the
-      //rectangle is a column wide from there, so it takes the column width too), so every input
-      //drawPlayhead reads just moved
-      this.drawPlayhead();
-      //...and the Column Ruler's flag, which is the same mark one band higher: its SHAPE survives a
-      //resize (the band is a constant height on both platforms) and not a theme edit, and the theme
-      //reaches this class through this very rebuild. Where it STANDS is syncColumnRuler's, and the
-      //draw() below is what re-runs that with the new width.
-      this.drawColumnRulerFlags();
-      this.notifyGeometry();
-      // draw() rebuilds and explicitly repaints the static scenes after cache regeneration.
-      this.draw();
-      // Theme and dimensions both affect the raster. Keep the old sprite through the repaint and
-      // replace it later from idle time (or defer the job outright while playback is active).
-      this.invalidateTimelineMinimap();
-      // QUIRK: destroying the previous cache is delayed 500ms after the new one is created -
-      // destroying it immediately causes visible texture glitches (found empirically; root
-      // cause not identified).
-      setTimeout(() => {
-        oldCache?.destroy();
-      }, 500);
-    }, 50);
+    this.cacheRecalculateDebounce = setTimeout(this.rebuildCacheAndSizes, 50);
+  };
+
+  /**
+   * THE REBUILD ITSELF, which the debounce above runs, and showing the page runs when one came due
+   * while it was hidden (handleVisibilityChange).
+   *
+   * NO GPU WORK WHILE THE PAGE IS HIDDEN. Android can take the GPU away from a backgrounded tab
+   * (and Chrome restores a lost context while the tab is still hidden), and a program compiled in
+   * the moment between the GPU going and Blink marking the context lost fails to link with empty
+   * logs: pixi logs "Could not initialize shader." and then throws reading its empty uniforms.
+   * Every generateTexture here compiles the batch shader again after a restore, so a rebuild that
+   * comes due while hidden only records that it is owed, and the page being shown runs it, once,
+   * against whatever size and theme hold by then. Nothing is lost by waiting: nothing is seen, and
+   * the frames wait for the page to be shown too (FrameLoop).
+   */
+  private rebuildCacheAndSizes = () => {
+    if (!this.notesApp || this.contextLost || this.replacingLostRenderer || this.destroyed) return;
+    if (this.pageHidden) {
+      this.cacheRebuildOwed = true;
+      return;
+    }
+    this.cacheRebuildOwed = false;
+    const { width, height, columnWidth } = this.computeCanvasSize();
+    const oldCache = this.cache;
+    // BEFORE the resize, which is what canvasHeight() reads: it is stated against `this.height`,
+    // so resizing first would size the canvas to the PREVIOUS frame's notes region and leave the
+    // strip drawn over the columns until the next resize caught up.
+    this.width = width;
+    this.height = height;
+    this.columnSize = { width: columnWidth, height };
+    this.notesApp.renderer.resize(width, this.canvasHeight());
+    //...and the two regions are placed against that new height: the strip sits under the notes
+    //region (over it in the Pro View), and the notes region under the strip's band there
+    this.positionNotesRegion();
+    this.positionTimelineStrip();
+    this.positionColumnRuler();
+    //...and the camera is re-taken WITHOUT an ease: the row height is derived from the notes
+    //region, so a resize (or a theme rebuild, which comes through here too) restates the axis
+    //under it, and sliding from a camera measured in the old rows would be a slide from nowhere.
+    //The locked view is at its target anyway, so this moves nothing a user can see; an unlocked
+    //one keeps the pan it is holding, re-clamped to the travel the new row height gives the axis.
+    if (this.state.proView) this.syncProCamera(this.state, 'rebuild');
+    const breakpointColor = composerBreakpointMarkerColor();
+    this.cache = this.generateCache(
+      columnWidth,
+      height,
+      isMobile() ? 2 : 4,
+      this.timelineHeight,
+      breakpointColor
+    );
+    // EVERY input to a pooled view changed here: the column geometry AND every texture it holds
+    // (the old cache's textures are destroyed 500ms below, so a surviving pool would end up
+    // pointing at destroyed GPU resources). Nothing in the state diff can see any of this - theme
+    // and resize have no props channel - so the pool's views are dropped outright rather than
+    // parked for reuse, the pool is sized for the new window (windowCapacity), and draw() below
+    // repaints from nothing.
+    this.dropColumnPool();
+    this.columnSlots.reserve(this.windowCapacity());
+    // ...and the accent the pool paints tails in moves here, with the repaint below, rather than
+    // when handleThemeChange replaced this.theme - see the field.
+    this.paintTailAccent = this.theme.tailAccent;
+    //The cache received this exact Color instance above; its notes-canvas marker and the timeline
+    //line therefore change to the same colour in the same repaint.
+    this.paintBreakpointColor = breakpointColor.rgbNumber();
+    //either mark spans the notes region's height and is placed from its horizontal centre (the
+    //rectangle is a column wide from there, so it takes the column width too), so every input
+    //drawPlayhead reads just moved
+    this.drawPlayhead();
+    //...and the Column Ruler's flag, which is the same mark one band higher: its SHAPE survives a
+    //resize (the band is a constant height on both platforms) and not a theme edit, and the theme
+    //reaches this class through this very rebuild. Where it STANDS is syncColumnRuler's, and the
+    //draw() below is what re-runs that with the new width.
+    this.drawColumnRulerFlags();
+    this.notifyGeometry();
+    // draw() rebuilds and explicitly repaints the static scenes after cache regeneration.
+    this.draw();
+    // Theme and dimensions both affect the raster. Keep the old sprite through the repaint and
+    // replace it later from idle time (or defer the job outright while playback is active).
+    this.invalidateTimelineMinimap();
+    // QUIRK: destroying the previous cache is delayed 500ms after the new one is created -
+    // destroying it immediately causes visible texture glitches (found empirically; root
+    // cause not identified).
+    setTimeout(() => {
+      oldCache?.destroy();
+    }, 500);
   };
 
   /**
@@ -5292,6 +5924,7 @@ export class ComposerRenderer {
   /** Pause/cancel obsolete work. A future job always receives a different generation token. */
   private cancelTimelineMinimapBuild(): void {
     this.timelineMinimapGeneration++;
+    this.timelineMinimapParked = false;
     const scheduled = this.timelineMinimapSchedule;
     if (scheduled?.kind === 'idle' && typeof window.cancelIdleCallback === 'function') {
       window.cancelIdleCallback(scheduled.id);
@@ -5333,6 +5966,14 @@ export class ComposerRenderer {
     if (this.state.isPlaying) {
       this.timelineMinimapPending = true;
       this.cancelTimelineMinimapBuild();
+      return;
+    }
+    // A hidden page keeps running idle callbacks, and the install is a generateTexture: GPU work
+    // that must wait for the page to be shown (see rebuildCacheAndSizes). The slices before it only
+    // build geometry, and wait as well, since nothing hidden needs the result sooner. The job keeps
+    // its progress and handleVisibilityChange queues its next slice.
+    if (this.pageHidden) {
+      this.timelineMinimapParked = true;
       return;
     }
     // A drag, wheel settle or Coast owns responsiveness just as strongly as playback. Idle work is
@@ -5405,9 +6046,12 @@ export class ComposerRenderer {
     this.syncTimelineMinimapSpriteSize();
     this.timelineBackground?.addChild(sprite);
     this.timelineMinimapPending = false;
-    // Completion happens while stopped/resting, outside the normal update path. One explicit render
-    // makes the atomic texture swap visible; playback never pays this render or its generation.
-    app.render();
+    // Completion happens while stopped/resting, outside the normal update path. One render, asked
+    // for here and made in the next frame, makes the atomic texture swap visible: the sprite is
+    // swapped in now and the old one is already out of the scene before its texture is destroyed
+    // above, so that frame can only show the new one. Playback never pays this render or its
+    // generation.
+    this.requestRender();
   }
 
   private syncTimelineMinimapState(next: ComposerRendererState): void {
@@ -5534,16 +6178,28 @@ export class ComposerRenderer {
   }
 
   /**
-   * The scheduled position at a wall-clock instant, or null when nothing is scheduled.
+   * The scheduled position at an instant on the performance.now() timeline - a frame's own time -
+   * or null when nothing is scheduled.
    *
    * Expired segments are dropped as it goes, EXCEPT the last one, which is kept so a schedule that
    * has run out holds the playhead at the end of the column it reached rather than snapping back to
    * an integer or resetting to `selected`. That is what a late tick looks like: a brief stall at
    * the line, which reads as the music being late rather than as the canvas glitching.
+   *
+   * DROPPED IN ONE STEP, not one `shift()` at a time. A steady frame drops none or one, but the first
+   * frame after a hidden stretch finds every segment the transport appended meanwhile (the loop
+   * takes no frames while the page is hidden - see `frameLoop`), and shifting thousands one by one
+   * moves the rest of the array each time: measured in V8 at 3ms for 10,000 segments and 240ms for
+   * 54,000 (half an hour of 1/8 columns at 220bpm), a stall on the very frame the page comes back
+   * on, against under a millisecond for one splice. One expired segment still goes by shift(),
+   * which unlike splice() builds no array of what it removed, so a steady frame allocates nothing.
    */
   private scrollPositionAt(nowMs: number): number | null {
     const segments = this.scrollSegments;
-    while (segments.length > 1 && segments[0].endMs <= nowMs) segments.shift();
+    let expired = 0;
+    while (expired < segments.length - 1 && segments[expired].endMs <= nowMs) expired++;
+    if (expired === 1) segments.shift();
+    else if (expired > 1) segments.splice(0, expired);
     const segment = segments[0];
     if (!segment) return null;
     if (nowMs <= segment.startMs) return segment.from;
@@ -5652,16 +6308,17 @@ export class ComposerRenderer {
     // the user started with the same pointer.
     //
     // The transport runs the whole song while AudioRecorder captures it in real time, so every tick
-    // below would schedule a segment and keep the ticker emitting for the length of the recording.
+    // below would schedule a segment and keep the frame loop running for the length of the recording.
     // Nothing it computed would reach the screen - applyScrollPosition returns before touching the
     // scene while this flag is set, and drawNotesStage hides the columns - but the frames were still
-    // taken: measured at 62 rAF callbacks and 29 emits per second on a 60Hz clock, against a capture
-    // that dropouts if the main thread stalls. rest() is what makes both zero.
+    // taken: measured, when the loop was pixi's capped ticker, at 62 rAF callbacks a second on a
+    // 60Hz clock, against a capture that drops out if the main thread stalls; uncapped, it would be
+    // every frame the display shows. rest() is what makes it zero.
     //
     // What it does NOT stop is the once-per-tick repaint: `isRecordingAudio` is on
     // needsUnconditionalRepaint, so every transport tick still reaches draw(), which hides the
-    // columns, rebuilds the timeline content and renders the canvas once - measured at one render
-    // per tick, back when that was one render of each of two Applications. That is the rate the
+    // columns, rebuilds the timeline content and asks for one render of the canvas - measured at
+    // one render per tick, back when that was one render of each of two Applications. That is the rate the
     // composer ran at before any of the smooth-scroll
     // work existed, and the timeline strip stays visible during a recording, so it is also the only
     // sign the recording is progressing.
@@ -5785,14 +6442,18 @@ export class ComposerRenderer {
     this.rest();
   }
 
-  /** Wall clock, on the same timebase the frames read - see onMotionFrame. */
+  /**
+   * The clock an EVENT is stamped with: performance.now(), the same timeline a frame's own time is
+   * on (onMotionFrame). A frame reads its positions at the frame's time instead, and the stamps this
+   * returns can be LATER than that time - see onMotionFrame for where the two meet.
+   */
   private now(): number {
     return performance.now();
   }
 
   /**
    * ENTER A MOTION, and with it start the frames. The only writer that enters a NON-resting motion
-   * and the only caller of startMotionFrames, which is what keeps the Ticker's running state from
+   * and the only caller of startMotionFrames, which is what keeps the frame loop's running state from
    * drifting out of step with `motion` (rest, settleAt and destroy are the three that leave one,
    * and each stops the frames in the same statement pair).
    *
@@ -5867,12 +6528,13 @@ export class ComposerRenderer {
     });
   }
 
+  /** Starts the frame loop; a second start while it runs is the same loop (FrameLoop.start). */
   private startMotionFrames(): void {
-    this.notesApp?.ticker.start();
+    this.frameLoop.start();
   }
 
   /**
-   * THE CAMERA'S HALF OF THE TICKER RULE (see the Motion type): the frames run while `motion` is not
+   * THE CAMERA'S HALF OF THE FRAME RULE (see the Motion type): the frames run while `motion` is not
    * `resting` OR while the Pro View's camera is easing to a new Editable Zone. A scroll motion
    * ending must not stop a camera ease that is still mid-slide, so this defers to it.
    *
@@ -5881,37 +6543,36 @@ export class ComposerRenderer {
    */
   private stopMotionFrames(): void {
     if (this.cameraEase) return;
-    this.notesApp?.ticker.stop();
-  }
-
-  /** Pixi uses 0 for an uncapped ticker; only transport playback gets the 48 FPS ceiling. */
-  private syncMotionMaxFps(isPlaying: boolean): void {
-    const maxFps = isPlaying ? COMPOSER_MOTION_MAX_FPS : 0;
-    if (this.notesApp && this.notesApp.ticker.maxFPS !== maxFps) {
-      this.notesApp.ticker.maxFPS = maxFps;
-    }
+    this.frameLoop.stop();
   }
 
   /**
-   * WHERE THE CURRENT MOTION PUTS THE PLAYHEAD at a wall-clock instant, or null for "nowhere new".
+   * WHERE THE CURRENT MOTION PUTS THE PLAYHEAD at an instant on the performance.now() timeline - the
+   * frame's own time, from onMotionFrame - or null for "nowhere new".
    *
-   * Read off the WALL CLOCK rather than integrated from the ticker's delta, in every branch. pixi
-   * clamps `deltaMS` to `minFPS` (100ms by default), so a hidden tab's worth of missed frames comes
-   * back as one 100ms step and an integrating animation would silently lose the rest; and the
-   * maxFPS gate makes the executed frames unevenly spaced, which a wall-clock position absorbs for
-   * free. Note `ticker.lastTime` is the PREVIOUS tick's timestamp inside a listener - the ticker
-   * writes it after emitting - so this uses now() and not that.
+   * Read off THAT CLOCK rather than integrated from the time between frames, in every branch: a
+   * hidden tab's missed frames, a frame the browser dropped and the uneven spacing of frames that do
+   * come all fall out of a position that is a function of the time, where an integrated one would
+   * lose or gain whatever it mis-stepped.
+   *
+   * AN EASE OR A COAST NEVER READS BEFORE ITS START. Both are stamped `startMs` by an event handler
+   * (now()), and a handler that runs in the same frame as the callback, before it, stamps a time
+   * LATER than the frame's own: a frame begins before the events it delivers are handled. So the
+   * elapsed time is clamped at 0, and a frame earlier than the start reads the motion's `from`,
+   * which is where the canvas already is - never a point behind it, and never the curve evaluated
+   * at a negative time (the Coast's exponential would overshoot past `from` there).
    */
   private motionPositionAt(nowMs: number): number | null {
     const motion = this.motion;
     switch (motion.kind) {
       case 'resting':
-        //unreachable while the rule at Motion holds: the frames are stopped at rest
+        //the scroll is not moving: reached only on a frame a camera ease keeps the loop running for
         return null;
       case 'playback':
         return this.scrollPositionAt(nowMs);
       case 'easing': {
-        const elapsed = nowMs - motion.startMs;
+        //clamped: see the doc block
+        const elapsed = Math.max(0, nowMs - motion.startMs);
         if (elapsed >= motion.durationMs) return motion.to;
         const t = motion.durationMs > 0 ? elapsed / motion.durationMs : 1;
         //easeOutCubic: leaves at speed and lands softly, which is what a flick should feel like
@@ -5919,7 +6580,8 @@ export class ComposerRenderer {
         return motion.from + (motion.to - motion.from) * eased;
       }
       case 'coasting': {
-        const elapsed = nowMs - motion.startMs;
+        //clamped: see the doc block
+        const elapsed = Math.max(0, nowMs - motion.startMs);
         //durationMs was fixed at birth as the instant the remainder decays to COAST_ARRIVAL_PX,
         //so returning `to` exactly from then on is the same arrival pattern easing uses
         if (elapsed >= motion.durationMs) return motion.to;
@@ -5936,13 +6598,94 @@ export class ComposerRenderer {
   }
 
   /**
-   * THE FRAME. Registered on the notes Application's Ticker at the default priority, and the only
-   * per-frame work this class does - see init() for the loop's wiring and Motion for when it runs.
+   * THE FRAME: `frameLoop`'s callback, and the ONLY place this canvas renders (ADR-0029). It steps
+   * the motion when the frame is one of the frame rule's (onMotionFrame), and then renders once if
+   * anything asked since the last render - whatever asked, and however many times.
+   *
+   * A frame that is not the frame rule's is a single one some change asked for (requestRender), and
+   * it steps nothing: with nothing moving there is nothing to step, and a creep or an ease that
+   * began since is a motion, which starts the loop and makes this frame one of its own.
+   *
+   * `finally`, so that a frame that throws does not leave every later requestRender believing a
+   * render is about to happen.
+   */
+  private onFrame = (frameTimeMs: number): void => {
+    this.inFrame = true;
+    try {
+      if (this.frameLoop.isRunning) this.onMotionFrame(frameTimeMs);
+      if (this.needsRender) {
+        this.needsRender = false;
+        this.renderScene();
+      }
+    } finally {
+      this.inFrame = false;
+    }
+  };
+
+  /**
+   * ASK FOR THE SCENE TO BE RENDERED: it renders once, in the next frame (onFrame), however many
+   * changes asked before that frame - a playback tick's update, a pointer or wheel move, an edit, a
+   * frame's own move of the position - where each of them used to render on its own, and a tick
+   * and a frame, or an edit and a frame, rendered the canvas twice in one frame. While the loop
+   * runs that frame comes anyway; otherwise one is requested (FrameLoop.requestFrame), and every
+   * request before it runs is that same frame. Asked inside a frame, before its render, it is that
+   * render.
+   *
+   * IT ADDS NO LATENCY. The canvas reaches the screen only when the browser next paints, and a frame
+   * requested from an event handler, a timer or a microtask runs in the rendering step before that
+   * paint - so an edit shows in the frame it was made in, as it did when every change rendered at
+   * once.
+   *
+   * WHAT A DEFERRED RENDER MUST NOT BREAK. Only the render waits: everything that changes the scene
+   * still paints it at once (the pool, the offsets, the Graphics, the baseline update() diffs
+   * against), so the frame renders whatever is current when it runs and never a half-updated
+   * scene, and the Svelte callbacks a repaint makes (notifyGeometry, notifyProScroll) are made from
+   * the paint as before. A rebuilt cache has dropped and repainted the pool before the old one's
+   * delayed destroy, so the frame finds no texture of the old cache however late it comes (a hidden
+   * page). The context guards are read in renderScene, when the render happens. A frame asked for
+   * while the page is hidden waits for the page to be shown (FrameLoop), and destroy() cancels one
+   * still pending.
+   */
+  private requestRender(): void {
+    this.needsRender = true;
+    if (!this.inFrame) this.frameLoop.requestFrame();
+  }
+
+  /**
+   * The one render, from onFrame alone. The guards are evaluated HERE, at the render, rather than
+   * when it was asked for: a context lost or a renderer destroyed in between renders nothing, and
+   * the restore or the replacement repaints the whole scene and asks again.
+   */
+  private renderScene(): void {
+    const app = this.notesApp;
+    if (!app || this.destroyed || this.contextLost || this.replacingLostRenderer) return;
+    app.render();
+  }
+
+  /**
+   * THE MOTION'S HALF OF A FRAME (onFrame calls it on every frame of the frame rule), and the only
+   * per-frame work this class does - see Motion for when the loop runs. It is handed the frame's own
+   * time (the requestAnimationFrame timestamp, on the performance.now() timeline), and that is the
+   * instant everything it positions is read at:
+   * the camera ease, the two edge creeps and the motion's position, which for playback is the scroll
+   * schedule's anchors mapped from the audio clock. Reading performance.now() here instead would
+   * place each frame at whatever moment in the frame the callback happened to run, which moves with
+   * how much work came before it and shows as uneven motion.
+   *
+   * WHERE THE FRAME'S TIME MEETS AN EVENT'S. A frame's time is when the frame BEGAN, and an input
+   * handler that ran in that frame before this callback has already stamped what it started with a
+   * later now(): an ease's or a Coast's `startMs`, a camera ease's, a creep's `creepAtMs`. Each place
+   * that compares the two is made to take the later one: motionPositionAt and advanceCameraEase
+   * clamp the elapsed time at 0, and the creeps neither advance nor move their stamp back on a
+   * frame earlier than it. So no frame ever shows a motion going backwards or evaluates a curve
+   * before its start. (A Ruler Scrub's preview throttle is the one stamp left on now(): it is about
+   * the sound and is compared with event times only - see crossRulerColumn.)
    *
    * One applyScrollPosition per frame at most, for playback, drag, wheel, ease and Coast alike, and
    * none at all on a frame where the position did not move: a pointer or wheel stream faster than
-   * the frame rate coalesces here, and a schedule stalled on a late tick costs this call and nothing
-   * else.
+   * the frame rate coalesces here, and a schedule stalled on a late tick costs this call and no
+   * render at all. The render itself is onFrame's, after this returns, so a frame that moved the
+   * position and a change that landed in the same frame render once between them.
    *
    * TWO MOTIONS PUBLISH FROM THEIR OWN FRAMES, and they are the two that have no other writer: the
    * Coast, below, and a Ruler Scrub's edge creep, which runs at the top of this method and reaches
@@ -5963,8 +6706,8 @@ export class ComposerRenderer {
    * update(), and the constructor's write precedes any frame - so once the loop is running, an
    * update is the only thing that can make it stale, and update() carries the matching condition.
    */
-  private onMotionFrame = (): void => {
-    const now = this.now();
+  private onMotionFrame = (frameTimeMs: number): void => {
+    const now = frameTimeMs;
     //THE PRO VIEW'S CAMERA FIRST, and it is the one thing here that can run at scroll REST: a layer
     //switch eases the framing while nothing is scrolling, which is what stopMotionFrames defers to.
     //A no-op in the Compressed View, where `cameraEase` is never assigned.
@@ -6016,15 +6759,11 @@ export class ComposerRenderer {
     this.notesColumnsContainer.x = this.containerX();
     this.syncAddPage();
     const { first, last } = this.visibleColumnRange();
-    this.releaseColumnViewsOutside(first, last);
-    const counterLimit = this.counterLimit();
-    const pro = this.proGeometry();
-    for (let index = first; index <= last; index++) {
-      // Columns that were already in the window keep what they painted: their content, their
-      // index-derived background and their tails are all unchanged by a window shift.
-      if (!this.columnViews.has(index))
-        this.paintColumn(index, cacheData, this.columnSize, counterLimit, pro);
-    }
+    // Columns that were already in the window keep what they painted: their content, their
+    // index-derived background and their tails are all unchanged by a window shift. Only a column
+    // entering it is painted, and one leaving it is parked; neither changes the notes group's
+    // structure (columnSlots).
+    this.paintWindow(first, last, cacheData, 'entering');
     this.syncOverlayColumn(cacheData);
     this.syncTimelineViewport();
     //...and the Column Ruler with them, which is where the band gets its scroll offset: the ticks
@@ -6038,7 +6777,7 @@ export class ComposerRenderer {
     //the next move asks again.
     if (this.rightPress?.moved) this.syncCarry();
     else if (this.hoverGrip) this.setHoverGrip(null);
-    this.notesApp.render();
+    this.requestRender();
   }
 
   /**
@@ -6076,8 +6815,8 @@ export class ComposerRenderer {
    * has moved by a whole pixel leaves the batcher clean and the buffer alone.
    *
    * Before the two canvases were merged this gated a second Application's render() instead. What it
-   * must NOT gate now is `notesApp.render()`, which is shared with the columns: those move several
-   * whole pixels on exactly the frames this skips.
+   * must NOT gate now is the render (requestRender), which is shared with the columns: those move
+   * several whole pixels on exactly the frames this skips.
    *
    * HOW FAR THE OUTLINE CAN TRAIL THE CANVAS: just under a whole pixel, not half of one. The gate
    * compares ROUNDED positions, so two x values that round to the same integer are held to be the
@@ -6095,7 +6834,7 @@ export class ComposerRenderer {
    * that reached for `viewportGraphics.x` would be reading a position up to a pixel old.
    */
   private syncTimelineViewport(): void {
-    const x = this.timelineViewport().x;
+    const x = this.timelineViewportX();
     const rounded = Math.round(x);
     if (rounded === this.writtenViewportX) return;
     this.writtenViewportX = rounded;
@@ -6111,15 +6850,24 @@ export class ComposerRenderer {
    */
   private timelineViewport(): { x: number; width: number } {
     const relativeColumnWidth = this.timelineColumnWidth();
-    //...while THESE two stay canvas quantities: they answer "which columns is the canvas showing",
-    //not "where on the strip", so scaling them by the inset as well would shrink the outline's span
-    //twice and make the rectangle report a different set of columns than the canvas holds
+    //...while THIS stays a canvas quantity: it answers "which columns is the canvas showing", not
+    //"where on the strip", so scaling it by the inset as well would shrink the outline's span twice
+    //and make the rectangle report a different set of columns than the canvas holds
     const columnsOnScreen = this.width / this.columnSize.width;
-    const firstVisible = this.scrollPosition - this.playheadX() / this.columnSize.width;
     return {
-      x: relativeColumnWidth * firstVisible,
+      x: this.timelineViewportX(),
       width: Math.floor(relativeColumnWidth * columnsOnScreen),
     };
+  }
+
+  /**
+   * timelineViewport's `x` alone, which is all the frame reads (syncTimelineViewport): a number,
+   * where the pair is an object a frame of a steady glide would build to read one field of.
+   */
+  private timelineViewportX(): number {
+    //a canvas quantity, for timelineViewport's reason
+    const firstVisible = this.scrollPosition - this.playheadX() / this.columnSize.width;
+    return this.timelineColumnWidth() * firstVisible;
   }
 
   /**
@@ -6249,7 +6997,8 @@ export class ComposerRenderer {
     }
 
     this.cancelWheelSettle();
-    //The notes stage is hidden during capture and recording deliberately owns an idle ticker.
+    //The notes stage is hidden during capture, and a recording deliberately keeps the frame loop
+    //idle (see the recording branch of syncScrollSchedule).
     if (this.state.isRecordingAudio) return;
     const transportOwned = this.state.isPlaying && this.state.smoothScroll;
     if (!this.state.smoothScroll || transportOwned) {
@@ -6803,8 +7552,12 @@ export class ComposerRenderer {
    * `topBleed`; the band paints no backing of its own, so the page shows through it like they do).
    */
   private addPageRect(): { left: number; right: number; top: number; bottom: number } {
-    const top = this.state.proView ? -COLUMN_RULER_HEIGHT : 0;
-    return { left: 0, right: this.addPagePageWidth(), top, bottom: this.height };
+    return { left: 0, right: this.addPagePageWidth(), top: this.addPageTop(), bottom: this.height };
+  }
+
+  /** The card's top: addPageRect's, read alone by the frame, which builds no rect to compare. */
+  private addPageTop(): number {
+    return this.state.proView ? -COLUMN_RULER_HEIGHT : 0;
   }
 
   /**
@@ -6818,6 +7571,10 @@ export class ComposerRenderer {
    * from drawNotesStage (every repaint, which is where a resize, a theme edit, a view switch, a page
    * added or a lock flip arrive); the GraphicsContexts are rebuilt only when the rect or the ink
    * they were drawn at moved.
+   *
+   * THE FRAME BUILDS NOTHING HERE: the rect is compared as four numbers against the one it was
+   * drawn at, and is built as an object (addPageRect) only on the call that redraws it, and the
+   * plus' middle is written from the same numbers addPageMiddle states it with.
    */
   private syncAddPage(): void {
     const shown = this.addPageShown();
@@ -6827,7 +7584,9 @@ export class ComposerRenderer {
       this.setAddPageHover(false);
       return;
     }
-    const card = this.addPageRect();
+    const right = this.addPagePageWidth();
+    const top = this.addPageTop();
+    const bottom = this.height;
     const ink = this.theme.pro.stripText;
     //with the rect's width, the column width decides how many dividers it holds (a page of 12
     //columns and one of 16 can be equally wide)
@@ -6836,23 +7595,24 @@ export class ComposerRenderer {
     const drawn = this.addPageDrawn;
     if (
       !drawn ||
-      drawn.left !== card.left ||
-      drawn.right !== card.right ||
-      drawn.top !== card.top ||
-      drawn.bottom !== card.bottom ||
+      drawn.left !== 0 ||
+      drawn.right !== right ||
+      drawn.top !== top ||
+      drawn.bottom !== bottom ||
       drawn.ink !== ink ||
       drawn.backing !== backing ||
       drawn.columnWidth !== columnWidth
     ) {
+      const card = this.addPageRect();
       this.addPageDrawn = { ...card, ink, backing, columnWidth };
       this.drawAddPage(card, ink, backing, columnWidth);
     }
     const x = this.notesColumnsContainer.x + this.state.columns.length * this.columnSize.width;
     this.addPageContainer.x = x;
     this.addPagePlusLayer.x = x;
-    const middle = addPageMiddle(card);
-    this.addPagePlus.x = middle.x;
-    this.addPagePlus.y = middle.y;
+    //addPageMiddle's statement, for the card at (0, top, right, bottom)
+    this.addPagePlus.x = right / 2;
+    this.addPagePlus.y = (top + bottom) / 2;
   }
 
   /**
@@ -6970,7 +7730,7 @@ export class ComposerRenderer {
     this.addPageContainer.alpha = alpha;
     this.addPagePlusLayer.alpha = alpha;
     this.syncStageCursor();
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   /** The mouse left the stage, past the button's right edge (the canvas') included. */
@@ -7023,7 +7783,7 @@ export class ComposerRenderer {
     //a right drag owns the layer while it runs, and draws its own grip
     if (this.rightPress?.moved) return;
     this.drawCarry();
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   // ── the right press (CONTEXT.md: Carried Note, End Drag) ──────────────────────────────────────
@@ -7203,7 +7963,7 @@ export class ComposerRenderer {
     this.liftCarry(press);
     this.engageCarryCreep(press);
     this.syncCarry();
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   /**
@@ -7280,7 +8040,7 @@ export class ComposerRenderer {
     }
     this.engageCarryCreep(press);
     this.syncCarry();
-    this.notesApp?.render();
+    this.requestRender();
   };
 
   /** The pressing pointer came up, wherever it is. */
@@ -7545,10 +8305,11 @@ export class ComposerRenderer {
     const pro = this.proGeometry();
     const end = Math.min(toExclusive, this.state.columns.length);
     for (let index = Math.max(0, from); index < end; index++) {
-      const view = this.columnViews.get(index);
+      //a column out of the window has no view to repaint, and is painted whole when it enters
+      const view = this.columnSlots.holding(index);
       if (!view) continue;
-      this.paintColumn(index, cacheData, this.columnSize, counterLimit, pro);
-      if (provisional) view.paintKey = null;
+      this.paintColumn(index, view, cacheData, this.columnSize, counterLimit, pro);
+      if (provisional) view.paintKey.column = null;
     }
   }
 
@@ -7593,10 +8354,14 @@ export class ComposerRenderer {
     const motion = this.motion;
     if (!press || motion.kind !== 'dragging' || motion.surface !== 'carry') return;
     if (press.creepPosition === null) return;
+    //A FRAME THAT BEGAN BEFORE THE STAMP (engageCarryCreep's now(), in a handler that ran in this
+    //frame) neither creeps nor moves the stamp back: the next frame then advances over the time
+    //since the stamp, and never over time before the creep began. See onMotionFrame.
     const elapsedMs = nowMs - press.creepAtMs;
+    if (!(elapsedMs > 0)) return;
     press.creepAtMs = nowMs;
     const edge = this.carryEdge(press);
-    if (!edge || !(elapsedMs > 0)) return;
+    if (!edge) return;
     const last = Math.max(0, this.state.columns.length - 1);
     const from = clamp(press.creepPosition, 0, last);
     press.creepPosition = clamp(from + edge.direction * edge.speed * (elapsedMs / 1000), 0, last);
@@ -7718,7 +8483,7 @@ export class ComposerRenderer {
     if (hidden) this.repaintColumnRange(hidden.column, hidden.column + hidden.span, true);
     if (press.moved) this.repaintColumnRange(press.column, press.column + press.span, true);
     this.syncStageCursor();
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   /** A tap landed on the button: append a page, and drop the next taps for a moment. */
@@ -8213,13 +8978,14 @@ export class ComposerRenderer {
    * ON THE FRAME, WHICH IS THE WHOLE REASON THIS IS A METHOD AND NOT A LINE IN handleRulerSlide: a
    * finger held still against the edge emits no pointer events, and it is exactly the held finger
    * that has to keep moving the canvas. The frames are already running for the length of any drag
-   * (the Ticker rule at Motion), so this costs the loop one zone test per frame and nothing else.
+   * (the frame rule at Motion), so this costs the loop one zone test per frame and nothing else.
    *
-   * dt COMES OFF now() AND NOT OFF THE TICKER'S DELTA, for motionPositionAt's reasons: a backgrounded
-   * tab's missed frames come back as one clamped step there, and the maxFPS gate spaces the executed
-   * frames unevenly. Integrating a speed is the one thing in this class that cannot be re-derived
-   * from an absolute clock - the creep has no destination to interpolate toward, only a rate - so it
-   * carries `creepAtMs` and advances over real elapsed time.
+   * dt IS THE TIME BETWEEN TWO FRAMES' OWN TIMES, not a count of frames, for motionPositionAt's
+   * reasons: frames come unevenly and a backgrounded tab misses them. Integrating a speed is the one
+   * thing in this class that cannot be re-derived from an absolute clock - the creep has no
+   * destination to interpolate toward, only a rate - so it carries `creepAtMs` and advances over the
+   * time elapsed since it, which is never negative: a frame that began before the press's stamp
+   * waits for the next one (see onMotionFrame).
    *
    * THE ACCUMULATOR IS UNROUNDED AND THE MOTION IS SNAPPED. With smooth scrolling off the Motion
    * invariant says a dragging position is a whole column at every instant, so what is published to
@@ -8234,7 +9000,10 @@ export class ComposerRenderer {
     const pointer = this.rulerPointer;
     const motion = this.motion;
     if (!pointer || motion.kind !== 'dragging' || motion.surface !== 'ruler') return;
+    //A FRAME THAT BEGAN BEFORE THE PRESS'S STAMP neither creeps nor moves the stamp back - see
+    //advanceCarryCreep and onMotionFrame
     const elapsedMs = nowMs - pointer.creepAtMs;
+    if (!(elapsedMs > 0)) return;
     pointer.creepAtMs = nowMs;
     const edge = rulerEdgeScrollAt({
       x: pointer.lastX,
@@ -8246,7 +9015,7 @@ export class ComposerRenderer {
       outerLeft: pointer.outerLeft,
       outerRight: pointer.outerRight,
     });
-    if (!edge || !(elapsedMs > 0)) return;
+    if (!edge) return;
     const last = Math.max(0, this.state.columns.length - 1);
     //THE ACCUMULATOR IS ITS OWN AUTHORITY, deliberately never re-read from the motion: in snap
     //mode the motion holds a floored column, and seeding from it would discard the fraction the
@@ -8262,8 +9031,8 @@ export class ComposerRenderer {
     motion.position = snapped;
     //THE COLUMN AGAINST THE POSITION THIS FRAME IS ABOUT TO PAINT, not the one it is painting from -
     //see columnAtCanvasX. The repaint is the frame's own: onMotionFrame applies `snapped` right
-    //after this returns and applyScrollPosition moves the flag and renders, so publishing here and
-    //painting there is one frame's worth of work rather than two.
+    //after this returns, applyScrollPosition moves the flag, and the frame renders once after it,
+    //so publishing here and painting there is one frame's worth of work rather than two.
     this.crossRulerColumn(pointer, this.rulerColumnAt(pointer.lastX, snapped));
   }
 
@@ -8316,10 +9085,11 @@ export class ComposerRenderer {
 
   /**
    * THE FLAG, MOVED UNDER THE POINTER - called when hover, scrub or release changes its transient
-   * position/visibility, and the one repaint in this class that a motion does not pay for.
+   * position/visibility, and the one repaint in this class that a motion does not pay for. It asks
+   * for a render (requestRender), which the frame makes once with whatever else landed in it.
    *
    * WHY IT CANNOT RIDE ON A FRAME. The frames are running (the scrub is a `dragging` motion, and the
-   * Ticker rule at Motion follows from that), but for a finger anywhere but the two edge bands every
+   * frame rule at Motion follows from that), but for a finger anywhere but the two edge bands every
    * one of them reads the same unmoved `motion.position` and returns without painting - which is
    * exactly right, because the canvas is meant to hold still, and exactly why the flag has to ask
    * for its own render. (A creeping scrub is the one case where the frame IS painting, and
@@ -8342,8 +9112,7 @@ export class ComposerRenderer {
    */
   private syncRulerCursorMark(): void {
     this.syncColumnRuler();
-    if (this.contextLost || this.replacingLostRenderer) return;
-    this.notesApp?.render();
+    this.requestRender();
   }
 
   // Called by ComposerCanvas.svelte's prev/next-breakpoint buttons and its own
@@ -8699,13 +9468,13 @@ export class ComposerRenderer {
   //    exists - during playback the structure does not change, so the diff has nothing to report
   //    and the tick costs O(window) rather than O(song). It is ALSO the jump that re-anchors a
   //    running glide, which is why it is tested before the motion branch rather than after: that
-  //    update moves the position WHILE a motion runs, and making it wait for the next frame is a
-  //    jump the user sees a capped frame late;
+  //    update moves the position WHILE a motion runs, and applied here the scene agrees with it at
+  //    once, whatever the next frame's motion step then finds;
   //  - a MOTION is running and this update did not move the position: the frame owns the offset,
   //    the window and the overlay from here, and this records the baseline and returns. That is
   //    the steady playback tick with smooth scrolling on, and every update that lands mid-gesture
   //    whose overlay did not move either;
-  //  - neither: return without rendering. A state differing from the last painted one only in
+  //  - neither: return without asking for a render. A state differing from the last painted one only in
   //    fields needsUnconditionalRepaint does not compare lands here; that method's closing
   //    paragraph says what each of those is doing on the state object.
   update(state: ComposerRendererState): void {
@@ -8713,9 +9482,6 @@ export class ComposerRenderer {
     // FIRST, unconditionally, and before any early return: the pointer/wheel/hitarea handlers all
     // read this.state, and they must never see the state of a previous update.
     this.state = state;
-    // Also before syncScrollSchedule: a play transition can start the ticker there, so its first
-    // requested frame must already carry the playback cap. Stopping restores uncapped interaction.
-    this.syncMotionMaxFps(state.isPlaying);
     // BEFORE any repaint decision: every path below reads `scrollPosition` for the container offset
     // and `overlayColumn` for the overlay, and these are what move them. R1's two mode-gated values
     // are written unconditionally rather than behind a change test, for the reason ColumnView.paint
@@ -8763,7 +9529,7 @@ export class ComposerRenderer {
         //standing over a blanked canvas is a band of dimmed nothing. draw() turns them back on with
         //the columns (see the visibleTimeline gate there).
         this.setProLayersVisible(false);
-        this.notesApp?.render();
+        this.requestRender();
         this.paintedState = null;
       }
       return;
@@ -8799,8 +9565,9 @@ export class ComposerRenderer {
     }
     // DID THIS UPDATE MOVE THE POSITION ITSELF? That is the question, and not whether a motion is
     // running - the two are independent, and syncScrollSchedule's discontinuity branch is where
-    // they come apart: it re-anchors a glide on a new column AND leaves the frames running, and a
-    // jump that waited for the next frame is a jump the user sees a capped frame late.
+    // they come apart: it re-anchors a glide on a new column AND leaves the frames running. Applied
+    // here, the scene and the baseline below agree with this update at once, and the next frame
+    // renders it whether or not its own motion step moves anything.
     //
     // The SCROLL POSITION rather than `selected`, which are the same test while both are snapped and
     // different in the one case that matters: playback STOPPING mid-glide moves the position from
@@ -8862,7 +9629,7 @@ export class ComposerRenderer {
       return;
     }
     if (this.motion.kind !== 'resting') {
-      // The frame is what paints from here, and the ticker is already running. Recording the
+      // The frame is what paints from here, and the frame loop is already running. Recording the
       // baseline is still this call's job: the next update diffs against the last state that
       // reached the screen, and the frame that follows this one puts this one's columns there.
       this.paintedState = state;
@@ -8969,58 +9736,101 @@ export class ComposerRenderer {
    * than assumed equal, over every shipped columnsPerCanvas option and over fractional scroll
    * positions - a column-counting form that is exact on integers is where the two stop agreeing
    * once the scroll glides.
+   *
+   * ANSWERED IN ONE OBJECT WRITTEN IN PLACE (drawnWindow), not a new one per call: it is asked on
+   * every frame that moves the canvas, twice in the Pro View, and a frame of a steady glide builds
+   * nothing. Every caller destructures it at once and keeps neither it nor a reference to it.
    */
-  private visibleColumnRange(): { first: number; last: number } {
-    const { width, columnWidth, playheadX } = this.windowGeometry();
+  private visibleColumnRange(): { readonly first: number; readonly last: number } {
+    const width = this.width;
+    const columnWidth = this.columnSize.width;
+    const playheadX = this.playheadX();
     const bleed = WINDOW_BLEED_COLUMNS * columnWidth;
     const position = this.scrollPosition;
     const low = position - (playheadX + bleed) / columnWidth - 1;
     const high = position + (width + bleed - playheadX) / columnWidth;
-    return {
-      first: Math.max(0, Math.floor(low) + 1),
-      last: Math.min(this.state.columns.length - 1, Math.ceil(high) - 1),
-    };
+    const window = this.drawnWindow;
+    window.first = Math.max(0, Math.floor(low) + 1);
+    window.last = Math.min(this.state.columns.length - 1, Math.ceil(high) - 1);
+    return window;
   }
 
-  private acquireColumnView(index: number, cacheData: ComposerCacheData): ColumnView {
-    const view = this.freeColumnViews.pop() ?? new ColumnView(cacheData);
-    //counted, not searched: the map holds only the drawn window, so this is at most a few dozen
-    //integer comparisons, and it is what keeps the container's children in ascending index order
-    let position = 0;
-    for (const attached of this.columnViews.keys()) if (attached < index) position++;
-    this.notesColumnsContainer.addChildAt(view.container, position);
-    this.columnViews.set(index, view);
-    return view;
+  /**
+   * THE WIDEST THE DRAWN WINDOW GETS, in columns, at the current canvas and column width: what the
+   * pool is sized to (OrdinalSlots' room), so that no paint of it ever has to grow it. From
+   * visibleColumnRange's closed form: the window holds the integers strictly between two bounds
+   * `width / columnWidth + 2 * WINDOW_BLEED_COLUMNS + 1` apart, which are fewer than that span plus
+   * one. A wider window still draws right - the pool grows by its own reseat - at the cost of one
+   * frame that rebuilds the group.
+   */
+  private windowCapacity(): number {
+    return Math.ceil(this.width / this.columnSize.width) + 2 * WINDOW_BLEED_COLUMNS + 1;
   }
 
-  private releaseColumnView(index: number, view: ColumnView): void {
-    this.notesColumnsContainer.removeChild(view.container);
-    this.columnViews.delete(index);
-    // The view keeps its pixels - that is the pool - but it stops claiming to be showing a column,
-    // because nothing repaints it while it waits outside the scene graph. Redundant against the
-    // acquire/paint pairing today, and kept for the reason written at ColumnView.paintKey.
-    view.paintKey = null;
-    this.freeColumnViews.push(view);
-  }
-
-  /** Release every view outside [first, last]; the survivors keep whatever they last painted. */
-  private releaseColumnViewsOutside(first: number, last: number): void {
-    for (const [index, view] of this.columnViews) {
-      if (index < first || index > last) this.releaseColumnView(index, view);
+  /**
+   * THE DRAWN WINDOW, BROUGHT INTO THE POOL: every column from `first` to `last` drawn on its view,
+   * in one paint of the pool, and every view the last paint drew outside them parked at its end.
+   * The only place a paint of the pool is opened, so every path that moves or repaints the window
+   * goes through the same begin/show/end and none can leave a view drawn that it did not mean to.
+   *
+   * WHICH OF THEM ARE PAINTED is `repaint`'s, and every column is SHOWN whichever it is - a view the
+   * pool holds and that is not shown in a paint is parked at its end:
+   *  - 'entering' paints only a column the pool does not hold a view for, and leaves every view
+   *    that stays in the window as it is - applyScrollPosition's rule: what a column paints is a
+   *    function of its index and its content, and a window shift moves neither;
+   *  - 'changed' also leaves a held view that already shows its column (columnIsAlreadyPainted) -
+   *    the narrowed repaint;
+   *  - 'all' paints every column of the window.
+   * A view is asked for AFTER begin, because a begin that had to grow the pool has taken every view
+   * off the ring and holds none: the window is then painted whole whatever `repaint` says.
+   */
+  private paintWindow(
+    first: number,
+    last: number,
+    cacheData: ComposerCacheData,
+    repaint: 'entering' | 'changed' | 'all'
+  ): void {
+    const slots = this.columnSlots;
+    const columns = this.state.columns;
+    const sizes = this.columnSize;
+    const counterLimit = this.counterLimit();
+    //hoisted rather than derived per column: every column of one paint is painted at ONE camera
+    const pro = this.proGeometry();
+    slots.begin(first, last);
+    for (let index = first; index <= last; index++) {
+      if (repaint !== 'all') {
+        const held = slots.holding(index);
+        // The skip is HERE, before paintColumn, and never inside ColumnView.paint: paint() writing
+        // every property it owns unconditionally is what makes a reused view safe (see that class),
+        // and a "set it only if it changed" paint would invert exactly that.
+        if (
+          held !== undefined &&
+          (repaint === 'entering' || this.columnIsAlreadyPainted(held, columns[index]))
+        ) {
+          slots.show(index);
+          continue;
+        }
+      }
+      this.paintColumn(index, slots.show(index), cacheData, sizes, counterLimit, pro);
     }
+    slots.end();
   }
 
-  /** The on-screen half of the pool, back into the free list. Deleting from a Map being iterated is
-   *  defined behaviour - an already-visited entry stays visited, an unvisited one is skipped. */
-  private releaseAllColumnViews(): void {
-    for (const [index, view] of this.columnViews) this.releaseColumnView(index, view);
-  }
-
-  /** Destroy the pool outright - both halves. Used when the textures the views hold stop existing. */
+  /**
+   * Destroy the pool's views outright. Used when the textures the views hold stop existing; the
+   * pool's two half-containers stay in the notes group, empty, and the next paint makes a ring.
+   */
   private dropColumnPool(): void {
-    this.releaseAllColumnViews();
-    for (const view of this.freeColumnViews) view.destroy();
-    this.freeColumnViews.length = 0;
+    this.columnSlots.destroy();
+    //...with the row bands in them, which repeat the hatch of the cache going away: the views the
+    //pool makes next take the new cache's, as many as bandCapacity says
+    this.columnViews.length = 0;
+    //...and the note sprites they were grown to, on a texture of the cache going away
+    this.noteCapacity = 0;
+    this.noteGrowTexture = null;
+    this.tailCapacity = 0;
+    //...and the parameter object the last paint was handed, which still names the cache going away
+    this.paintParams = null;
     // The pool and the paint baseline describe the same thing - "this window has been painted for
     // this state" - so they are invalidated together and cannot drift apart. Its callers today
     // either redraw immediately afterwards (recalculateCacheAndSizes) or are on their way out
@@ -9034,6 +9844,7 @@ export class ComposerRenderer {
 
   private paintColumn(
     index: number,
+    view: ColumnView,
     cacheData: ComposerCacheData,
     sizes: { width: number; height: number },
     counterLimit: number,
@@ -9049,7 +9860,6 @@ export class ComposerRenderer {
       column.tempoChanger === 0
         ? standardCache[Number(index % (counterLimit * 2) >= counterLimit)]
         : tempoChangersCache[column.tempoChanger];
-    const view = this.columnViews.get(index) ?? this.acquireColumnView(index, cacheData);
     //a note a right drag has lifted is drawn under the pointer, not here (CONTEXT.md: Carried Note)
     const hidden = this.carryHidden;
     const notes =
@@ -9058,30 +9868,58 @@ export class ComposerRenderer {
             (note) => note.trackIndex !== hidden.trackIndex || note.id !== hidden.number
           )
         : column.notes;
-    view.paint({
-      index,
-      notes,
-      currentLayer: state.currentLayer,
-      instruments: state.instruments,
-      songPitch: state.songPitch,
-      sizes,
-      cache: cacheData,
-      background,
-      isToolsSelected: state.selectedColumns.includes(index),
-      cutEdges: this.cutEdgesAt(index),
-      //false everywhere while smooth scrolling is on - see the overlayColumn field
-      isSelected: index === this.overlayColumn,
-      //isFixedBreakpoint rather than withFixedBreakpoints: this runs once per painted column, and
-      //unioning the arrays here would allocate a Set per column per draw. Never in the Pro View,
-      //whose breakpoints are drawn over the playhead by drawBreakpointFlags instead.
-      isBreakpoint:
-        !state.proView &&
-        (state.breakpoints.includes(index) || isFixedBreakpoint(index, state.columns.length)),
-      pro,
-    });
-    this.paintTails(view.tailGraphics, index, sizes, pro);
-    // Recorded with the pixels, in one place, rather than by whoever asked for the paint.
-    view.paintKey = { column, version: column.version };
+    const isToolsSelected = state.selectedColumns.includes(index);
+    const cutEdges = this.cutEdgesAt(index);
+    //false everywhere while smooth scrolling is on - see the overlayColumn field
+    const isSelected = index === this.overlayColumn;
+    //isFixedBreakpoint rather than withFixedBreakpoints: this runs once per painted column, and
+    //unioning the arrays here would allocate a Set per column per draw. Never in the Pro View,
+    //whose breakpoints are drawn over the playhead by drawBreakpointFlags instead.
+    const isBreakpoint =
+      !state.proView &&
+      (state.breakpoints.includes(index) || isFixedBreakpoint(index, state.columns.length));
+    //ONE parameter object for every paint, written in place, where one per painted column was
+    //garbage made for every column entering the window. paint() reads it and keeps none of it.
+    let params = this.paintParams;
+    if (!params) {
+      params = {
+        index,
+        notes,
+        currentLayer: state.currentLayer,
+        instruments: state.instruments,
+        songPitch: state.songPitch,
+        sizes,
+        cache: cacheData,
+        background,
+        isToolsSelected,
+        cutEdges,
+        isSelected,
+        isBreakpoint,
+        pro,
+      };
+      this.paintParams = params;
+    } else {
+      params.index = index;
+      params.notes = notes;
+      params.currentLayer = state.currentLayer;
+      params.instruments = state.instruments;
+      params.songPitch = state.songPitch;
+      params.sizes = sizes;
+      params.cache = cacheData;
+      params.background = background;
+      params.isToolsSelected = isToolsSelected;
+      params.cutEdges = cutEdges;
+      params.isSelected = isSelected;
+      params.isBreakpoint = isBreakpoint;
+      params.pro = pro;
+    }
+    view.paint(params);
+    if (view.noteCapacity > this.noteCapacity) this.ensureNoteCapacity(view);
+    this.paintTails(view, index, sizes, pro);
+    // Recorded with the pixels, in one place, rather than by whoever asked for the paint - and
+    // written into the view's own key, which a paint does not replace (see ColumnPaintKey).
+    view.paintKey.column = column;
+    view.paintKey.version = column.version;
   }
 
   /**
@@ -9111,10 +9949,10 @@ export class ComposerRenderer {
    * `currentLayer` or `songPitch` moving with it (all three unconditional); and the camera is only
    * ever written by applyCameraY, which repaints every drawn column itself and never narrows.
    */
-  private columnIsAlreadyPainted(index: number, column: NoteColumn): boolean {
-    const key = this.columnViews.get(index)?.paintKey;
-    if (!key) return false;
-    // `!==`, never `>`: see ColumnPaintKey, and NoteColumn.version's CONSUMER CONTRACT.
+  private columnIsAlreadyPainted(view: ColumnView, column: NoteColumn): boolean {
+    const key = view.paintKey;
+    // `!==`, never `>`: see ColumnPaintKey, and NoteColumn.version's CONSUMER CONTRACT. A key
+    // whose column is null equals no column.
     return key.column === column && key.version === column.version;
   }
 
@@ -9132,23 +9970,37 @@ export class ComposerRenderer {
    * A column's tails therefore do not depend on the window position at all: shifting the window
    * changes nothing inside a column that stays visible, which is what lets the fast path repaint
    * only the column that entered.
+   *
+   * EVERY TAIL IS A SPRITE OF THE VIEW'S OWN (ColumnView.showTail), the `shown`th of the paint, and
+   * the ones past the last shown are parked. They were rects in the view's tail Graphics, and pixi
+   * rebuilds the notes group's instructions for any change to a batchable Graphics, so every column
+   * that drew a tail, or was painted on a view that had held one, rebuilt the group as it entered:
+   * in fast playback of the seeded song, three rebuilds in four (2026-12-13). A sprite is only
+   * moved, sized, tinted and faded, and every view holds as many as the most a column has shown
+   * (ensureTailCapacity). The tail Graphics is still opened and closed here: on pixi's Canvas
+   * renderer the row bands are its shapes (see paintProRowBands), and `view.tails()` clears it only
+   * when it held any, so elsewhere it is never touched.
    */
   private paintTails(
-    graphics: Graphics,
+    view: ColumnView,
     index: number,
     sizes: { width: number; height: number },
     pro: ProPaintGeometry | null
   ): void {
-    graphics.clear();
+    view.openTails();
     const { columns, instruments, currentLayer, songPitch } = this.state;
-    //THE ROW BANDS RIDE ON THIS GRAPHICS, first, so they draw under the tails and under the notes -
-    //see paintProRowBands for why this object is where they live
-    if (pro) this.paintProRowBands(graphics, index, sizes, pro);
+    //THE ROW BANDS FIRST, so that they draw under the tails and the notes: a mesh of the view's own
+    //before this Graphics, or this Graphics' first shapes on pixi's Canvas renderer - see
+    //paintProRowBands
+    if (pro) this.paintProRowBands(view, index, sizes, pro);
     const rowHeight = pro ? pro.rowHeight : sizes.height / NOTES_PER_COLUMN;
     const tailHeight = Math.max(2, rowHeight * 0.22);
     const accentColor = this.paintTailAccent;
     const first = Math.max(0, index - this.maxSpan() + 1);
     const hidden = this.carryHidden;
+    //how many tails this column has shown so far, in the order the Graphics drew them, which is the
+    //order they overlap in
+    let shown = 0;
     for (let start = first; start <= index; start++) {
       const notes = columns[start].notes;
       for (const note of notes) {
@@ -9169,12 +10021,8 @@ export class ComposerRenderer {
         if (pro) {
           //the Pro View's own placement, which is the note sprite's: a tail must start under its
           //own head, so it is culled against the same camera window the head is
-          const top = yForNumber({
-            axis: pro.axis,
-            number: note.id,
-            rowHeight,
-            cameraY: pro.cameraY,
-          });
+          //yForNumber's statement, without the object its call takes (see paintProNotes)
+          const top = rowForNumber(pro.axis, note.id) * rowHeight - pro.cameraY;
           if (top <= -rowHeight - pro.topBleed || top >= sizes.height) continue;
           y = top + (rowHeight - tailHeight) / 2;
         } else {
@@ -9188,12 +10036,21 @@ export class ComposerRenderer {
           y = COMPOSER_NOTE_POSITIONS[row] * rowHeight + (rowHeight - tailHeight) / 2;
         }
         const x = index === start ? sizes.width * 0.55 : 0;
-        graphics.rect(x, y, sizes.width - x, tailHeight).fill({
-          color: isCurrentLayer ? accentColor : 0x888888,
-          alpha: isCurrentLayer ? 0.75 : 0.35,
-        });
+        view.showTail(
+          shown,
+          x,
+          y,
+          sizes.width - x,
+          tailHeight,
+          isCurrentLayer ? accentColor : 0x888888,
+          isCurrentLayer ? 0.75 : 0.35
+        );
+        shown++;
       }
     }
+    view.parkTails(shown);
+    view.closeTails();
+    if (view.tailCapacity > this.tailCapacity) this.ensureTailCapacity(view.tailCapacity);
   }
 
   /**
@@ -9230,21 +10087,22 @@ export class ComposerRenderer {
    * call cannot enable it - that path has just dropped the pool, and every key with it, but the
    * default is what makes "only update() narrows" a property of the signature rather than of its
    * call sites. Everything else here runs identically either way: the container offset, the
-   * release/acquire pass, the whole timeline rebuild, the render and the baseline record.
+   * pool's paint of the window (paintWindow), the whole timeline rebuild, the render and the
+   * baseline record.
    *
-   * The render here is unconditional, and drawTimelineStage has just written the outline's EXACT x -
+   * The render it asks for is unconditional (requestRender: made in the next frame, with whatever
+   * else lands in it), and drawTimelineStage has just written the outline's EXACT x -
    * syncTimelineViewport's per-frame gate does not apply, because this rebuilt the timeline's whole
    * content container.
    */
   private draw(narrowed: boolean = false): void {
     if (!this.notesApp || this.contextLost || this.replacingLostRenderer) return;
     const cacheData = this.cache?.cache;
-    const sizes = this.columnSize;
     const state = this.state;
     const relativeColumnWidth = this.timelineColumnWidth();
     const viewport = this.timelineViewport();
 
-    const painted = this.drawNotesStage(cacheData, sizes, this.containerX(), narrowed);
+    const painted = this.drawNotesStage(cacheData, this.containerX(), narrowed);
     const visibleTimeline = Boolean(cacheData) && !this.state.isRecordingAudio;
     this.timelineStrip.visible = visibleTimeline;
     //the same gate for the Pro View's layers: they exist to frame the columns, so they follow them
@@ -9252,7 +10110,7 @@ export class ComposerRenderer {
     if (visibleTimeline) {
       this.drawTimelineStage(relativeColumnWidth, viewport.width, viewport.x);
     }
-    this.notesApp.render();
+    this.requestRender();
     //the gate's baseline moves with the exact x drawTimelineStage just wrote, or the next frame
     //would compare against a position two repaints old and skip a write the outline needs
     this.writtenViewportX = Math.round(viewport.x);
@@ -9266,7 +10124,6 @@ export class ComposerRenderer {
   /** @returns whether the notes stage actually painted (see draw() for what that decides). */
   private drawNotesStage(
     cacheData: ComposerCacheData | undefined,
-    sizes: { width: number; height: number },
     xPosition: number,
     narrowed: boolean
   ): boolean {
@@ -9276,38 +10133,30 @@ export class ComposerRenderer {
     //the button follows the columns' own gate (and the song lock) - see addPageShown
     this.syncAddPage();
     if (!visible || !cacheData) {
-      // The pool is left exactly as it is - hidden, not released and not destroyed, so the stage
-      // costs nothing to bring back. What keeps that from showing a stale window is draw()'s rule
-      // that a run reaching here records NO baseline: the next paintable update has nothing to diff
-      // against and repaints every column of the window, whatever the views happen to be holding.
+      // The pool is left exactly as it is - hidden with the notes group, not parked and not
+      // destroyed, so the stage costs nothing to bring back. What keeps that from showing a stale
+      // window is draw()'s rule that a run reaching here records NO baseline: the next paintable
+      // update has nothing to diff against and repaints every column of the window, whatever the
+      // views happen to be holding.
       return false;
     }
-    const counterLimit = this.counterLimit();
     const { first, last } = this.visibleColumnRange();
-    this.releaseColumnViewsOutside(first, last);
-    const pro = this.proGeometry();
     // Iterates the WINDOW, not the whole song. The pre-pool version walked every column of the
     // song and filtered with isColumnVisible inside the callback - a second O(song) pass per draw,
     // on top of the tail scan.
-    for (let index = first; index <= last; index++) {
-      // The skip is HERE, before paintColumn, and never inside ColumnView.paint: paint() writing
-      // every property it owns unconditionally is what makes a reused view safe (see that class),
-      // and a "set it only if it changed" paint would invert exactly that.
-      if (narrowed && this.columnIsAlreadyPainted(index, this.state.columns[index])) continue;
-      this.paintColumn(index, cacheData, sizes, counterLimit, pro);
-    }
+    this.paintWindow(first, last, cacheData, narrowed ? 'changed' : 'all');
     // The columns whose selection flag can have moved, in the same call applyScrollPosition uses -
     // needed only on the narrowed path, where a skipped column keeps the flag it last painted, and
     // harmless on the full one, where the loop has just painted every drawn column from the same
     // field and the comparison inside it holds.
     this.syncOverlayColumn(cacheData);
-    if (pro) {
+    if (this.state.proView) {
       // THE PRO VIEW'S OWN LAYERS, painted with the columns rather than beside them: the zone's
       // overlay/lines and the row-label strip are as much a function of (axis, camera, zone) as a
       // note's row is, and this is the one place all three are known to be current. `paintedAxis` is
       // recorded here for the same reason paintedState is recorded by draw() - it is the baseline
       // the next update's "did the axis move" question is asked against.
-      this.paintedAxis = pro.axis;
+      this.paintedAxis = this.proAxis();
       this.drawProZone();
       this.drawProArrows();
       this.syncProStrip();
@@ -9323,7 +10172,7 @@ export class ComposerRenderer {
   }
 
   private paintSelectionOverlay(index: number, cacheData: ComposerCacheData): void {
-    const view = this.columnViews.get(index);
+    const view = this.columnSlots.holding(index);
     if (!view) return;
     view.paintSelection(
       cacheData,
@@ -9494,8 +10343,7 @@ export class ComposerRenderer {
     this.destroyed = true;
     this.contextRecoveryDispose?.();
     this.contextRecoveryDispose = null;
-    //BEFORE stopMotionFrames, which defers to a running camera ease - the whole point of that
-    //deferral is that a scroll settling must not strand the ease, and teardown is neither
+    //a camera ease has nothing left to move; the loop that would have run it goes below
     this.cameraEase = null;
     //a hold counting down into a destroyed renderer would resolve a cell on a canvas that is gone
     this.cancelProLongPress();
@@ -9508,15 +10356,13 @@ export class ComposerRenderer {
     this.proLabelInstruments.clear();
     for (const texture of this.proGlyphTextures.values()) texture?.destroy(true);
     this.proGlyphTextures.clear();
-    // Before the Application goes: Application.destroy runs TickerPlugin.destroy, which destroys the
-    // ticker, and Ticker.destroy begins by stopping it - so this is not what keeps a frame from
-    // firing into a torn-down renderer. It is here so that the listener this class added is the
-    // listener this class removes, rather than something a plugin teardown happens to also cover.
-    this.stopMotionFrames();
-    //...and the union goes with it, so "the Ticker runs iff this is not resting" holds through
+    // FIRST OF WHAT GOES WITH THE APPLICATION: a frame still pending would otherwise run into a
+    // renderer whose pool, cache and Application are torn down below. Destroyed rather than stopped,
+    // so that nothing can ask it for a frame again either.
+    this.frameLoop.destroy();
+    //...and the union goes with it, so "the frame loop runs iff this is not resting" holds through
     //teardown as well rather than only while the renderer is alive
     this.motion = { kind: 'resting' };
-    this.notesApp?.ticker.remove(this.onMotionFrame, this);
     //a right press's window listeners go with it - nothing is written for a canvas that is gone
     this.endRightPress();
     window.removeEventListener('contextmenu', this.swallowContextMenu, true);
@@ -9524,12 +10370,14 @@ export class ComposerRenderer {
     window.removeEventListener('pointerup', this.resetPointerDown);
     window.removeEventListener('pointercancel', this.resetPointerDown);
     window.removeEventListener('blur', this.resetPointerDown);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     if (this.cacheRecalculateDebounce) clearTimeout(this.cacheRecalculateDebounce);
     this.cancelWheelSettle();
     this.wheelCanvas?.removeEventListener('wheel', this.handleWheel);
     this.themeDispose?.();
-    // Before the Application goes: app.destroy({children: true}) only reaches what hangs off the
-    // STAGE, and a released view is parked outside the scene graph entirely.
+    // Before the Application goes, and not left to app.destroy({children: true}): a view the pool's
+    // last reseat took off the ring waits in its spares outside the scene graph, where that cannot
+    // reach it.
     this.dropColumnPool();
     this.destroyTimelineMinimap();
     this.cache?.destroy();

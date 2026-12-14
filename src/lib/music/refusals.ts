@@ -101,8 +101,11 @@ export function songRefusalText(
   );
 }
 
-/** The cause of a refusal as the Error logs page shows it below the words: for someone to look up. */
-export function refusalDetail(id: string, refusal: SongRefusal): string {
+/**
+ * The cause of a refusal as the error log keeps it beside the key of the words: for someone to look
+ * up. Codes and the service's reason words only, never the song's ID or name.
+ */
+export function refusalCause(refusal: SongRefusal): string {
   const reason = refusal.code === 'NOT_A_SONG' ? ` (${refusal.reason})` : '';
-  return `Song ${id}: ${refusal.code}${reason}`;
+  return `${refusal.code}${reason}`;
 }

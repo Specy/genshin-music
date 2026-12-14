@@ -1,6 +1,7 @@
 <script lang="ts">
   import Color from 'color';
-  import type { VsrgTrack, VsrgTrackInstrumentIdentity } from '$core/Songs/VsrgSong.svelte';
+  import { onDestroy } from 'svelte';
+  import type { VsrgTrack, VsrgTrackPatch } from '$core/Songs/VsrgSong.svelte';
   import type { Pitch } from '$lib/games/types';
   import { t, tInstrument } from '$i18n/binding.svelte';
   import InstrumentSpecificSettings from '$cmp/inputs/InstrumentSpecificSettings.svelte';
@@ -21,28 +22,28 @@
     onSave,
     onDelete,
     onChange,
+    onGestureStart,
+    onGestureEnd,
   }: {
     track: VsrgTrack;
     /** The song's own Basepoint, named on the option that follows it. */
     songPitch: Pitch;
     onSave: () => void;
     onDelete: () => void;
-    onChange: (track: VsrgTrack, previousInstrument?: VsrgTrackInstrumentIdentity) => void;
+    /** An edit of this track, as a patch: the page writes it, one Undo Step per call. */
+    onChange: (patch: VsrgTrackPatch) => void;
+    /** A slider drag begins and ends: the page makes every edit between them one Undo Step. */
+    onGestureStart: () => void;
+    onGestureEnd: () => void;
   } = $props();
 
-  // QUIRK (load-bearing): every handler below mutates `track` - the song's own VsrgTrack - IN
-  // PLACE, then calls onChange(track) with that same reference. So onChange is not a "new value"
-  // signal; it is "the object you gave me has changed". The page turns it into
-  // vsrg.setTrack(index, track), which bumps the song's structure version unconditionally BECAUSE
-  // the reference is unchanged - don't add an equality check here or upstream, and don't make
-  // setTrack skip on identity, or every edit made here stops reaching the canvas and the sidebar.
-  //
-  // THE COST OF THAT, AND WHY `identity()` EXISTS (ADR-0007): the instrument's name and Basepoint
-  // override are part of what the track's stored Note Numbers MEAN, so changing either is a note
-  // edit - and mutating in place destroys the only record of what they used to be before anything
-  // downstream can read it. The two handlers that touch them therefore capture the old pair FIRST
-  // and hand it down with the track; every other handler here is presentation and passes nothing,
-  // which is what tells setTrack there is nothing to rewrite.
+  // EVERY HANDLER BELOW HANDS THE PAGE A PATCH and writes nothing itself (ADR-0030): the page
+  // turns it into vsrg.setTrackField(index, patch), which reads the old values before it writes and
+  // REPLACES the instrument, so an Undo Step can hold the one it replaced unchanged. That is also
+  // where an instrument's new name or Basepoint override rewrites the track's Note Numbers
+  // (ADR-0007), from the old values it still has, and where a new name starts on its own default
+  // settings (ADR-0018). Writing `track.instrument` or `track` here would edit the live track behind
+  // the history's back and leave a Step holding an object that has since changed.
   //
   // The reads in the template are all `track.x` on the PROP, which is what makes them re-render:
   // the prop expression the parent writes (`track={vsrg.tracks[selectedTrack]}`) is a lazy getter,
@@ -50,12 +51,65 @@
   // hoist `track` into a $derived or a {@const} on either side - see VsrgTop.svelte's header.
   let isColorPickerOpen = $state(false);
 
-  /** The instrument identity as it stands RIGHT NOW - call before mutating, never after. */
-  const identity = (): VsrgTrackInstrumentIdentity => ({
-    name: track.instrument.name,
-    pitch: track.instrument.pitch,
+  /**
+   * THE VOLUME SLIDER'S DRAG, one Undo Step from its press to its release: the window's pointer up
+   * or cancel ends it, wherever the pointer is then, and so does the slider's own `change` and this
+   * panel going away mid drag, so a group can never be left open. A change made from the keyboard
+   * opens none, and each is a Step of its own.
+   */
+  let sliding = false;
+  let typing = false;
+
+  /**
+   * One group for whatever of the two gestures is under way (a slider drag, a name being typed),
+   * opened by the first and closed when both have ended: pressing the slider while the name field
+   * has the focus starts the slide before the field's blur ends the typing.
+   */
+  function syncGesture(wasOpen: boolean) {
+    const isOpen = sliding || typing;
+    if (isOpen === wasOpen) return;
+    if (isOpen) onGestureStart();
+    else onGestureEnd();
+  }
+
+  function startSlide() {
+    const wasOpen = sliding || typing;
+    sliding = true;
+    syncGesture(wasOpen);
+  }
+
+  function endSlide() {
+    const wasOpen = sliding || typing;
+    sliding = false;
+    syncGesture(wasOpen);
+  }
+
+  /**
+   * THE NAME IS WRITTEN AS IT IS TYPED, as it always was, so that the track list shows it at once
+   * and leaving the page mid-name asks about it; the letters between the field taking the focus and
+   * losing it are one Undo Step (the song folds them into one record).
+   */
+  function startTyping() {
+    const wasOpen = sliding || typing;
+    typing = true;
+    syncGesture(wasOpen);
+  }
+
+  function endTyping() {
+    const wasOpen = sliding || typing;
+    typing = false;
+    syncGesture(wasOpen);
+  }
+
+  onDestroy(() => {
+    const wasOpen = sliding || typing;
+    sliding = false;
+    typing = false;
+    syncGesture(wasOpen);
   });
 </script>
+
+<svelte:window onpointerup={endSlide} onpointercancel={endSlide} />
 
 {#snippet faTrashIcon()}
   <svg
@@ -83,10 +137,9 @@
         class="input"
         style="width:7.4rem"
         value={track.instrument.alias}
-        oninput={(e) => {
-          track.instrument.set({ alias: e.currentTarget.value });
-          onChange(track);
-        }}
+        onfocus={startTyping}
+        onblur={endTyping}
+        oninput={(e) => onChange({ alias: e.currentTarget.value })}
         placeholder={tInstrument(track.instrument.name)}
       />
     </Row>
@@ -98,11 +151,9 @@
         label={t('common:instrument')}
         surface="vsrg-composer.track-instrument"
         onChange={(name) => {
-          const previous = identity();
           //a setting belongs to the instrument that declared it (ADR-0018): a swap starts the new
-          //instrument on its own defaults
-          track.instrument.set({ name, settings: {} });
-          onChange(track, previous);
+          //instrument on its own defaults, which setTrackField does for a patch with no settings
+          onChange({ name });
         }}
       />
     </Row>
@@ -114,11 +165,7 @@
         unsetLabel="{t('instrument_settings:use_song_pitch')} ({songPitch})"
         label={t('common:pitch')}
         surface="vsrg-composer.track-pitch"
-        onChange={(pitch) => {
-          const previous = identity();
-          track.instrument.set({ pitch });
-          onChange(track, previous);
-        }}
+        onChange={(pitch) => onChange({ pitch })}
       />
     </Row>
     <Row align="center" style="margin-top:1rem">
@@ -144,10 +191,10 @@
         min="0"
         max="125"
         value={track.instrument.volume}
-        oninput={(e) => {
-          track.instrument.set({ volume: parseInt(e.currentTarget.value) });
-          onChange(track);
-        }}
+        onpointerdown={startSlide}
+        onpointerup={(e) => e.currentTarget.blur()}
+        oninput={(e) => onChange({ volume: parseInt(e.currentTarget.value) })}
+        onchange={endSlide}
       />
     </Row>
     <Column>
@@ -170,12 +217,7 @@
       style="margin-top:0.4rem"
       instrument={track.instrument.name}
       settings={track.instrument.settings}
-      onChange={(settings) => {
-        track.instrument.set({ settings });
-        //the identity (name + Basepoint) is unchanged, so no Note Number moves - passing it is
-        //what counts the edit as a change to save, and the page re-syncs the engines
-        onChange(track, identity());
-      }}
+      onChange={(settings) => onChange({ settings })}
     />
     <Row justify="between" style="margin-top:0.4rem">
       <AppButton class="row-centered" style="padding:0.4rem;width:fit-content" onclick={onDelete}>
@@ -192,9 +234,11 @@
       style="right:0.8rem;top:0.5rem"
       value={track.color}
       onChange={(color) => {
-        //the canvas bakes one texture set per track colour; the setTrack() this call ends in is
-        //what makes VsrgComposerRenderer.needsCache() see a new colour and rebuild them
-        onChange(track.set({ color }));
+        //the picker answers once, as it closes (its cancel with the colour already there, which
+        //records nothing), so a pick is one Undo Step with no group. The canvas bakes one texture
+        //set per track colour; the structure bump setTrackField ends in is what makes
+        //VsrgComposerRenderer.needsCache() see a new colour and rebuild them
+        onChange({ color });
         isColorPickerOpen = false;
       }}
     />

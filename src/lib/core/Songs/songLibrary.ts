@@ -55,7 +55,7 @@ export const RECEIPT_SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/
 export const RECEIPT_TEXT_MAX = 255
 export const RECEIPT_TEXT_REFUSED =
     // eslint-disable-next-line no-control-regex -- the control characters are what it refuses
-    /[\u0000-\u001f\u007f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/
+    /[\u0000-\u001f\u007f\ud800-\udfff]/u
 
 /** A Published Song and the version of its file, as a Download remembers them. */
 export type PublishedSongSource = {id: string, version: number}

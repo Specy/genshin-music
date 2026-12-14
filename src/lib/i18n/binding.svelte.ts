@@ -44,6 +44,16 @@ export function language() {
 }
 
 /**
+ * A number that moves whenever what `t` answers may have: the active language changed, or its
+ * resources loaded. For code outside Svelte's reactivity that keeps the strings it looked up (a
+ * canvas's labels, drawn on every frame): it looks them up again only when this has moved since,
+ * and a read of it is a property read, where `t` is a lookup.
+ */
+export function i18nVersion(): number {
+  return binding.tick;
+}
+
+/**
  * Note name type label: the locale's `settings:note_name_types.<type>` entry ('Do Re Mi',
  * 'Keyboard layout', ...) when present, else the value itself — which is English prose to begin
  * with, so an untranslated locale shows what it always showed.

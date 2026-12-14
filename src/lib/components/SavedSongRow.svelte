@@ -79,8 +79,9 @@
      */
     quickActions?: Snippet<[open: (event: MouseEvent) => void, editInComposer: () => void]>;
     /**
-     * A line under the name, inside the title (so a press on it opens the song too): what a page
-     * shows of its songs beyond their names, such as the VSRG Player's level, lanes and best grade.
+     * Pills along the card's bottom, after its credits (SongCredits; a press there opens the song
+     * too): what a page shows of its songs beyond their names, such as the VSRG Player's level,
+     * lanes and best grade. Each is drawn with the class `song-credits-pill`.
      */
     details?: Snippet;
     edit?: () => void;
@@ -103,9 +104,11 @@
   const descriptionId = $props.id();
   const titleTooltip = $derived(primaryAction?.label ?? openTooltip);
   const isChart = $derived(song.type === 'vsrg');
-  // Whether the song has a row of pills under its name (SongCredits): a row with none is drawn as
-  // it was.
+  // Whether the song names who it is by or who edited it (SongCredits).
   const credited = $derived(music.on && !isChart && creditsLine(creditsOf(song.id)) !== null);
+  // Whether the card has a second row of pills along its bottom (SongCredits): its credits, and
+  // the pills its host gives it (`details`). A row with none is drawn as it was.
+  const hasStrip = $derived(credited || details !== undefined);
   let isRenaming = $state(false);
   let draftName = $state('');
 
@@ -224,7 +227,7 @@
     isCurrent && 'song-row-current',
     showPlace && 'song-row-with-place',
     primaryAction?.showLabel && 'song-row-with-labeled-action',
-    credited && 'song-row-credited',
+    hasStrip && 'song-row-credited',
   ]}
   data-song-row={song.id ?? undefined}
 >
@@ -259,17 +262,8 @@
       {#if placeDescription}
         <span id={descriptionId} hidden>{placeDescription}</span>
       {/if}
-      <span
-        class={[
-          'song-row-title-text',
-          details && 'song-row-title-text-with-details',
-          hasTooltip(titleTooltip),
-        ]}
-      >
+      <span class={['song-row-title-text', hasTooltip(titleTooltip)]}>
         <span class="song-name-text">{song.name}</span>
-        {#if details}
-          <span class="song-row-details">{@render details()}</span>
-        {/if}
         {#if titleTooltip}
           <Tooltip>{titleTooltip}</Tooltip>
         {/if}
@@ -378,10 +372,11 @@
       </FloatingDropdownRow>
     </FloatingDropdown>
   </div>
-  {#if music.on && !isChart && credited}
+  {#if hasStrip}
     <!-- A second row of the card, under the name and the buttons: who the song is by and who
-         edited it. A press on it opens the song, as one on the name does (SongCredits). -->
-    <SongCredits id={song.id} onPress={open} />
+         edited it, then the host's own pills (a lane game's level and best). A press on it opens
+         the song, as one on the name does (SongCredits). -->
+    <SongCredits id={credited ? song.id : null} onPress={open} {details} />
   {/if}
 </div>
 
@@ -420,7 +415,7 @@
     }
   }
 
-  /* A row taller than its buttons (a name on two lines, a line of details under it) keeps its
+  /* A row taller than its buttons (a name on two lines, a strip of pills under it) keeps its
      place mark and its buttons at its top, each in a band as tall as the buttons; a row of one
      line is that band, so they stand in its middle as before. The name is centred in the row's
      whole height either way, and so starts at its top in a taller row. */
@@ -455,7 +450,7 @@
     min-width: 0;
   }
 
-  /* A song with pills under its name (SongCredits): they are a second row of the card, as wide
+  /* A song with pills under its name (SongCredits, its credits and the host's `details`): they are a second row of the card, as wide
      as all of it, under the name and the buttons alike, drawn as the Song Library card's strip of
      facts: a darker band under a line, out to the card's left, right and bottom edges, its bottom
      corners the card's. The band starts as far under the buttons as the card's top padding is
@@ -479,22 +474,6 @@
   /* The open song's card is drawn in the secondary colour: its band a step darker than that. */
   .song-row-credited.song-row-current {
     --song-credits-fill: color-mix(in srgb, var(--secondary-darken-20) 50%, transparent);
-  }
-
-  .song-row-title-text-with-details {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding-block: 0.375rem;
-  }
-
-  .song-row-details {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.8rem;
-    font-weight: normal;
   }
 
   .song-rename {

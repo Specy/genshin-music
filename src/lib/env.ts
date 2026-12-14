@@ -16,6 +16,13 @@
 // inlined `true`.
 export const IS_BETA = import.meta.env.PUBLIC_IS_BETA === 'true';
 
+// PUBLIC_DRAWN_PREVIEWS is set, to the literal string 'off', only by a build for the experiment
+// environment (scripts/experiment.js): its Workers are on Workers Free, where drawing the picture
+// of a link preview does not fit in the CPU a request may use, so its pages name the Song
+// Library's picture, as every build did before ($lib/music/library/previewPicture.ts). Unset
+// everywhere else, where the pictures are drawn. Read as IS_BETA is, and for the same reason.
+export const DRAWN_PREVIEWS = import.meta.env.PUBLIC_DRAWN_PREVIEWS !== 'off';
+
 // PUBLIC_CANONICAL_ORIGIN overrides each game's own `meta.canonicalOrigin` (game.json).
 // Unset in every build today, so each game canonicalises to its own production origin;
 // the single-domain deploy sets it once and every page follows. Read through

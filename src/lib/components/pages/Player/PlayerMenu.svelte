@@ -1,5 +1,6 @@
 <script lang="ts">
   import RailIcon from '$cmp/menu/RailIcon.svelte';
+  import RailFullscreenButton from '$lib/components/menu/RailFullscreenButton.svelte';
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -14,6 +15,7 @@
   import { asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { composerImporter } from '$stores/ComposerImportRoute';
   import { fileService } from '$core/Services/FileService';
+  import { storageIsKept } from '$core/Services/Database/keepStorage';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { RecordedSong } from '$core/Songs/RecordedSong';
@@ -129,15 +131,8 @@
   });
 
   onMount(() => {
-    async function checkStorage() {
-      if (navigator.storage && navigator.storage.persist) {
-        let persisted = await navigator.storage.persisted();
-        if (!persisted) persisted = await navigator.storage.persist();
-        isPersistentStorage = persisted;
-      }
-    }
-
-    checkStorage();
+    // Only read here: the storage is asked for on a save or the welcome card (keepStorage.ts).
+    void storageIsKept().then((kept) => (isPersistentStorage = kept));
     return createShortcutListener('player', 'player_menu', ({ shortcut }) => {
       const { name } = shortcut;
       if (name === 'close_menu') isOpen = false;
@@ -299,6 +294,7 @@
       <RailIcon glyph="close" />
     </MenuButton>
   {/if}
+  <RailFullscreenButton />
   <MenuItem id="Help" ariaLabel={t('menu:open_info_menu')}>
     <RailIcon glyph="help" />
   </MenuItem>

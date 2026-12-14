@@ -81,11 +81,12 @@ vi.mock('$stores/AsyncPromptStore.svelte', async importOriginal => {
     return {...real, asyncConfirm: vi.fn(async () => false)}
 })
 
-import {StorageStatusCell} from '$core/Services/Database/songStorage'
+import {SongDamaged, StorageStatusCell} from '$core/Services/Database/songStorage'
 import {library} from '$core/Services/library'
 import {scheduleStorageSurvey} from '$core/Services/storageSurvey'
 import * as serviceWorker from '$lib/serviceWorkerRegistration'
 import {asyncConfirm} from '$stores/AsyncPromptStore.svelte'
+import {logger} from '$stores/LoggerStore.svelte'
 import {AudioProvider} from '$lib/providers/AudioProvider'
 import {MIDIProvider} from '$lib/providers/MIDIProvider'
 import {KeyboardProvider} from '$lib/providers/KeyboardProvider'
@@ -125,6 +126,8 @@ beforeEach(() => {
     vi.mocked(scheduleStorageSurvey).mockClear()
     vi.mocked(asyncConfirm).mockClear()
     vi.mocked(serviceWorker.register).mockClear()
+    // jsdom has no matchMedia, which AppInit asks at mount (whether the App runs installed).
+    vi.stubGlobal('matchMedia', (query: string) => ({matches: false, media: query, addEventListener() {}, removeEventListener() {}}))
     target = document.createElement('div')
     document.body.append(target)
 })
@@ -135,6 +138,7 @@ afterEach(() => {
     mounted = null
     target.remove()
     stopMusic()
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
     vi.useRealTimers()
 })
@@ -219,6 +223,20 @@ describe('AppInit, with the library\'s open or move held', () => {
         void onUpdate({waiting: null} as unknown as ServiceWorkerRegistration)
         await vi.advanceTimersByTimeAsync(3500)
         expect(asyncConfirm).toHaveBeenCalledTimes(1)
+    })
+
+    // The App's errors are heard by the error log itself (LogsStore); the shell keeps this one catch.
+    it('says a damaged song whose read nothing caught, and nothing for any other rejection', () => {
+        mountAppInit()
+        logger.clearToasts()
+        const rejected = (reason: unknown) =>
+            window.dispatchEvent(Object.assign(new Event('unhandledrejection'), {reason}))
+        const toasts = () => logger.toasts.map(toast => [toast.heading, toast.text])
+        rejected(new Error('lost'))
+        expect(toasts()).toEqual([])
+        rejected(new SongDamaged('a-song'))
+        expect(toasts()).toEqual([['This song is damaged', 'You can restore it from the Backup page.']])
+        logger.clearToasts()
     })
 })
 

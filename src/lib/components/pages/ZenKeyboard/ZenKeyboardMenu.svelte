@@ -1,5 +1,6 @@
 <script lang="ts">
   import RailIcon from '$cmp/menu/RailIcon.svelte';
+  import RailFullscreenButton from '$lib/components/menu/RailFullscreenButton.svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { clickOutside } from '$lib/utils/clickOutside';
@@ -150,6 +151,7 @@
   >
     <RailIcon glyph="close" />
   </MenuButton>
+  <RailFullscreenButton />
   <MenuItem id="Settings" ariaLabel={t('menu:open_settings_menu')}>
     <RailIcon glyph="settings" />
   </MenuItem>

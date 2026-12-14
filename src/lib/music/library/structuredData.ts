@@ -59,7 +59,7 @@ function day(date: Date): string {
 }
 
 /** schema.org MusicComposition for a song's page: the song as its author arranged it. */
-export function songLd(page: LibrarySongPage, description: string) {
+export function songLd(page: LibrarySongPage, description: string, image?: string) {
   const song = page.song;
   return {
     '@context': 'https://schema.org',
@@ -67,6 +67,8 @@ export function songLd(page: LibrarySongPage, description: string) {
     name: withoutEmoji(song.title) || song.title,
     url: canonicalUrl(songPageOf(song)),
     ...(description !== '' && { description }),
+    // The picture its link shows (./previewPicture.ts), as the page's own tags name it.
+    ...(image !== undefined && { image: absoluteUrl(image) }),
     // The credit can name an artist or a source, without identifying a composer.
     ...(song.artist
       ? { creditText: song.artist, contributor: personLd(song.author) }
@@ -100,7 +102,8 @@ function editedFromLd(song: LibrarySong) {
 export function authorLd(
   author: AuthorPage['author'],
   description: string,
-  sameAs: readonly string[]
+  sameAs: readonly string[],
+  image?: string
 ) {
   return {
     '@context': 'https://schema.org',
@@ -109,6 +112,8 @@ export function authorLd(
     mainEntity: {
       ...personLd(author),
       ...(description !== '' && { description }),
+      // The picture the profile's link shows (./previewPicture.ts), as the page's own tags name it.
+      ...(image !== undefined && { image: absoluteUrl(image) }),
       ...(sameAs.length > 0 && { sameAs }),
     },
   };
