@@ -40,6 +40,13 @@ export const i18n_en = {
   logs: {
     update_available:
       'There is a new version of the app available, do you want to reload to update? Make sure you close/refresh other tabs of the app',
+    // Under toast:update_available, when a newer version of the app is out and changing page could
+    // not load it by itself.
+    update_reload: 'Reload to use the new version of the app.',
+    // Under toast:update_available, when part of the page could not load because the app was
+    // updated since the page was opened.
+    update_part_not_loaded:
+      'Part of this page could not load because the app was updated. Reload to use the new version.',
     error_with_the_app: 'There was an error with the app!',
     loading_instruments: 'Loading instruments...',
     loading_song: 'Loading song...',
@@ -144,6 +151,8 @@ export const i18n_en = {
     success: 'Success',
     cancel: 'Cancel',
     close: 'Close',
+    // A button that reloads the page.
+    reload: 'Reload',
     save: 'Save',
     delete: 'Delete',
     edit: 'Edit',
@@ -2250,15 +2259,23 @@ export const i18n_en = {
     category: {
       game: 'Game music',
       anime: 'Anime',
+      vocaloid: 'Vocaloid',
       'film-tv': 'Film and TV',
       pop: 'Pop',
+      'k-pop': 'K-pop',
       rock: 'Rock',
+      'hip-hop': 'Hip-hop and R&B',
+      rap: 'Rap',
       electronic: 'Electronic',
       classical: 'Classical',
       jazz: 'Jazz',
       folk: 'Folk',
+      worship: 'Hymns and worship',
       holiday: 'Holidays',
+      children: "Children's songs",
       meme: 'Memes',
+      // Scales, études and other pieces for practising rather than for listening.
+      exercise: 'Scales and exercises',
       original: 'Original music',
     },
     // A song made for the other app. app is that app's name, such as "Sky Music".

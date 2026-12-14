@@ -127,7 +127,7 @@
     type HeldSource,
   } from '$lib/audio/HeldNoteRegistry';
   import { spanForHeldMs } from '$core/Songs/sustainQuantize';
-  import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
+  import { navigationGuard, registerLeaveHandler } from '$stores/navigationGuard.svelte';
   import { clamp, formatMs, songLengthAt, songLengthPrefix } from '$core/utils/Utilities';
   import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
@@ -922,6 +922,9 @@
   };
 
   function handleUnload(event: BeforeUnloadEvent) {
+    // Leaving was asked about already, through the leave handler (a newer version loaded at a
+    // change of page, src/routes/+layout.svelte).
+    if (navigationGuard.unloadApproved) return;
     event.preventDefault();
     event.returnValue = '';
   }

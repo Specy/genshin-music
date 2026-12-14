@@ -194,7 +194,10 @@ const plugins = lazyPlugins(() => {
       // constant silently disables that recovery; scripts/commentOnlyCheck.js and
       // scripts/classAttrCheck.js do pin it deliberately, to prove two builds of identical source
       // are byte-identical. The 'dev' fallback only applies to a bare `vite build`/`vite dev`.
-      version: { name: process.env.BUILD_VERSION_NAME || 'dev' },
+      // pollInterval: how often an open page asks whether a newer version is out, beside asking
+      // when it is shown again or focused (Kit's own default is an hour); a change of page then
+      // loads the new version (src/lib/newVersion.ts). version.json is a static file: no Worker runs.
+      version: { name: process.env.BUILD_VERSION_NAME || 'dev', pollInterval: 10 * 60 * 1000 },
 
       // Cloudflare Workers with static assets (wrangler.jsonc). Every page that prerenders is written
       // as a static asset, served without running the Worker; the Worker renders the rest on the

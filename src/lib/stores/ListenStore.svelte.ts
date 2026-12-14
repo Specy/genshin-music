@@ -29,6 +29,7 @@ import { logger } from '$stores/LoggerStore.svelte';
 import { playerStore } from '$stores/PlayerStore.svelte';
 import { t } from '$i18n/binding.svelte';
 import { SaidRefusal } from '$lib/music/library/saidRefusal';
+import { tellKeptAcrossPages } from '$lib/keptAcrossPages';
 
 export type ListenPhase = 'loading' | 'playing' | 'paused';
 
@@ -537,3 +538,6 @@ function playerPlays(): boolean {
 }
 
 export const listenStore = new ListenStore();
+// A listen goes on across pages: a newer version of the App waits to load until it ends
+// (src/lib/newVersion.ts).
+tellKeptAcrossPages(() => listenStore.current !== null);
