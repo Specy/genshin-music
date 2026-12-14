@@ -445,6 +445,12 @@ export default defineConfig({
     ],
   },
   plugins,
+  // The build's CSS minifier (Lightning CSS, at Vite's default target of Safari 16.4) rewrote every
+  // `max-width` media query as range syntax (`width<=920px`), which Safari reads only from 16.4: on
+  // iOS 15 the phone and portrait layouts never applied. 128 is Lightning CSS's
+  // Features.MediaRangeSyntax (lightningcss is not a dependency of the App), which `include` always
+  // writes as `min-`/`max-` features, the one range query of the source with them.
+  css: { lightningcss: { include: 128 } },
   worker: {
     format: 'es',
   },

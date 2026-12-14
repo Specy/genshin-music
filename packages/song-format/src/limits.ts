@@ -118,8 +118,11 @@ export const RECEIPT_SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;
 /**
  * What a text inside a receipt may not hold: a character below U+0020, U+007F, or half of a
  * surrogate pair on its own. With these refused, the bytes a receipt signs (receipt.ts) need no
- * escape beyond `"` and `\`, so a reader in any language writes them the same.
+ * escape beyond `"` and `\`, so a reader in any language writes them the same. Read by code point
+ * (the `u` flag), where a whole pair is one character above the surrogates and half of one is in
+ * their range: a lookbehind would say the same, but Safari before 16.4 cannot parse one. A copy that
+ * looks for every match keeps the flag (`flags + 'g'`).
  */
 export const RECEIPT_TEXT_REFUSED =
   // eslint-disable-next-line no-control-regex -- the control characters are what it refuses
-  /[\u0000-\u001f\u007f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  /[\u0000-\u001f\u007f\ud800-\udfff]/u;

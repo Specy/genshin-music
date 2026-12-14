@@ -185,6 +185,7 @@ overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.0
 
 patchedDependencies:
+  '@orpc/client@2.0.0-beta.53': caa59babfee11a325a7d46a8a045e5fe6ac0f00650f113a53455bd0611319d78
   '@sveltejs/kit@3.4.1': 90c98f02f31d4bc0826273503d64c0b569a3a1119051f1e85042ecbe59492436
 
 importers:
@@ -201,8 +202,8 @@ importers:
         specifier: workspace:*
         version: link:packages/song-format
       '@specy/specy-client':
-        specifier: 0.2.0-beta.17
-        version: 0.2.0-beta.17
+        specifier: 0.2.0-beta.20
+        version: 0.2.0-beta.20
       '@spotify/basic-pitch':
         specifier: ^1.0.1
         version: 1.0.1(seedrandom@3.0.5)
@@ -1357,8 +1358,8 @@ packages:
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
     engines: {node: '>=18'}
 
-  '@specy/specy-client@0.2.0-beta.17':
-    resolution: {integrity: sha512-ySq+KSzunegX0HwOKaJ8K0GXG7b2CnPZuIsIABwLNAH1BETeGVOzBEPNmBs9EPgzW6a0RRkN0klnyGvj22F44Q==}
+  '@specy/specy-client@0.2.0-beta.20':
+    resolution: {integrity: sha512-F5h/Af22IhZZVEAkoALQtmvoaWB16eyPkXWZlUIOB4X8kxBgrpHqUiVrmBHavURYplchm4sxeTWCNw1rAwNlYg==}
     hasBin: true
 
   '@speed-highlight/core@1.2.24':
@@ -3987,7 +3988,7 @@ snapshots:
     dependencies:
       mediabunny: 1.60.0
 
-  '@orpc/client@2.0.0-beta.53':
+  '@orpc/client@2.0.0-beta.53(patch_hash=caa59babfee11a325a7d46a8a045e5fe6ac0f00650f113a53455bd0611319d78)':
     dependencies:
       '@orpc/shared': 2.0.0-beta.53
       '@standard-server/core': 0.16.0
@@ -3996,7 +3997,7 @@ snapshots:
 
   '@orpc/contract@2.0.0-beta.53':
     dependencies:
-      '@orpc/client': 2.0.0-beta.53
+      '@orpc/client': 2.0.0-beta.53(patch_hash=caa59babfee11a325a7d46a8a045e5fe6ac0f00650f113a53455bd0611319d78)
       '@orpc/shared': 2.0.0-beta.53
       '@standard-schema/spec': 1.1.0
 
@@ -4202,9 +4203,9 @@ snapshots:
 
   '@sindresorhus/is@7.2.0': {}
 
-  '@specy/specy-client@0.2.0-beta.17':
+  '@specy/specy-client@0.2.0-beta.20':
     dependencies:
-      '@orpc/client': 2.0.0-beta.53
+      '@orpc/client': 2.0.0-beta.53(patch_hash=caa59babfee11a325a7d46a8a045e5fe6ac0f00650f113a53455bd0611319d78)
       '@orpc/contract': 2.0.0-beta.53
       aws4fetch: 1.0.20
       zod: 4.6.7

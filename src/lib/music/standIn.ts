@@ -1104,7 +1104,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
   function receiptText(text: string | null): string | null {
     if (text === null) return null;
     const cleaned = text
-      .replace(new RegExp(RECEIPT_TEXT_REFUSED.source, 'g'), '')
+      .replace(new RegExp(RECEIPT_TEXT_REFUSED.source, RECEIPT_TEXT_REFUSED.flags + 'g'), '')
       .slice(0, LIMITS.receiptTextLength);
     return cleaned === '' ? null : cleaned;
   }
