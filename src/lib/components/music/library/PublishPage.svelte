@@ -94,6 +94,11 @@
     type RefusalPlace,
   } from '$lib/music/library/publish.svelte';
   import { workedOutFacts } from '$lib/music/library/publishFacts';
+  import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
+  import type { RecordedSong } from '$core/Songs/RecordedSong';
+  import type { ListenRequest } from '$stores/ListenStore.svelte';
+  import ListenButton from '../ListenButton.svelte';
+  import SongSheet from './SongSheet.svelte';
   import { publishedSongsChanged } from '$lib/music/library/publishedChanges.svelte';
   import { downloadsBySong, readOwnDownloads } from '$lib/music/library/ownDownloads.svelte';
   import { askUnedited, uneditedDownload } from '$lib/music/library/unedited.svelte';
@@ -130,6 +135,8 @@
         readonly kind: 'form';
         readonly song: SerializedSong;
         readonly facts: PublishedFacts | null;
+        /** The song as its sheet is drawn from it (sheetOf); null when it could not be read so. */
+        readonly sheet: ComposedSong | RecordedSong | null;
         /** The Published Song it replaces, when publishing again. */
         readonly published: OwnPublishedSong | null;
         readonly credit: Credit | null;
@@ -378,6 +385,7 @@
     if (song === null) return { kind: 'missing' };
     if (!publishable(song.type)) return { kind: 'chart' };
     const facts = workedOutFacts(song);
+    const sheet = sheetOf(song);
     const remembered = readSongLibrary(song.library);
     const from = sourceOf(remembered)?.id ?? null;
     // A Download that remembers no Published Song of its own, chosen to be published again as the
@@ -412,6 +420,7 @@
         kind: 'form',
         song,
         facts,
+        sheet,
         published: null,
         credit,
         start,
@@ -433,11 +442,26 @@
       kind: 'form',
       song,
       facts,
+      sheet,
       published,
       credit,
       start: againForm(published),
       typed: null,
     };
+  }
+
+  /**
+   * The song as the Sheet Visualizer reads it, for the sheet the form shows: read from a copy, so
+   * that what is sent stays as it was saved. Null when it cannot be read so, and then no sheet shows.
+   */
+  function sheetOf(song: SerializedSong): ComposedSong | RecordedSong | null {
+    try {
+      const read = songService.parseSong(structuredClone(song));
+      return read.type === 'vsrg' ? null : (read as ComposedSong | RecordedSong);
+    } catch (error) {
+      console.warn('library: the sheet of the song to publish was not read', error);
+      return null;
+    }
   }
 
   /**
@@ -839,6 +863,46 @@
   const instrumentsOf = (worked: PublishedFacts) =>
     [...new Set(worked.instruments)].map(tInstrument).join(', ');
 
+  /**
+   * HEARING THE SONG BEFORE IT IS PUBLISHED: a listen of one of the person's songs as this device
+   * keeps it, played as the Sheet Visualizer plays its own (ListenRequest.local), in the library's
+   * mini player. A row of the list and the form give it the same key, so a listen begun on a row
+   * goes on once that song is picked, and its sheet follows it; and back on the list ("Change
+   * song"), that row shows it still. `saved` is the song already read; left out, a press reads it.
+   */
+  function ownListen(
+    song: { readonly id: string; readonly name: string },
+    worked: PublishedFacts | null | undefined,
+    saved: SerializedSong | null = null
+  ): ListenRequest {
+    return {
+      key: `publish:${song.id}`,
+      name: song.name,
+      author: null,
+      local: true,
+      lengthS: worked === null || worked === undefined ? undefined : worked.lengthMs / 1000,
+      song: async () => {
+        const read = saved ?? (await songService.getSongById(song.id));
+        if (read === null) throw new Error('library: the song is no longer on this device');
+        return read;
+      },
+    };
+  }
+
+  /**
+   * What the form shows of the song it sends, beyond its facts: its Listen and its sheet, as its
+   * page in the library will show them; none while publishing again keeps the song as published
+   * (its text alone), which sends no file.
+   */
+  const preview = $derived.by(() => {
+    if (shown.kind !== 'form' || songId === null) return null;
+    if (shown.published !== null && !useSongNow) return null;
+    return {
+      listen: ownListen({ id: songId, name: shown.song.name }, shown.facts, shown.song),
+      sheet: shown.sheet,
+    };
+  });
+
   // What is scrolled into view keeps clear of the bar that stays in sight: its height, measured
   // as it changes (a long language wraps its buttons), is the room kept below (--publish-foot).
   $effect(() => {
@@ -974,6 +1038,7 @@
         <div class="publish-pick-skeleton" aria-busy="true" aria-hidden="true">
           {#each [0, 1, 2] as row (row)}
             <div class="publish-pick-skeleton-row">
+              <span class="publish-pick-skeleton-circle"></span>
               <div class="publish-pick-skeleton-lines">
                 <span class="publish-pick-skeleton-bar" style="width:{48 + ((row * 19) % 28)}%"
                 ></span>
@@ -1009,6 +1074,9 @@
             {#each picked as song (song.id)}
               {@const worked = pickFacts.get(song.id)}
               <li class="publish-pick-row">
+                <!-- Heard before it is picked, from this device (ownListen); above the row's
+                     Pick target, which covers the rest of the row. -->
+                <ListenButton song={ownListen(song, worked)} round class="publish-pick-listen" />
                 <span class="publish-pick-words">
                   <span class="publish-pick-name">{song.name}</span>
                   <!-- Its kind, its instruments together in a small pill, its length and its notes,
@@ -1191,6 +1259,11 @@
               </dl>
             {/if}
           </div>
+          {#if preview !== null}
+            <div class="publish-hero-actions">
+              <ListenButton song={preview.listen} labelled class="publish-listen" />
+            </div>
+          {/if}
         </div>
       </div>
       {#if published !== null || (facts !== null && facts.game !== appGame)}
@@ -1222,6 +1295,11 @@
         </div>
       {/if}
     </PanelCard>
+
+    {#if preview !== null && preview.sheet !== null}
+      <!-- Its sheet as its page in the library will show it, following the listen. -->
+      <SongSheet song={preview.sheet} listen={preview.listen} />
+    {/if}
 
     <PanelCard title={t('publish:step_details')} level={3} badge={2}>
       <!-- The title and the original artist side by side while each has room for its name and its
@@ -1572,6 +1650,11 @@
     .publish-page :global(.publish-picker-panel) {
       --publish-pick-end: 0.875rem;
     }
+
+    .publish-pick-list,
+    .publish-pick-skeleton {
+      --listen-round-size: 2.25rem;
+    }
   }
 
   .publish-page :global(.publish-picker-panel .panel-card-head) {
@@ -1594,7 +1677,7 @@
     display: flex;
     align-items: center;
     gap: 0.875rem;
-    padding: 0.75rem 0.75rem 0.75rem 1rem;
+    padding: 0.625rem 0.75rem;
     border: 1px solid color-mix(in srgb, var(--primary-text) 10%, transparent);
     border-radius: 0.75rem;
     background-color: var(--inner-tile);
@@ -1619,6 +1702,16 @@
 
   .publish-pick-skeleton-thin {
     height: 0.7rem;
+  }
+
+  /* Where each row's Listen comes (--listen-round-size, as the list sets it). */
+  .publish-pick-skeleton-circle {
+    flex-shrink: 0;
+    width: var(--listen-round-size, 2.75rem);
+    height: var(--listen-round-size, 2.75rem);
+    border-radius: 50%;
+    background-color: var(--primary-text);
+    opacity: 0.14;
   }
 
   .publish-pick-skeleton-pill {
@@ -1689,6 +1782,8 @@
      bands, and scroll-padding keeps a focused row clear of them. */
   .publish-pick-list {
     --publish-pick-start: 1rem;
+    /* Each row's Listen: a step off the row's tile, as the instruments' pill. */
+    --listen-round-fill: var(--primary);
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
@@ -1727,7 +1822,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem 0.875rem;
-    padding: 0.625rem 0.75rem 0.625rem 1rem;
+    padding: 0.625rem 0.75rem;
     border: 1px solid color-mix(in srgb, var(--primary-text) 12%, transparent);
     border-radius: 0.75rem;
     background-color: var(--inner-tile);
@@ -1739,6 +1834,11 @@
     .publish-pick-row:hover {
       background-color: var(--glass-hover);
     }
+  }
+
+  /* Over the Pick button's target, which covers the row (.publish-pick-button::after). */
+  .publish-pick-row :global(.publish-pick-listen) {
+    z-index: 1;
   }
 
   .publish-pick-words {
@@ -1932,6 +2032,13 @@
     font-weight: 700;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Listen, under the figures: the song as it would be sent. */
+  .publish-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.625rem;
   }
 
   .publish-song-more {

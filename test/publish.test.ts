@@ -921,6 +921,30 @@ describe('opened with no song: the person\'s songs to pick from', () => {
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${id}`, {replace: true, reset: false, state: {publishOpenedInApp: true}}))
     })
 
+    it('offers each song to listen to from this device before it is picked, by the key its form listens by', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openList()
+        const toggle = vi.spyOn(listenStore, 'toggle')
+        const listen = row('Starfall Overture')?.querySelector<HTMLButtonElement>('.publish-pick-listen')
+        expect(listen?.getAttribute('aria-label')).toBe('Listen to "Starfall Overture"')
+        listen?.click()
+        // The song as this device keeps it, played as the App's own, the library not asked.
+        const request = toggle.mock.calls[0]?.[0]
+        expect(request).toMatchObject({key: `publish:${id}`, name: 'Starfall Overture', local: true})
+        expect(await request?.song()).toMatchObject({id, name: 'Starfall Overture'})
+        // Listening picks nothing: the list stays.
+        flushSync()
+        expect(goto).not.toHaveBeenCalled()
+        expect(titleField()).toBeNull()
+        // Picked, its form listens by the same key, so a listen begun on the row goes on there.
+        pick('Starfall Overture').click()
+        await vi.waitFor(() => expect(titleField()).not.toBeNull())
+        toggle.mockClear()
+        field<HTMLButtonElement>('.publish-listen')?.click()
+        expect(toggle.mock.calls[0]?.[0]).toMatchObject({key: `publish:${id}`, name: 'Starfall Overture', local: true})
+    })
+
     it('"Pick" on a song changed on another device opens the form only once the person has picked its version', async () => {
         harness = await startHarness()
         const id = await ownSong(longSong('Starfall Overture'))
@@ -1127,12 +1151,17 @@ describe('publishing again', () => {
         await openForm(id)
         const toggle = field<HTMLInputElement>('.publish-switch input')
         expect(stat('Pitch')).toBe('E')
+        expect(field('.publish-listen')).not.toBeNull()
+        expect(field('.song-sheet')).not.toBeNull()
         toggle?.click()
         flushSync()
         expect(toggle?.checked).toBe(false)
         // The facts are the library's now, and the pitch of a song not sent is not said.
         expect(field('.publish-facts')?.getAttribute('aria-label')).toBe('Published song details')
         expect(stat('Pitch')).toBeNull()
+        // No file is sent, so the song as it is now is neither offered to listen to nor drawn.
+        expect(field('.publish-listen')).toBeNull()
+        expect(field('.song-sheet')).toBeNull()
         expect(text(field('.publish-switch'))).toContain('This updates only the published text.')
         type(titleField(), 'A better title')
         publishButton()?.click()
@@ -1667,12 +1696,31 @@ describe('the form\'s layout: the categories\' count, the song\'s panel, and the
         expect(target.querySelectorAll('.publish-facts')).toHaveLength(1)
         const panels = [...target.querySelectorAll('.publish-page section')]
         const named = (section: Element) => spoken(document.getElementById(section.getAttribute('aria-labelledby') ?? ''))
-        expect(panels.map(named)).toEqual(['Song', 'Details'])
+        expect(panels.map(named)).toEqual(['Song', 'Sheet', 'Details'])
         expect(panels[0].contains(field('.publish-hero'))).toBe(true)
         expect(panels[0].contains(field('.publish-facts'))).toBe(true)
         expect(hasButton('Change song')).toBe(true)
-        expect(panels[1].contains(titleField())).toBe(true)
-        expect(panels[1].contains(field('.publish-chips'))).toBe(true)
+        expect(panels[2].contains(titleField())).toBe(true)
+        expect(panels[2].contains(field('.publish-chips'))).toBe(true)
+    })
+
+    it('shows the song as it would be sent: Listen under its facts, and its sheet between the two panels', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        const saved = await stored(id)
+        await openForm(id)
+        const song = target.querySelector('.publish-song-panel')
+        const listen = field<HTMLButtonElement>('.publish-listen')
+        expect(song?.contains(listen)).toBe(true)
+        expect(listen?.getAttribute('aria-label')).toBe('Listen to "Starfall Overture"')
+        const sheet = field('.song-sheet')
+        expect(sheet).not.toBeNull()
+        expect(song?.nextElementSibling).toBe(sheet)
+        // Its frames are drawn, and its heading's ▶ is the same listen.
+        expect(sheet?.querySelectorAll('.song-sheet-frames > *').length).toBeGreaterThan(0)
+        expect(sheet?.querySelector('.listen-button')?.getAttribute('aria-label')).toBe('Listen to "Starfall Overture"')
+        // Drawing it changed nothing of what is kept, and so of what is sent.
+        expect(await stored(id)).toEqual(saved)
     })
 
     it('keeps Cancel and Publish in a foot that stays in view, Publish last in the order of the focus', async () => {

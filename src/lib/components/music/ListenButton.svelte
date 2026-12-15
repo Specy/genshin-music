@@ -132,7 +132,8 @@
 <style>
   /* A circle in the card's tile colour, as Download's square beside it, the icon in the accent;
      filled in the accent while its song plays. 2.75rem wide, or what --listen-round-size says (a
-     phone's tighter card), its icon kept in proportion. */
+     phone's tighter card), its icon kept in proportion. On a row that is itself the tile colour,
+     the host gives the circle another through --listen-round-fill. */
   .listen-round {
     position: relative;
     display: grid;
@@ -143,7 +144,7 @@
     padding: 0;
     border: none;
     border-radius: 50%;
-    background-color: var(--inner-tile);
+    background-color: var(--listen-round-fill, var(--inner-tile));
     color: var(--accent);
     font-size: calc(var(--listen-round-size, 2.75rem) * 4 / 11);
     cursor: pointer;
