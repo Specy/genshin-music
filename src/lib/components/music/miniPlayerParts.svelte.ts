@@ -12,14 +12,30 @@ const LEAVE_MS = 200;
 /** Its easing, the mirror of the rise's ease-out: slow to start, quick at the end. */
 const easeIn = (t: number) => t * t * t;
 
+/**
+ * Where a bar of the page docked on the window's bottom edge is (StickyActionBar), for the mini
+ * player to stand on it, as wide as it: its left edge and width in the window's pixels, and its
+ * height.
+ */
+export interface PlayerDock {
+  readonly left: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** A page's buttons for the song, given the listen's key; one entry for each page that offers. */
 interface Offer {
   readonly actions: Snippet<[string]>;
 }
 
 class MiniPlayerParts {
-  /** How tall the mini player is, measured, for the room the page leaves under its content. */
+  /**
+   * How tall the mini player is, measured, for the room the page leaves under its content and for a
+   * bar of the page it stands on (StickyActionBar); 0 while there is none.
+   */
   height = $state(0);
+  /** The bar of the page the mini player stands on; null where the page has none. */
+  dock = $state.raw<PlayerDock | null>(null);
   #offers = $state.raw<readonly Offer[]>([]);
 
   /** The buttons of the page that offered last, while it is mounted; null for none. */

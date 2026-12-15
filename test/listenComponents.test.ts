@@ -57,6 +57,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
 
 import ListenButton from '../src/lib/components/music/ListenButton.svelte'
 import MiniPlayer from '../src/lib/components/music/MiniPlayer.svelte'
+import {miniPlayerParts} from '../src/lib/components/music/miniPlayerParts.svelte'
 import {listenStore, type ListenRequest} from '../src/lib/stores/ListenStore.svelte'
 import {music} from '../src/lib/music/switch.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'
@@ -408,6 +409,37 @@ describe('the mini player', () => {
         flushSync()
         expect(listenStore.current).toBeNull()
         expect(player()).toBeNull()
+    })
+
+    it('stands on the page\'s bar where the bar says it is, as wide as it', async () => {
+        miniPlayerParts.dock = {left: 232, width: 880, height: 54}
+        try {
+            show(MiniPlayer, {})
+            await listenStore.listen(requestOf('a'))
+            flushSync()
+            const shown = player() as HTMLElement | null
+            expect(shown?.classList.contains('mini-player-on-bar')).toBe(true)
+            expect(shown?.style.getPropertyValue('--dock-left')).toBe('232px')
+            expect(shown?.style.getPropertyValue('--dock-width')).toBe('880px')
+            expect(shown?.style.getPropertyValue('--dock-height')).toBe('54px')
+            miniPlayerParts.dock = null
+            flushSync()
+            expect(shown?.classList.contains('mini-player-on-bar')).toBe(false)
+        } finally {
+            miniPlayerParts.dock = null
+        }
+    })
+
+    it('forgets its height once it is gone, so that a bar under it has its corners round again', async () => {
+        show(MiniPlayer, {})
+        await listenStore.listen(requestOf('a'))
+        flushSync()
+        // The test DOM measures nothing: the height a browser would.
+        miniPlayerParts.height = 52
+        target.querySelector<HTMLButtonElement>('.mini-player-close')?.click()
+        flushSync()
+        expect(player()).toBeNull()
+        expect(miniPlayerParts.height).toBe(0)
     })
 
     it('closing, is gone at once with the room it kept under the page, where the page cannot animate', async () => {

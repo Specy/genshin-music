@@ -16,6 +16,7 @@ import SectionHeading from '../src/lib/components/music/library/SectionHeading.s
 import PageHeader from '../src/lib/components/music/library/PageHeader.svelte'
 import PanelCard from '../src/lib/components/layout/PanelCard.svelte'
 import StickyActionBar from '../src/lib/components/music/library/StickyActionBar.svelte'
+import {miniPlayerParts} from '../src/lib/components/music/miniPlayerParts.svelte'
 import {COMPLEXITY_LEVELS} from '../src/lib/music/contract'
 import {accessibleName} from './accessibleName'
 import {readFileSync} from 'node:fs'
@@ -398,5 +399,26 @@ describe('the bar of a form\'s actions', () => {
         show(StickyActionBar, {label: 'Save profile', children: snippet('<button type="button">Save</button>')})
         expect(target.querySelector('.action-bar-status')).toBeNull()
         expect(text(one('.action-bar-actions'))).toBe('Save')
+    })
+
+    it('stays on the window\'s edge and tells the mini player where it is, its top corners square while the player stands on it', () => {
+        show(StickyActionBar, {label: 'Publish', children: snippet('<button type="button">Publish</button>')})
+        const bar = one('.action-bar')
+        // Measured where it is (the test DOM measures every box as nothing).
+        expect(miniPlayerParts.dock).toEqual({left: 0, width: 0, height: 0})
+        expect(bar.classList.contains('action-bar-under-player')).toBe(false)
+        try {
+            miniPlayerParts.height = 52
+            flushSync()
+            expect(bar.classList.contains('action-bar-under-player')).toBe(true)
+        } finally {
+            miniPlayerParts.height = 0
+            flushSync()
+        }
+        expect(bar.classList.contains('action-bar-under-player')).toBe(false)
+        // Gone, it is no longer where the player stands.
+        for (const component of mounted.splice(0)) unmount(component)
+        flushSync()
+        expect(miniPlayerParts.dock).toBeNull()
     })
 })

@@ -12,9 +12,15 @@
    * bottom bar on a phone held upright, `.docked-bar` in App.css), and its buttons drawn smaller
    * than their targets, which it sizes itself. On a phone the status gives its room to the buttons, and the main
    * action fills what is left of the bar.
+   *
+   * The bar stays where it is while a song is listened to: the Song Library's mini player stands on
+   * it, as wide as it (MiniPlayer), from where the bar tells it it is (miniPlayerParts.dock),
+   * measured as the bar or the window changes size. While the player is up, the bar's top corners
+   * are square under it.
    */
   import type { Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
+  import { miniPlayerParts, type PlayerDock } from '../miniPlayerParts.svelte';
 
   let {
     label,
@@ -30,9 +36,48 @@
     children: Snippet;
     class?: ClassValue;
   } = $props();
+  let bar = $state<HTMLDivElement | null>(null);
+
+  $effect(() => {
+    if (bar === null) return;
+    const element = bar;
+    let told: PlayerDock | null = null;
+    const measure = () => {
+      const box = element.getBoundingClientRect();
+      const dock = { left: box.left, width: box.width, height: element.offsetHeight };
+      if (
+        told !== null &&
+        told.left === dock.left &&
+        told.width === dock.width &&
+        told.height === dock.height
+      )
+        return;
+      told = dock;
+      miniPlayerParts.dock = dock;
+    };
+    // The page's own size too: a scrollbar that comes or goes moves the column, the bar's width kept.
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(document.documentElement);
+    measure();
+    return () => {
+      observer.disconnect();
+      if (miniPlayerParts.dock === told) miniPlayerParts.dock = null;
+    };
+  });
 </script>
 
-<div class={['action-bar', 'docked-bar', cls]} role="group" aria-label={label}>
+<div
+  bind:this={bar}
+  class={[
+    'action-bar',
+    'docked-bar',
+    { 'action-bar-under-player': miniPlayerParts.height > 0 },
+    cls,
+  ]}
+  role="group"
+  aria-label={label}
+>
   {#if status !== undefined}
     <div class="action-bar-status">{@render status()}</div>
   {/if}
@@ -68,6 +113,14 @@
     margin-top: var(--action-bar-lead, auto);
     margin-bottom: calc(-1 * var(--page-foot));
     padding: var(--bar-pad) var(--bar-pad) calc(var(--bar-pad) + var(--bar-safe)) 1rem;
+  }
+
+  /* Under the mini player, which stands on it as wide as it: its top corners square, so that the
+     two meet edge to edge with nothing of the page between them at the corners, its top edge the
+     line between them; and no shadow up onto the player, which casts its own onto the page. */
+  .action-bar-under-player {
+    --docked-bar-radius: 0px;
+    box-shadow: none;
   }
 
   .action-bar-status {

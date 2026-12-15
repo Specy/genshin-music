@@ -64,6 +64,19 @@
 
   /** How far an arrow key moves the song, in seconds. */
   const STEP_S = 5;
+
+  /**
+   * Its height is measured while it is shown (miniPlayerParts), and is 0 once it has sunk out: a bar
+   * of the page that stood on it (StickyActionBar) is back on the window's edge then.
+   */
+  function forgetHeightWhenGone() {
+    return () => {
+      miniPlayerParts.height = 0;
+    };
+  }
+
+  /** The page's bar it stands on, as wide as it (StickyActionBar); null where the page has none. */
+  const dock = $derived(miniPlayerParts.dock);
   /**
    * How near a section's handle a press on the bar takes the handle rather than the song, in px:
    * a finger lands beside a handle as often as on it.
@@ -379,11 +392,15 @@
 {/if}
 {#if current !== null}
   <div
-    class={['mini-player', 'docked-bar']}
+    class={['mini-player', 'docked-bar', { 'mini-player-on-bar': dock !== null }]}
     style:--mini-player-buttons="{buttonsWidth}px"
+    style:--dock-left={dock === null ? undefined : `${dock.left}px`}
+    style:--dock-width={dock === null ? undefined : `${dock.width}px`}
+    style:--dock-height={dock === null ? undefined : `${dock.height}px`}
     role="region"
     aria-label={t('listen:now_playing')}
     bind:offsetHeight={miniPlayerParts.height}
+    {@attach forgetHeightWhenGone}
     out:miniPlayerLeave={'bar'}
   >
     <button
@@ -987,6 +1004,27 @@
       width: 1px;
       height: 1px;
       clip-path: inset(50%);
+    }
+  }
+
+  /* ON A BAR OF THE PAGE that stays docked on the window's edge (StickyActionBar, Publish's): the
+     player stands on it, edge to edge and as wide as it, where the bar says it is, so that the bar
+     never moves for it; under the bar, so that it rises from behind it and sinks back behind it.
+     The bar keeps the phone's home bar clear. */
+  .mini-player.mini-player-on-bar {
+    z-index: 3;
+    left: var(--dock-left);
+    right: auto;
+    bottom: var(--dock-height);
+    width: var(--dock-width);
+    max-width: none;
+    margin: 0;
+    padding-bottom: var(--mini-player-pad);
+  }
+
+  @media screen and (orientation: portrait) {
+    .mini-player.mini-player-on-bar {
+      bottom: calc(var(--menu-size) + var(--dock-height));
     }
   }
 

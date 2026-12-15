@@ -99,6 +99,7 @@
   import type { ListenRequest } from '$stores/ListenStore.svelte';
   import ListenButton from '../ListenButton.svelte';
   import SongSheet from './SongSheet.svelte';
+  import { miniPlayerParts } from '../miniPlayerParts.svelte';
   import { publishedSongsChanged } from '$lib/music/library/publishedChanges.svelte';
   import { downloadsBySong, readOwnDownloads } from '$lib/music/library/ownDownloads.svelte';
   import { askUnedited, uneditedDownload } from '$lib/music/library/unedited.svelte';
@@ -972,7 +973,8 @@
         ? t('publish:publish')
         : t('publish:publish_again')}
   <!-- The library's footer above the bar, so that the bar is the page's last part and stands on
-       the window's bottom edge on a short page too (the user, 2026-12-10). -->
+       the window's bottom edge on a short page too (the user, 2026-12-10); the room it keeps for
+       the mini player is above the bar, where the player stands on it. -->
   <LibraryFooter />
   <StickyActionBar label={main}>
     {#snippet status()}
@@ -1007,7 +1009,11 @@
   </StickyActionBar>
 {/snippet}
 
-<div class="publish-page" bind:this={pageElement}>
+<div
+  class="publish-page"
+  style:--publish-lift={miniPlayerParts.height > 0 ? `${miniPlayerParts.height}px` : undefined}
+  bind:this={pageElement}
+>
   <PageHeader
     back={{
       href: '/library',
@@ -1556,12 +1562,13 @@
   }
 
   /* The room kept clear of the bar that stays in sight: its height (measured, --publish-foot), on
-     the window's bottom edge (StickyActionBar), and a little more. What takes the keyboard's focus, in
+     the window's bottom edge (StickyActionBar), the mini player standing on it (--publish-lift,
+     its height), and a little more. What takes the keyboard's focus, in
      this page or in a component of it, and each refusal brought into view, scroll clear of it. The
      bar's own controls are in view already, and keep none, so that taking the focus does not
      scroll the page. */
   .publish-page {
-    --publish-room: calc(var(--publish-foot, 3.375rem) + 0.8rem);
+    --publish-room: calc(var(--publish-foot, 3.375rem) + var(--publish-lift, 0px) + 0.8rem);
   }
 
   .publish-page
