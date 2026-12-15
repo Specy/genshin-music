@@ -69,7 +69,13 @@ class SyncStore {
   /** `signInReturned`: the App opened at the return of a sign-in, which the engine asks about. */
   start = async (service: MusicService, storageId: string, signInReturned = false) => {
     this.stop();
-    const tabs = broadcastTabs(`${storageId}-sync`);
+    const page = browserPage();
+    // Not `${storageId}-sync`, the channel of the builds before 2026-12-15. A copy of the App still
+    // on one of them, hidden and stopped by the browser, starts reads of the memory on each message
+    // it gets and can never end them, which holds every other copy's (src/lib/sync/tabs.ts). On
+    // another name, nothing this build says reaches it; such a copy hears of what this one changed
+    // only once it is loaded again, on this build.
+    const tabs = broadcastTabs(`${storageId}-tabs`, page);
     const lockNames = [`${storageId}-sync`, `${storageId}-sync-songs`] as const;
     const memory = indexedDbSyncMemory(syncDatabaseName(storageId), {
       replaced: () => void this.replaced(engine),
@@ -83,7 +89,7 @@ class SyncStore {
       tabs: tabs?.sync,
       // Hidden, the page sends what waits and stops its timed reads; shown again, it reads when
       // the last read is old (ADR-0025).
-      page: browserPage(),
+      page,
       // Each song sync could not save goes on the Error logs page, with its cause, whether or
       // not a toast said it: most are met by a pass that no one is watching. By the key of the
       // words the person would read and the refusal's code: never the song's name or ID.

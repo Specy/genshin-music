@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {SONG_FILE_COMPRESSION, SONG_FILE_GZIP_LEVEL, decodeSongFile, encodeSongFile, sameContent, sameSong} from '../src/lib/sync/songFile'
 import {
     handleSongFileMessage,
@@ -17,10 +17,10 @@ import {listenToLibrary, syncHooks, type SyncListener} from '../src/lib/sync/hoo
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {folderStore} from '../src/lib/stores/FoldersStore.svelte'
 import {browserDevice} from '../src/lib/sync/browserDevice'
-import {SyncEngine, type SyncClock} from '../src/lib/sync/engine'
+import {SyncEngine, type PageVisibility, type SyncClock} from '../src/lib/sync/engine'
 import {inMemorySyncMemory} from '../src/lib/sync/memory'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
-import {inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
+import {broadcastTabs, inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
 import {inMemoryDevice} from '../src/lib/sync/device'
 import {MemoryReplaced} from '../src/lib/sync/replaced'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
@@ -1008,5 +1008,174 @@ describe('a start that does not read the device\'s memory of sync', () => {
         watch.stop()
         watch.heard()
         expect(said).toHaveLength(2)
+    })
+})
+
+describe('what a page hears from the other tabs while it is hidden', () => {
+    const open = new Set<FakeChannel>()
+    /** A channel between the copies of one test, as the browser's is between tabs. */
+    class FakeChannel extends EventTarget {
+        readonly name: string
+        constructor(name: string) {
+            super()
+            this.name = name
+            open.add(this)
+        }
+        postMessage(data: unknown) {
+            for (const other of open) if (other !== this && other.name === this.name) other.dispatchEvent(new MessageEvent('message', {data}))
+        }
+    }
+    /** A page the test shows and hides, waiting for what its listeners do. */
+    function testPage(shown: boolean) {
+        let visible = shown
+        const listeners = new Set<() => Promise<void>>()
+        const page: PageVisibility = {
+            visible: () => visible,
+            onChange(changed) {
+                listeners.add(changed)
+                return () => listeners.delete(changed)
+            },
+        }
+        async function turn(to: boolean) {
+            visible = to
+            for (const changed of [...listeners]) await changed()
+        }
+        return {page, show: () => turn(true), hide: () => turn(false)}
+    }
+    function tabsOf(page: PageVisibility) {
+        const tabs = broadcastTabs('Game-tabs', page)
+        if (tabs === undefined) throw new Error('no channel')
+        return tabs
+    }
+    /** What an engine's listener starts on a message ends a moment later. */
+    const settled = () => new Promise(resolve => setTimeout(resolve, 0))
+
+    beforeEach(() => vi.stubGlobal('BroadcastChannel', FakeChannel))
+    afterEach(() => {
+        vi.unstubAllGlobals()
+        open.clear()
+    })
+
+    it('a page that is shown hears them at once', () => {
+        const other = tabsOf(testPage(true).page)
+        const here = tabsOf(testPage(true).page)
+        const heard = vi.fn()
+        here.sync.listen(heard)
+        other.sync.tell()
+        expect(heard).toHaveBeenCalledTimes(1)
+    })
+
+    it('a hidden page hears nothing, however often it is told, and hears once when it is shown again', async () => {
+        const other = tabsOf(testPage(true).page)
+        const {page, show, hide} = testPage(false)
+        const here = tabsOf(page)
+        const heard = vi.fn()
+        here.sync.listen(heard)
+        for (let told = 0; told < 50; told++) other.sync.tell()
+        expect(heard).not.toHaveBeenCalled()
+        await show()
+        expect(heard).toHaveBeenCalledTimes(1)
+        // Shown, it hears as any page does; hidden again, it keeps what it is told once more.
+        other.sync.tell()
+        expect(heard).toHaveBeenCalledTimes(2)
+        await hide()
+        other.sync.tell()
+        expect(heard).toHaveBeenCalledTimes(2)
+        await show()
+        expect(heard).toHaveBeenCalledTimes(3)
+    })
+
+    it('a hidden page hears each Account whose Published Songs changed once, when it is shown again', async () => {
+        const other = tabsOf(testPage(true).page)
+        const {page, show} = testPage(false)
+        const here = tabsOf(page)
+        const published: string[] = []
+        const synced = vi.fn()
+        here.published.listen(account => void published.push(account))
+        here.sync.listen(synced)
+        other.published.tell('ana')
+        other.published.tell('bo')
+        other.published.tell('ana')
+        expect(published).toEqual([])
+        await show()
+        expect(published).toEqual(['ana', 'bo'])
+        expect(synced).not.toHaveBeenCalled()
+    })
+
+    it('a page shown again hears nothing when it was told nothing, or stopped listening', async () => {
+        const other = tabsOf(testPage(true).page)
+        const {page, show, hide} = testPage(true)
+        const here = tabsOf(page)
+        const untold = vi.fn()
+        const stopped = vi.fn()
+        here.sync.listen(untold)
+        await hide()
+        await show()
+        expect(untold).not.toHaveBeenCalled()
+        const stop = here.published.listen(stopped)
+        await hide()
+        other.published.tell('ana')
+        stop()
+        await show()
+        expect(stopped).not.toHaveBeenCalled()
+    })
+
+    it('a hidden page still tells the others', () => {
+        const other = tabsOf(testPage(true).page)
+        const here = tabsOf(testPage(false).page)
+        const heard = vi.fn()
+        other.sync.listen(heard)
+        here.sync.tell()
+        expect(heard).toHaveBeenCalledTimes(1)
+    })
+
+    it('a hidden copy of the App asks nothing of the memory of sync, and reads no songs, when another copy tells it; shown again, it reads', async () => {
+        const asked: string[] = []
+        const memory = new Proxy(inMemorySyncMemory(), {
+            get(target, key, receiver) {
+                const value: unknown = Reflect.get(target, key, receiver)
+                if (typeof value !== 'function') return value
+                return (...given: unknown[]) => {
+                    asked.push(String(key))
+                    return Reflect.apply(value, target, given)
+                }
+            },
+        })
+        const device = inMemoryDevice()
+        const refreshed = vi.spyOn(device, 'refreshed')
+        const {page, show, hide} = testPage(true)
+        const engine = new SyncEngine({
+            service: musicServiceStandIn({now: () => 0}).service,
+            memory,
+            device,
+            lock: inTabLock(),
+            clock: {now: () => 0, after: () => () => {}},
+            tabs: tabsOf(page).sync,
+            page,
+        })
+        const other = tabsOf(testPage(true).page)
+        await engine.start()
+        try {
+            // Shown, it reads on what it is told: the test does see a read.
+            other.sync.tell()
+            await settled()
+            expect(asked).toContain('device')
+            expect(refreshed).toHaveBeenCalledTimes(1)
+            // Hidden, the page sends what waits, and is then told three times.
+            await hide()
+            await settled()
+            asked.length = 0
+            refreshed.mockClear()
+            for (let told = 0; told < 3; told++) other.sync.tell()
+            await settled()
+            expect(asked).toEqual([])
+            expect(refreshed).not.toHaveBeenCalled()
+            await show()
+            await settled()
+            expect(asked).toContain('device')
+            expect(refreshed).toHaveBeenCalledTimes(1)
+        } finally {
+            engine.stop()
+        }
     })
 })

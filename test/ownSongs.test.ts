@@ -952,8 +952,9 @@ describe('reading again when the Published Songs change', () => {
         }
         vi.stubGlobal('BroadcastChannel', FakeChannel)
         try {
-            const here = broadcastTabs('App-sync')
-            const there = broadcastTabs('App-sync')
+            const shown = {visible: () => true, onChange: () => () => {}}
+            const here = broadcastTabs('App-sync', shown)
+            const there = broadcastTabs('App-sync', shown)
             if (here === undefined || there === undefined) throw new Error('no channel')
             expect(open.size).toBe(2)
             const synced: string[] = []

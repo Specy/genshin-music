@@ -1,8 +1,10 @@
 /**
  * How the tabs of the app on one device keep out of each other's way: one lock, so that one tab at a
  * time talks to the service, and one channel on which a tab says that it changed something: what
- * sync remembers, or an Account's Published Songs.
+ * sync remembers, or an Account's Published Songs. A hidden page hears the channel only once it is
+ * shown again (keptWhileHidden).
  */
+import type { PageVisibility } from './engine';
 
 export interface SyncLock {
   /** Runs `task` once no other holder of the lock is running one. */
@@ -49,34 +51,69 @@ function publishedOf(message: unknown): string | null {
 }
 
 /**
+ * What a page hears from the other tabs, kept back while the page is hidden: `heard` is called at
+ * once on a page that is shown, and on a hidden one only when it is shown again, once for each
+ * different thing it was told meanwhile. A hidden page must start nothing on a message. Chrome on
+ * Android stops a hidden page (freezes it) and still runs its handler for each message; a read of
+ * IndexedDB started there gets no answer and is never let go, and the next write to that store,
+ * with every read after it, then waits in every other copy of the App until the stopped page is
+ * closed (docs/bugs-backlog.md, "The Composer waits forever when the account start stalls").
+ */
+function keptWhileHidden<T>(page: PageVisibility, heard: (told: T) => void) {
+  const kept = new Set<T>();
+  const stop = page.onChange(() => {
+    if (page.visible()) {
+      const told = [...kept];
+      kept.clear();
+      for (const each of told) heard(each);
+    }
+    return Promise.resolve();
+  });
+  return {
+    hear(told: T) {
+      if (page.visible()) heard(told);
+      else kept.add(told);
+    },
+    stop,
+  };
+}
+
+/**
  * The App's one channel between its tabs, named `name`: sync's, and the signal that an Account's
- * Published Songs changed, each hearing only its own messages.
+ * Published Songs changed, each hearing only its own messages, and only while `page` is shown:
+ * what a hidden page is told, it hears once it is shown again (keptWhileHidden).
  */
 export function broadcastTabs(
-  name: string
+  name: string,
+  page: PageVisibility
 ): { readonly sync: TabChannel; readonly published: AccountTabSignal } | undefined {
   if (typeof BroadcastChannel === 'undefined') return undefined;
   const channel = new BroadcastChannel(name);
-  const listen = (heard: (message: unknown) => void) => {
-    const onMessage = (event: MessageEvent) => heard(event.data);
+  /** Calls `heard` with what `read` makes of each message, null for another's; the answer stops it. */
+  const listen = <T>(read: (message: unknown) => T | null, heard: (told: T) => void) => {
+    const kept = keptWhileHidden(page, heard);
+    const onMessage = (event: MessageEvent) => {
+      const told = read(event.data);
+      if (told !== null) kept.hear(told);
+    };
     channel.addEventListener('message', onMessage);
-    return () => channel.removeEventListener('message', onMessage);
+    return () => {
+      channel.removeEventListener('message', onMessage);
+      kept.stop();
+    };
   };
   return {
     sync: {
       tell: () => channel.postMessage('changed'),
       listen: (heard) =>
-        listen((message) => {
-          if (message === 'changed') heard();
-        }),
+        listen(
+          (message) => (message === 'changed' ? message : null),
+          () => heard()
+        ),
     },
     published: {
       tell: (account) => channel.postMessage({ published: account }),
-      listen: (heard) =>
-        listen((message) => {
-          const account = publishedOf(message);
-          if (account !== null) heard(account);
-        }),
+      listen: (heard) => listen(publishedOf, heard),
     },
   };
 }
