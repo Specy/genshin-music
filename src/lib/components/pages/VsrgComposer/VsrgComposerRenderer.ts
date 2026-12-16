@@ -19,7 +19,11 @@ import {
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
 import { OrdinalSlots, park, spriteKind, SpriteSlots, type SlotKind } from '$cmp/pixiSpriteSlots';
 import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroups';
-import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
+import {
+  observeWebGLContext,
+  pixiResolution,
+  skipRendersOnLostContext,
+} from '$cmp/pixiContextRecovery';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
 import type { Theme } from '$core/theme/ThemeProvider.svelte';
 import { i18nVersion, t } from '$i18n/binding.svelte';
@@ -1021,6 +1025,7 @@ export class VsrgComposerRenderer {
       autoStart: false,
       resolution: pixiResolution(),
     });
+    skipRendersOnLostContext(app.renderer);
     return app;
   }
 

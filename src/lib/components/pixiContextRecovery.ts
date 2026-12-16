@@ -1,3 +1,5 @@
+import type { Renderer } from 'pixi.js';
+
 /**
  * A high-DPI WebGL buffer grows with the SQUARE of the device-pixel ratio. iPhones commonly
  * report 3, which makes each Pixi surface nine physical pixels per CSS pixel and makes Safari
@@ -19,6 +21,38 @@ export interface WebGLContextRecoveryCallbacks {
   onLost: () => void;
   onRestored: () => void;
   onRecoveryTimeout: () => void;
+}
+
+/**
+ * NO RENDER ON A CONTEXT ALREADY LOST, BEFORE ITS EVENT SAYS SO. The browser marks a context lost
+ * at once (`gl.isContextLost()`), and fires `webglcontextlost` in a later task; the canvases' own
+ * guards wait on that event (observeWebGLContext), so a render in between still runs. On Android
+ * that is the page being shown after the GPU was taken away while it was hidden: the first render
+ * compiles pixi's batch shader on the dead context, pixi logs "Could not initialize shader." and
+ * then throws reading the uniforms of a program that never linked (Beta Error Reports of
+ * 2026-12-15: a TypeError on 'value' in updateUniformGroup, at a page shown).
+ *
+ * So every render of this renderer, the frame's and each generateTexture's (pixi's own bake goes
+ * through `renderer.render` too), first asks the context: lost, it renders nothing. A render the
+ * context is lost DURING throws from inside pixi, and that throw is dropped once the context reads
+ * lost; any other throw is a real error and goes on. Either way the event follows, and the restore
+ * it leads to rebuilds every picture a skipped or broken render left wrong, as it does today.
+ *
+ * Only a WebGL renderer: the canvas fallback has no context to lose. Called once on each new
+ * Application, after `init`, which is when pixi gives the renderer its `gl`.
+ */
+export function skipRendersOnLostContext(renderer: Renderer): void {
+  if (!('gl' in renderer)) return;
+  const render = renderer.render;
+  const lost = () => renderer.gl.isContextLost();
+  renderer.render = ((...args: unknown[]) => {
+    if (lost()) return;
+    try {
+      Reflect.apply(render, renderer, args);
+    } catch (error) {
+      if (!lost()) throw error;
+    }
+  }) as typeof renderer.render;
 }
 
 /**

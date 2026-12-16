@@ -196,7 +196,11 @@ import {
 } from './composerTimelineMinimap';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
 import { FrameLoop } from '$core/FrameLoop';
-import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
+import {
+  observeWebGLContext,
+  pixiResolution,
+  skipRendersOnLostContext,
+} from '$cmp/pixiContextRecovery';
 import { composerUsage } from './composerUsage';
 
 export type ComposerPlayheadVariant = 'line' | 'rectangle';
@@ -3539,6 +3543,7 @@ export class ComposerRenderer {
       antialias: true,
       resolution: pixiResolution(),
     });
+    skipRendersOnLostContext(app.renderer);
     return app;
   }
 

@@ -12,7 +12,11 @@
 // never change identity afterward.
 import { Application, Container, Graphics, type RendererPreference } from 'pixi.js';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
-import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
+import {
+  observeWebGLContext,
+  pixiResolution,
+  skipRendersOnLostContext,
+} from '$cmp/pixiContextRecovery';
 import { OrdinalSlots, spriteKind } from '$cmp/pixiSpriteSlots';
 import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroups';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
@@ -512,6 +516,7 @@ export class VsrgPlayerRenderer {
       // `eventMode` is not passed: pixi keeps its default for every Application of the page.
       eventFeatures: { move: false, globalMove: false, click: false, wheel: false },
     });
+    skipRendersOnLostContext(app.renderer);
     return app;
   }
 
