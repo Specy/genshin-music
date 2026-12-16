@@ -1384,6 +1384,7 @@
       trackModifiers: vsrg.trackModifiers,
       currentSongId: vsrg.id,
       audioSongId: vsrg.audioSongId,
+      keyCount: vsrg.keys,
     }}
     functions={{
       setAudioSong: chooseAudioSong,

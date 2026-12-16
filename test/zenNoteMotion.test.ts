@@ -80,11 +80,11 @@ function zenNote(held = false) {
 const spins = (play: Played) => play.keyframes.some(keyframe => String(keyframe.transform).includes('rotateY'))
 
 describe('the Zen Keyboard note\'s press spin', () => {
-    it('spins on a press with motion (once on mount as well, a kept quirk)', () => {
+    it('spins on a press with motion, and not as the note first shows', () => {
         const {press} = zenNote()
-        expect(played).toHaveLength(1)
+        expect(played).toEqual([])
         press()
-        expect(played).toHaveLength(2)
+        expect(played).toHaveLength(1)
         expect(played.every(spins)).toBe(true)
     })
 
@@ -99,7 +99,9 @@ describe('the Zen Keyboard note\'s press spin', () => {
     })
 
     it('lets go of a note held while the setting changed, back at full size and with no turn back', async () => {
-        const {props} = zenNote(true)
+        //held and pressed together, as the page does for a sustaining instrument
+        const {props, press} = zenNote(true)
+        press()
         expect(played).toHaveLength(1)
         const parked = played[0]
         reducedMotion = true
@@ -113,7 +115,8 @@ describe('the Zen Keyboard note\'s press spin', () => {
     })
 
     it('turns back on a release with motion', async () => {
-        const {props} = zenNote(true)
+        const {props, press} = zenNote(true)
+        press()
         props.held = false
         flushSync()
         await Promise.resolve()

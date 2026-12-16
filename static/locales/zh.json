@@ -248,6 +248,7 @@
     "play_song": "播放歌曲",
     "invalid_song": "无效歌曲",
     "download_song": "下载歌曲 {{song_name}}",
+    "import_song": "导入歌曲 {{song_name}}",
     "export_as_audio": "导出为音频",
     "audio_format_wav": "WAV",
     "audio_format_wav_description": "最高音质，大文件",
@@ -1124,7 +1125,7 @@
     "3-6-4": {
       "title": "翻译文本更新",
       "change-1": "新增中国台湾地区与中国香港特别行政区的繁体中文翻译",
-      "chance-2": "改进了土耳其语翻译"
+      "change-2": "改进了土耳其语翻译"
     },
     "3-6-3": {
       "title": "原神新乐器",
@@ -2334,7 +2335,9 @@
     "report_not_sent": "举报未发送",
     "cant_share": "无法分享这首歌曲",
     "sharing_stopped": "已停止分享",
-    "sharing_not_stopped": "未能停止分享"
+    "sharing_not_stopped": "未能停止分享",
+    "midi_device_connected": "MIDI 设备已连接",
+    "midi_device_disconnected": "MIDI 设备已断开连接"
   },
   "storage": {
     "newer_title": "此版本已过时",

@@ -252,6 +252,7 @@
     "play_song": "Play song",
     "invalid_song": "Invalid song",
     "download_song": "Download song {{song_name}}",
+    "import_song": "Import song {{song_name}}",
     "export_as_audio": "Export as audio",
     "audio_format_wav": "WAV",
     "audio_format_wav_description": "Highest quality, large file",
@@ -1128,7 +1129,7 @@
     "3-6-4": {
       "title": "Chinese localization expansion",
       "change-1": "Added Chinese (Hong Kong), Chinese (Taiwan), Japanese and Korean translation",
-      "chance-2": "Improved Turkish translation"
+      "change-2": "Improved Turkish translation"
     },
     "3-6-3": {
       "title": "New instruments (Genshin)",
@@ -2365,7 +2366,9 @@
     "report_not_sent": "Report not sent",
     "cant_share": "Can't share this song",
     "sharing_stopped": "Sharing stopped",
-    "sharing_not_stopped": "Sharing not stopped"
+    "sharing_not_stopped": "Sharing not stopped",
+    "midi_device_connected": "MIDI device connected",
+    "midi_device_disconnected": "MIDI device disconnected"
   },
   "storage": {
     "newer_title": "This version is out of date",

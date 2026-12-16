@@ -406,7 +406,12 @@ export class AudioProviderClass {
     // onMount, with no user activation anywhere near it - is born suspended on iOS, and the
     // free-play surfaces below never call ensureRunning to unlock it.
     this.armGestureRecovery();
-    this.recorder = new AudioRecorder(this.audioContext);
+    try {
+      this.recorder = new AudioRecorder(this.audioContext);
+    } catch (error) {
+      // Recording is optional: a browser that cannot record still plays everything.
+      console.warn('Could not build an audio recorder', error);
+    }
     await this.loadReverb(this.audioContext);
     this.setAudioDestinations();
     return this;

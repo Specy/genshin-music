@@ -18,13 +18,13 @@
     Once you found your MIDI file, visit the <AppLink href="/composer">composer</AppLink> and open the
     song menu.
   </p>
-  <!-- QUIRK: this paragraph is deliberately not wrapped in <p class="blog-p"> like every other
-         paragraph in this post - reproduced exactly. -->
-  Now click the "Create from MIDI/Audio", it will open the MIDI transposition tool, and select your file
-  after pressing the "Select MIDI/Audio/Video file" button. If you want to import a video or audio file
-  instead, visit the <AppLink href="/blog/posts/video-audio-transpose">
-    Audio transpose guide
-  </AppLink>.
+  <p class="blog-p">
+    Now click the "Create from MIDI/Audio", it will open the MIDI transposition tool, and select
+    your file after pressing the "Select MIDI/Audio/Video file" button. If you want to import a
+    video or audio file instead, visit the <AppLink href="/blog/posts/video-audio-transpose">
+      Audio transpose guide
+    </AppLink>.
+  </p>
   <BlogImage src={asset('assets/blog/midi-btn.webp')} alt="MIDI button" />
   <Header type="h2" textSize="2rem" margin="1rem 0">Transpose a MIDI file</Header>
   <p class="blog-p">

@@ -61,11 +61,7 @@ export class MIDIListener {
     this.listeners = [];
     this.inputs = [];
     this.MIDIAccess?.removeEventListener('statechange', this.reloadMidiAccess);
-    // @ts-expect-error currentMIDISource is not a declared field on this class
-    // QUIRK: always undefined at runtime (dead reference, preserved bug-for-bug) - this makes
-    // the line above a permanent no-op, so setSourcesAndConnect's midimessage listeners are
-    // never actually detached here.
-    this.currentMIDISource?.removeEventListener('midimessage', this.handleEvent);
+    this.disconnectCurrentSources();
     this.MIDIAccess = null;
   };
 

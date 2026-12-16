@@ -248,6 +248,7 @@
     "play_song": "노래 재생하기",
     "invalid_song": "유효하지 않은 노래",
     "download_song": "노래: {{song_name}}를 다운로드 하기",
+    "import_song": "노래: {{song_name}}를 불러오기",
     "export_as_audio": "오디오로 내보내기",
     "audio_format_wav": "WAV",
     "audio_format_wav_description": "최고 음질, 큰 파일",
@@ -1124,7 +1125,7 @@
     "3-6-4": {
       "title": "중국어 번역 확대",
       "change-1": "중국어(홍콩), 중국어(대만), 일본어, 한국어 번역을 추가하였습니다.",
-      "chance-2": "터키어 번역을 개선하였습니다."
+      "change-2": "터키어 번역을 개선하였습니다."
     },
     "3-6-3": {
       "title": "새로운 악기 추가 (원신)",
@@ -2334,7 +2335,9 @@
     "report_not_sent": "신고를 보내지 못했습니다",
     "cant_share": "이 노래를 공유할 수 없습니다",
     "sharing_stopped": "공유를 중지했습니다",
-    "sharing_not_stopped": "공유를 중지하지 못했습니다"
+    "sharing_not_stopped": "공유를 중지하지 못했습니다",
+    "midi_device_connected": "MIDI 기기가 연결되었습니다",
+    "midi_device_disconnected": "MIDI 기기 연결이 끊어졌습니다"
   },
   "storage": {
     "newer_title": "이 버전은 오래되었습니다",

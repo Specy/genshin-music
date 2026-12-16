@@ -18,10 +18,7 @@
       class="blog-link">You can find the keyboard on kickstarter here</AppLink
     >.
   </p>
-  <!-- QUIRK: this link doesn't get target="_blank" even though it's the exact same external
-         kickstarter URL as the two text links above/below, which do. Reproduced exactly - only
-         this one link doesn't open in a new tab. -->
-  <AppLink href="https://summertones-1.kckb.me/18287a61" class="blog-link">
+  <AppLink target="_blank" href="https://summertones-1.kckb.me/18287a61" class="blog-link">
     <BlogImage src={asset('assets/blog/easyplay.webp')} alt="Easyplay 1S" height="15rem" />
   </AppLink>
   <Header type="h2" textSize="2rem">The features</Header>

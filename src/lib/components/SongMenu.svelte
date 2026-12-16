@@ -253,11 +253,9 @@
       filteredSongs.filter((song) => !isInFolder(folders, song) && song.type === 'recorded')
     )
   );
-  // QUIRK: this name is the literal, untranslated string "Vsrg" - the other
-  // two folders above use t('menu:composed')/t('menu:recorded').
   const noFolderVsrg = $derived(
     new Folder(
-      'Vsrg',
+      t('menu:vsrg'),
       null,
       filteredSongs.filter((song) => !isInFolder(folders, song) && song.type === 'vsrg')
     )
@@ -442,7 +440,7 @@
           {@render row(song)}
         {/each}
         {#if noFolderComposed.songs.length === 0}
-          <div class="folder-hint">{t('menu:hint_no_recorded_songs')}</div>
+          <div class="folder-hint">{t('menu:hint_no_composed_songs')}</div>
         {/if}
       </SongFolderContent>
     </SongFolder>
@@ -471,17 +469,13 @@
   {/if}
 
   {#if !exclude?.includes('vsrg')}
-    <!-- QUIRK: defaultOpen checks baseType === 'recorded', the same
-             condition as the Recorded folder above, not baseType === 'vsrg' -
-             a copy-paste bug in the original app, reproduced rather than
-             corrected. -->
     <SongFolder
       backgroundColor={wellColor}
       headerColor={wellText}
       color={wellText}
       data={noFolderVsrg}
       isDefault={true}
-      defaultOpen={baseType === 'recorded'}
+      defaultOpen={baseType === 'vsrg'}
       openRequest={openRequestFor(noFolderVsrg.songs)}
       {places}
     >
@@ -497,9 +491,15 @@
   {/if}
 
   {#each folders as folder (folder.id)}
-    {@const composed = folder.songs.filter((song) => song.type === 'composed')}
-    {@const recorded = folder.songs.filter((song) => song.type === 'recorded')}
-    {@const vsrg = folder.songs.filter((song) => song.type === 'vsrg')}
+    {@const composed = exclude?.includes('composed')
+      ? []
+      : folder.songs.filter((song) => song.type === 'composed')}
+    {@const recorded = exclude?.includes('recorded')
+      ? []
+      : folder.songs.filter((song) => song.type === 'recorded')}
+    {@const vsrg = exclude?.includes('vsrg')
+      ? []
+      : folder.songs.filter((song) => song.type === 'vsrg')}
     <SongFolder
       backgroundColor={wellColor}
       headerColor={wellText}
@@ -508,32 +508,29 @@
       openRequest={openRequestFor(folder.songs)}
       {places}
     >
-      {#if !exclude?.includes('composed') && composed.length > 0}
-        <SongFolderContent title="Composed">
+      {#if composed.length > 0}
+        <SongFolderContent title={t('menu:composed')}>
           {#each composed as song (song.id)}
             {@render row(song)}
           {/each}
         </SongFolderContent>
       {/if}
-      {#if !exclude?.includes('recorded') && recorded.length > 0}
-        <SongFolderContent title="Recorded">
+      {#if recorded.length > 0}
+        <SongFolderContent title={t('menu:recorded')}>
           {#each recorded as song (song.id)}
             {@render row(song)}
           {/each}
         </SongFolderContent>
       {/if}
-      {#if !exclude?.includes('vsrg') && vsrg.length > 0}
-        <SongFolderContent title="Vsrg">
+      {#if vsrg.length > 0}
+        <SongFolderContent title={t('menu:vsrg')}>
           {#each vsrg as song (song.id)}
             {@render row(song)}
           {/each}
         </SongFolderContent>
       {/if}
-      <!-- QUIRK: this emptiness check ignores `exclude` - it looks at
-                 raw composed/recorded/vsrg counts, not whether those types are
-                 individually excluded above. A folder containing only an
-                 excluded type shows neither the type's content nor this empty
-                 message, leaving a blank body. Reproduced exactly. -->
+      <!-- Counts only the kinds this menu lists, so a folder holding nothing but an excluded kind
+           says it is empty rather than showing a blank body. -->
       {#if composed.length === 0 && recorded.length === 0 && vsrg.length === 0}
         <div class="folder-hint folder-hint-own">{t('menu:folder_empty')}</div>
       {/if}

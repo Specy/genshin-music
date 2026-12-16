@@ -31,7 +31,7 @@
   };
 
   function judgmentColor(type: VsrgPlayerHitType): string {
-    return `color-mix(in srgb, ${VSRG_SCORE_COLOR_MAP[type].trim()}, var(--vsrg-playfield-text) var(--vsrg-judgment-text-mix))`;
+    return `color-mix(in srgb, ${VSRG_SCORE_COLOR_MAP[type]}, var(--vsrg-playfield-text) var(--vsrg-judgment-text-mix))`;
   }
 
   type PopKeyframe = { offset: number; transform: string };

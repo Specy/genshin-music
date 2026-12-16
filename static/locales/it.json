@@ -256,6 +256,7 @@
     "play_song": "Riproduci brano",
     "invalid_song": "Brano non valido",
     "download_song": "Scarica il brano {{song_name}}",
+    "import_song": "Importa il brano {{song_name}}",
     "export_as_audio": "Esporta come audio",
     "audio_format_wav": "WAV",
     "audio_format_wav_description": "Qualità massima, file grande",
@@ -1132,7 +1133,7 @@
     "3-6-4": {
       "title": "Espansione della localizzazione cinese",
       "change-1": "Aggiunte le traduzioni in cinese (Hong Kong), cinese (Taiwan), giapponese e coreano",
-      "chance-2": "Migliorata la traduzione turca"
+      "change-2": "Migliorata la traduzione turca"
     },
     "3-6-3": {
       "title": "Nuovi strumenti (Genshin)",
@@ -2396,7 +2397,9 @@
     "report_not_sent": "Segnalazione non inviata",
     "cant_share": "Impossibile condividere il brano",
     "sharing_stopped": "Condivisione interrotta",
-    "sharing_not_stopped": "Condivisione non interrotta"
+    "sharing_not_stopped": "Condivisione non interrotta",
+    "midi_device_connected": "Dispositivo MIDI connesso",
+    "midi_device_disconnected": "Dispositivo MIDI disconnesso"
   },
   "storage": {
     "newer_title": "Questa versione non è aggiornata",

@@ -236,6 +236,17 @@ class SettingsService {
     updateMIDISettings(settings: MidiSettingsType) {
         localStorage.setItem(`${APP_NAME}_MIDI_Settings`, JSON.stringify(settings))
     }
+
+    /**
+     * Every page's settings back to their defaults (the error page's Reset settings): each page
+     * finds nothing stored and starts from its defaults the next time it loads. MIDI's settings
+     * stay, with the presets the person mapped to their own keyboard.
+     */
+    resetPageSettings() {
+        for (const page of ["Composer", "Player", "ZenKeyboard", "SheetVisualizer", "VsrgComposer", "VsrgPlayer"]) {
+            localStorage.removeItem(`${APP_NAME}_${page}_Settings`)
+        }
+    }
 }
 
 

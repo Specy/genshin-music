@@ -17,7 +17,6 @@ import { OrdinalSlots, spriteKind } from '$cmp/pixiSpriteSlots';
 import { makeScrollingRenderGroup, renewRenderGroup } from '$cmp/pixiRenderGroups';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
 import type { Theme } from '$core/theme/ThemeProvider.svelte';
-import { keyBinds } from '$stores/KeybindsStore.svelte';
 import { subscribeCurrentVsrgSong, vsrgPlayerStore } from '$stores/VsrgPlayerStore.svelte';
 import type {
   KeyboardKey,
@@ -645,9 +644,6 @@ export class VsrgPlayerRenderer {
     this.contextRecoveryDispose = null;
     // before the Application goes: a frame still pending would otherwise run against nothing
     this.frameLoop.destroy();
-    // QUIRK: resets the shared vsrgPlayerStore's keyboard layout to the 4-key mapping
-    // UNCONDITIONALLY, regardless of whether a 4-key or 6-key layout was active. Flagged, not fixed.
-    vsrgPlayerStore.setLayout(keyBinds.getVsrgKeybinds(4));
     vsrgPlayerStore.removeKeyboardListener({ id: 'vsrg-player-canvas' });
     this.currentSongDispose?.();
     this.themeDispose?.();

@@ -85,21 +85,10 @@ const serwist = new Serwist({
       handler: new NetworkOnly(),
     },
     {
-      // Catch-all: everything not explicitly forbidden.
-      matcher: ({ url }) => {
-        try {
-          if (forbiddenCachedItems(new URL(url))) return false;
-        } catch (e) {
-          console.error('Error caching', e);
-        }
-        return true;
-      },
-      handler: new NetworkFirst({ cacheName: RUNTIME_CACHE }),
-    },
-    {
-      // Audio. QUIRK: shadowed by the catch-all above, preserved as in the
-      // original worker. Reorder before the catch-all if CacheFirst-for-audio
-      // is actually intended.
+      // Audio: instrument samples, from the cache once fetched. Ahead of the catch-all, which
+      // matches everything and would otherwise answer first (the original worker had them the
+      // other way round, so every sample went to the network on each load). The runtime cache is
+      // per version and wiped on activate, so a sample changed in a new deploy is fetched again.
       matcher: ({ url }) => {
         try {
           if (forbiddenCachedItems(new URL(url))) return false;
@@ -110,6 +99,18 @@ const serwist = new Serwist({
         return false;
       },
       handler: new CacheFirst({ cacheName: RUNTIME_CACHE }),
+    },
+    {
+      // Catch-all: everything not explicitly forbidden.
+      matcher: ({ url }) => {
+        try {
+          if (forbiddenCachedItems(new URL(url))) return false;
+        } catch (e) {
+          console.error('Error caching', e);
+        }
+        return true;
+      },
+      handler: new NetworkFirst({ cacheName: RUNTIME_CACHE }),
     },
   ],
 });

@@ -372,6 +372,7 @@ export const i18n_en = {
     play_song: 'Play song',
     invalid_song: 'Invalid song',
     download_song: 'Download song {{song_name}}',
+    import_song: 'Import song {{song_name}}',
     export_as_audio: 'Export as audio',
     audio_format_wav: 'WAV',
     audio_format_wav_description: 'Highest quality, large file',
@@ -1412,10 +1413,7 @@ export const i18n_en = {
     '3-6-4': {
       title: 'Chinese localization expansion',
       'change-1': 'Added Chinese (Hong Kong), Chinese (Taiwan), Japanese and Korean translation',
-      // QUIRK: key typo'd "chance-2" instead of "change-2" - ChangelogRow.svelte looks up
-      // versions:<v>.change-N by index, so this entry is never resolved and this line never
-      // displays. Preserved as-is, not renamed.
-      'chance-2': 'Improved Turkish translation',
+      'change-2': 'Improved Turkish translation',
     },
     '3-6-3': {
       title: 'New instruments (Genshin)',
@@ -3325,6 +3323,8 @@ export const i18n_en = {
     cant_share: "Can't share this song",
     sharing_stopped: 'Sharing stopped',
     sharing_not_stopped: 'Sharing not stopped',
+    midi_device_connected: 'MIDI device connected',
+    midi_device_disconnected: 'MIDI device disconnected',
   },
   // The message over the App when it cannot read the songs (StorageGate.svelte). `newer_*`: this
   // tab runs an older version of the App than the one that last opened the songs on this device,

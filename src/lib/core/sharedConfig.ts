@@ -119,13 +119,11 @@ export const DEFAULT_VSRG_KEYS_MAP = {
 
 // old Config.ts:845-853 — `export const VSRG_SCORE_COLOR_MAP = {amazing: '#cff3e3', perfect:
 // '#d9af0a', great: '#358a55 ', good: '#380cc4', bad: '#dd8d46', miss: '#f24b5b', '': '#ffffff'}`.
-// Game-independent (VSRG scoring UI colors are shared) - Phase-4c Task 1. PRESERVED QUIRK: `great`'s
-// value has a trailing space baked into the hex string (`'#358a55 '`) - a pre-existing old-data
-// typo, kept byte-for-byte (flag, never silently fix).
+// Game-independent (VSRG scoring UI colors are shared) - Phase-4c Task 1.
 export const VSRG_SCORE_COLOR_MAP = {
     amazing: '#cff3e3',
     perfect: '#d9af0a',
-    great: '#358a55 ',
+    great: '#358a55',
     good: '#380cc4',
     bad: '#dd8d46',
     miss: '#f24b5b',

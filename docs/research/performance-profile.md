@@ -391,6 +391,9 @@ time recalculating style (1.66 s) as running script (1.59 s).
   - It is marked `QUIRK`, so this is the maintainer's decision, not a silent fix.
   - `_headers` also sets no cache policy for `/assets/audio/*`.
 
+  **Done (2026-12-16):** the audio rule now comes before the catch-all, so a sample is fetched once
+  per version and then answered from the cache. `_headers` is unchanged.
+
 ## Already done well — keep
 
 - **Composer renderer:** culls and pools columns, stops its ticker at rest, caps playback at 48 fps, and

@@ -16,6 +16,7 @@
   import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
   import { fileService } from '$core/Services/FileService';
   import { songService } from '$core/Services/SongService';
+  import { settingsService } from '$core/Services/SettingsService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import { serializeForDownload } from '$core/Songs/legacySheetExport';
   import { APP_NAME } from '$core/legacyConfig';
@@ -43,11 +44,7 @@
   };
 
   const resetSettings = () => {
-    // QUIRK: also removes `${APP_NAME}_Main_Settings`, a key nothing in this app ever writes
-    // to - a dead, permanent no-op removeItem. Reproduced byte-for-byte, not "fixed" to
-    // whatever the real settings key is.
-    localStorage.removeItem(`${APP_NAME}_Composer_Settings`);
-    localStorage.removeItem(`${APP_NAME}_Main_Settings`);
+    settingsService.resetPageSettings();
     logger.success(t('error:settings_reset_notice'));
   };
 

@@ -7,7 +7,7 @@
   import { emit, eventWord } from '$lib/telemetry';
   import { KeyTally, noteNamesWord, sendKeysPlayed } from '$cmp/pages/Player/playerTelemetry';
   import { SvelteSet } from 'svelte/reactivity';
-  import { t } from '$i18n/binding.svelte';
+  import { t, tInstrument } from '$i18n/binding.svelte';
   import { i18n } from '$i18n/i18n';
   import ZenKeypad from '$cmp/pages/ZenKeyboard/ZenKeypad.svelte';
   import ZenKeyboardMenu from '$cmp/pages/ZenKeyboard/ZenKeyboardMenu.svelte';
@@ -117,13 +117,9 @@
     // would kill the one still playing.
     const currentInstrument = instrument;
     async function load() {
-      // QUIRK: 'instruments.' + ... below is a literal dot, not the ':' namespace separator
-      // every other instrument-label lookup in this codebase uses - i18next resolves this
-      // as a literal key path instead of the `instruments` namespace, so the pill likely
-      // shows a raw untranslated key fragment. Preserved from old, not "fixed" to a colon.
       logger.showPill(
         i18n.t('zen_keyboard:loading_instrument', {
-          instrument: i18n.t('instruments.' + currentInstrument.name),
+          instrument: tInstrument(currentInstrument.name),
         }),
         { spinner: true }
       );

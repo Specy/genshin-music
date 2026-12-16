@@ -912,14 +912,17 @@
       }
       event.preventDefault();
       togglePlay();
-      if (settings.syncTabs.value) {
-        // QUIRK: broadcasts wasPlaying ? 'play' : 'stop'. The play/pause button's own
-        // onclick below broadcasts the opposite mapping for the same toggle gesture -
-        // both intentional and deliberately left inconsistent; do not unify them.
-        broadcastChannel?.postMessage?.(wasPlaying ? 'play' : 'stop');
-      }
+      syncTabsPlaying(!wasPlaying);
     }
   };
+
+  /**
+   * Tells the other composer tabs to play or stop with this one (the Sync tabs setting). The
+   * shortcut used to send the opposite of what this tab did, so stopping here started the others.
+   */
+  function syncTabsPlaying(playing: boolean) {
+    if (settings.syncTabs.value) broadcastChannel?.postMessage?.(playing ? 'play' : 'stop');
+  }
 
   function handleUnload(event: BeforeUnloadEvent) {
     // Leaving was asked about already, through the leave handler (a newer version loaded at a
@@ -3330,10 +3333,7 @@
       onclick={() => {
         const wasPlaying = playbackActive;
         togglePlay();
-        if (settings.syncTabs.value) {
-          // QUIRK: opposite ternary from handleShortcut's toggle_play broadcast - see that function.
-          broadcastChannel?.postMessage?.(wasPlaying ? 'stop' : 'play');
-        }
+        syncTabsPlaying(!wasPlaying);
       }}
       ariaLabel={playbackActive ? t('common:pause') : t('common:play')}
     >

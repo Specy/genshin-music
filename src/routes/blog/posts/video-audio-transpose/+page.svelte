@@ -6,12 +6,12 @@
 </script>
 
 <BaseBlogPost metadata={aiTransposeMetadata}>
-  <!-- QUIRK: this AppLink and the one below get no blog-link class and no target="_blank",
-         unlike every other post's links - preserved as-is, not a missed styling/target fix. -->
   <p class="blog-p">
     In the V3.3 release, a new experimental feature has been added that allows you to convert any
     video/audio into a sheet, by first converting it to MIDI, by using <AppLink
+      target="_blank"
       href="https://basicpitch.spotify.com/"
+      class="blog-link"
     >
       Spotify's Basic Pitch
     </AppLink>.

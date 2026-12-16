@@ -9,17 +9,16 @@ export default class AudioRecorder {
   constructor(audioContext: AudioContext) {
     this.audioContext = audioContext;
     this.node = audioContext.createMediaStreamDestination?.() ?? null;
-    // QUIRK: the two `this.node?.stream!` non-null assertions below are unsound on purpose -
-    // node is genuinely null when createMediaStreamDestination is unsupported. Preserves that
-    // pre-existing crash-on-unsupported-browser risk rather than adding a guard.
+    // Thrown, so that AudioProvider goes on without a recorder: there is no stream to record.
+    if (this.node === null) throw new Error('This browser cannot record what the app plays');
     if (!('MediaRecorder' in window)) {
       console.log('Audio recorder Polyfill');
       this.recorder = new (createAudioRecorderPolyfill(
         // @ts-expect-error window.webkitAudioContext (legacy Safari prefix) not in Window type definitions
         window.AudioContext || window.webkitAudioContext
-      ))(this.node?.stream!) as unknown as MediaRecorder; // eslint-disable-line @typescript-eslint/no-non-null-asserted-optional-chain
+      ))(this.node.stream) as unknown as MediaRecorder;
     } else {
-      this.recorder = new MediaRecorder(this.node?.stream!); // eslint-disable-line @typescript-eslint/no-non-null-asserted-optional-chain
+      this.recorder = new MediaRecorder(this.node.stream);
     }
   }
 

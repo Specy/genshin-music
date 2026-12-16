@@ -18,9 +18,6 @@
 
   // CSS (.song-row/.song-name/.song-buttons-wrapper/.song-button) lives in
   // global App.css; the only local rule is the spinner's rotation below.
-  //
-  // QUIRK: the aria-label below is hardcoded English, never run through
-  // i18n - a pre-existing gap, not something to translate as a "fix".
   let {
     onClick,
     importSong,
@@ -107,7 +104,7 @@
     <button
       class="song-button"
       onclick={download}
-      aria-label={`Import song ${data.name}`}
+      aria-label={t('menu:import_song', { song_name: data.name })}
       style="background-color:{ThemeProvider.layer('primary', 0.2).hex()};margin-right:0"
     >
       {#if fetching}

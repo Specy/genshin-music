@@ -248,6 +248,7 @@
     "play_song": "Putar lagu",
     "invalid_song": "Lagu tidak valid",
     "download_song": "Unduh lagu {{song_name}}",
+    "import_song": "Impor lagu {{song_name}}",
     "export_as_audio": "Ekspor sebagai audio",
     "audio_format_wav": "WAV",
     "audio_format_wav_description": "Kualitas tertinggi, file besar",
@@ -1124,7 +1125,7 @@
     "3-6-4": {
       "title": "Perluasan lokalisasi bahasa Tionghoa",
       "change-1": "Menambahkan terjemahan bahasa Tionghoa (Hong Kong), Tionghoa (Taiwan), Jepang, dan Korea",
-      "chance-2": "Meningkatkan terjemahan bahasa Turki"
+      "change-2": "Meningkatkan terjemahan bahasa Turki"
     },
     "3-6-3": {
       "title": "Instrumen baru (Genshin)",
@@ -2334,7 +2335,9 @@
     "report_not_sent": "Laporan gagal dikirim",
     "cant_share": "Lagu ini tidak bisa dibagikan",
     "sharing_stopped": "Berhenti dibagikan",
-    "sharing_not_stopped": "Gagal berhenti membagikan"
+    "sharing_not_stopped": "Gagal berhenti membagikan",
+    "midi_device_connected": "Perangkat MIDI terhubung",
+    "midi_device_disconnected": "Perangkat MIDI terputus"
   },
   "storage": {
     "newer_title": "Versi ini sudah usang",

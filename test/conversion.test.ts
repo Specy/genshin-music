@@ -75,11 +75,16 @@ describe('cross-game import conversion', () => {
     it.runIf(APP_NAME === 'Genshin')('Sky vsrg song converts via parseSong', () => {
         const parsed = songService.parseSong(JSON.parse(JSON.stringify(SKY_VSRG_PAYLOAD)))
         expectGolden('vsrg-conversion-v3', parsed.serialize())
-        const preV2Output = readFixture('vsrg-conversion')
+        //the converted song is the running game's, as composed and recorded conversions are
+        expect(parsed.data.appName).toBe('Genshin')
+        //the older records kept the exporting game's name in data.appName, which conversion no
+        //longer does: the notes and tracks are what these compare
+        const asConverted = <T extends {data: object}>(record: T): T => ({...record, data: {...record.data, appName: 'Genshin'}})
+        const preV2Output = asConverted(readFixture('vsrg-conversion'))
         expect(JSON.parse(JSON.stringify(VsrgSong.deserialize(preV2Output).serialize())))
             .toEqual(JSON.parse(JSON.stringify(parsed.serialize())))
         //ADR-0007: and the same against the PRE-FLIP v2 record of this conversion
-        expect(JSON.parse(JSON.stringify(VsrgSong.deserialize(readFixture('vsrg-conversion-v2')).serialize())))
+        expect(JSON.parse(JSON.stringify(VsrgSong.deserialize(asConverted(readFixture('vsrg-conversion-v2'))).serialize())))
             .toEqual(JSON.parse(JSON.stringify(parsed.serialize())))
     })
 
@@ -160,7 +165,7 @@ describe('cross-game import conversion', () => {
         payload.tracks[0].hitObjects = [[0, 500, 0, [60, 79]]]
         const parsed = songService.parseSong(payload) as VsrgSong
         expect(parsed.tracks[0].instrument.name).toBe('HarmonicKey')
-        //unlike the legacy quirk, the new-format path rewrites appName (converts once)
+        //the new-format path rewrites appName too (converts once)
         expect(parsed.data.appName).toBe('Genshin')
         expect(parsed.tracks[0].hitObjects[0].notes).toEqual([60, 79])
     })

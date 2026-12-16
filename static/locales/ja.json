@@ -248,6 +248,7 @@
     "play_song": "曲を再生",
     "invalid_song": "無効な曲",
     "download_song": "曲 {{song_name}} をダウンロード",
+    "import_song": "曲 {{song_name}} をインポート",
     "export_as_audio": "オーディオとしてエクスポート",
     "audio_format_wav": "WAV",
     "audio_format_wav_description": "最高音質、大きいファイル",
@@ -1124,7 +1125,7 @@
     "3-6-4": {
       "title": "翻訳テキスト更新",
       "change-1": "中国の台湾地区と中国の香港特別行政区の繁体字中国語翻訳を追加",
-      "chance-2": "トルコ語翻訳を改善しました"
+      "change-2": "トルコ語翻訳を改善しました"
     },
     "3-6-3": {
       "title": "原神 新しい楽器",
@@ -2334,7 +2335,9 @@
     "report_not_sent": "報告を送信できませんでした",
     "cant_share": "この曲は共有できません",
     "sharing_stopped": "共有をやめました",
-    "sharing_not_stopped": "共有をやめられませんでした"
+    "sharing_not_stopped": "共有をやめられませんでした",
+    "midi_device_connected": "MIDIデバイスが接続されました",
+    "midi_device_disconnected": "MIDIデバイスの接続が切れました"
   },
   "storage": {
     "newer_title": "このバージョンは古くなっています",

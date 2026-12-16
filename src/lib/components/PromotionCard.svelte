@@ -35,9 +35,8 @@
 
   let visible = $state(false);
 
-  // QUIRK: the promotion never shows on a user's very first visit -
-  // `viewedPromotionsBefore` starts false, so `visible` stays false
-  // regardless of `promotionId` until a second visit.
+  // Never on a person's very first visit, on purpose: `viewedPromotionsBefore` is set on the
+  // first visit and the promotion shows from the second, so a newcomer meets the app first.
   onMount(() => {
     const viewedPromotionsBefore = Boolean(
       localStorage.getItem(`${APP_NAME}_viewed_promotions_before`)

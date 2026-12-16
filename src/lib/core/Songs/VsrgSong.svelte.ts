@@ -668,9 +668,10 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      *
      * `importInto` is the legacy-cross-game target (see ComposedSong.deserialize): reproduces the
      * historic toGenshin() — every track forced to DunDun, indices remapped through
-     * the target's frozen importPositions before id-ification. QUIRK preserved:
-     * unlike composed/recorded, cross-game vsrg conversion does NOT rewrite
-     * data.appName — a converted vsrg song keeps the exporting game's appName.
+     * the target's frozen importPositions before id-ification. Like composed/recorded, the
+     * converted song's data.appName becomes the target game: the historic converter left the
+     * exporting game's there, so the song read as foreign again on every load and was filed
+     * under that game.
      */
     static deserialize(obj: SerializedVsrgSong, importInto?: LegacyAppName): VsrgSong {
         //before anything is decoded: the version collapse below reads ANY unrecognised version as
@@ -693,10 +694,11 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         //field was introduced WITH v2, so a legacy vsrg song carries none at all
         const version = obj.version === 3 ? 3 : obj.version === 2 ? 2 : 1
         if (version === 1) {
-            //`song.data.appName` is still the SOURCE here even after conversion — this path keeps
-            //the appName-preservation quirk documented above — so it is what keys the remap
+            //captured BEFORE the rewrite below: the remap is keyed by the game whose index space
+            //the file speaks, and `song.data.appName` stops being that the moment it is retargeted
             const sourceAppName = song.data.appName
             const crossGame = importInto !== undefined && sourceAppName !== importInto
+            if (crossGame) song.data.appName = importInto
             const appName = crossGame
                 ? importInto
                 : (isLegacyAppName(sourceAppName) ? sourceAppName : APP_NAME)
@@ -788,13 +790,12 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         this.#asStep('setAudioSong', NO_PLACE, () => this.#installAudioSong(song))
     }
 
-    /**
-     * QUIRK preserved: clearing the background song clears the id but leaves the modifiers it
-     * created, so the panel keeps showing that song's track list until another one is picked.
-     */
+    /** Clearing the background song clears the track modifiers built from its instruments too. */
     #installAudioSong(song: Song | null) {
         if (song === null) {
+            if (this.audioSongId === null) return
             this.#writeField('audioSongId', null)
+            this.#writeArray('trackModifiers', [])
             return
         }
         if (this.audioSongId === song.id) return
@@ -856,10 +857,9 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      * instrument's defaults - ADR-0018; target default when unmapped) and nothing else —
      * Note Numbers pass through untouched, and the ones the matched instrument cannot voice
      * strand rather than octave-folding into range (ADR-0011, the same rule composed and
-     * recorded conversion now follow). Unlike the legacy path, which keeps the historic
-     * appName-preservation quirk, data.appName IS rewritten here, so the song converts once
-     * instead of on every load. Legacy v1 files never reach this: their conversion happens
-     * inside deserialize(importInto).
+     * recorded conversion now follow). data.appName is rewritten, as the legacy path does too,
+     * so the song converts once instead of on every load. Legacy v1 files never reach this:
+     * their conversion happens inside deserialize(importInto).
      */
     toOtherGame(target: ConversionGame) {
         //everything below mutates the CLONE, which nobody is watching yet - the same contract

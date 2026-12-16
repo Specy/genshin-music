@@ -18,10 +18,9 @@
   // client-side hydration (browser true, the actual query string).
   const searchParams = browser ? new URL(window.location.href).searchParams : null;
   const songId = searchParams?.get('songId') ?? null;
-  // QUIRK: Boolean(...) on a URLSearchParams value means any non-empty string is truthy,
-  // including the literal string "false" - so ?showMidi=false still opens the MIDI importer.
-  // Preserved verbatim, not "fixed", matching old's identical behavior.
-  const showMidi = Boolean(searchParams?.get('showMidi'));
+  // ?showMidi=true is what the import hand-off sends (ComposerImportRoute); any other value, "false"
+  // among them, leaves the MIDI importer closed.
+  const showMidi = searchParams?.get('showMidi') === 'true';
 
   onMount(() => {
     setPageVisited('composer');

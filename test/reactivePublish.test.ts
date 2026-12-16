@@ -1342,10 +1342,9 @@ const VSRG_CASES: VsrgPublishCase[] = [
     },
     {
         name: 'setAudioSong',
-        //QUIRK preserved: clearing the background song clears the id but leaves the modifiers it
-        //created, so the panel keeps showing that song's track list until another one is picked
+        //and the track modifiers built from its instruments with it
         label: 'cleared',
-        publishes: ['audioSongId'],
+        publishes: ['audioSongId', 'trackModifiers'],
         setup: song => song.setAudioSong(audioSong()),
         run: song => song.setAudioSong(null),
     },
@@ -1458,9 +1457,8 @@ const VSRG_CASES: VsrgPublishCase[] = [
     },
     {
         name: 'setBackgroundSong',
-        //setAudioSong's quirk kept: the modifiers of the song that was there stay
         label: 'cleared',
-        publishes: ['audioSongId'],
+        publishes: ['audioSongId', 'trackModifiers'],
         setup: song => song.setAudioSong(audioSong()),
         run: song => void song.setBackgroundSong(null),
     },

@@ -36,6 +36,7 @@
   import Separator from '$cmp/Separator.svelte';
   import AppLink from '$cmp/AppLink.svelte';
   import IconWandMagicSparkles from '~icons/fa6-solid/wand-magic-sparkles';
+  import type { VsrgSongKeys } from '$core/types';
 
   let {
     data,
@@ -53,6 +54,8 @@
       // under the chart (null when there is none). Not `audioSong.id` - `audioSong` is the
       // flattening the page keeps for playback, and a composed background's carries no id.
       audioSongId: string | null;
+      /** The open chart's key count, for the keys the Help panel lists. */
+      keyCount: VsrgSongKeys;
     };
     functions: {
       setAudioSong: (song: SerializedSong | null) => void;
@@ -181,7 +184,7 @@
   {#snippet panel()}
     <MenuPanelWrapper surface="vsrg-composer.menu">
       <MenuPanel id="Help">
-        <VsrgComposerHelp />
+        <VsrgComposerHelp keyCount={data.keyCount} />
       </MenuPanel>
       <MenuPanel id="Songs">
         <SongMenu

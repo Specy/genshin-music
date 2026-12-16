@@ -252,6 +252,7 @@
     "play_song": "Şarkıyı oynat",
     "invalid_song": "Geçersiz Şarkı",
     "download_song": "{{song_name}} isimli müziği indir",
+    "import_song": "{{song_name}} isimli müziği içe aktar",
     "export_as_audio": "Ses olarak dışa aktar",
     "audio_format_wav": "WAV",
     "audio_format_wav_description": "En yüksek kalite, büyük dosya",
@@ -1128,7 +1129,7 @@
     "3-6-4": {
       "title": "Çince yerelleştirmenin genişletilmesi",
       "change-1": "Çince (Hong Kong), Çince (Tayvan), Japonca ve Korece çeviri eklendi",
-      "chance-2": "Türkçe çeviri iyileştirildi"
+      "change-2": "Türkçe çeviri iyileştirildi"
     },
     "3-6-3": {
       "title": "Yeni enstrümanlar (Genshin)",
@@ -2365,7 +2366,9 @@
     "report_not_sent": "Bildirim gönderilemedi",
     "cant_share": "Bu şarkı paylaşılamıyor",
     "sharing_stopped": "Paylaşım durduruldu",
-    "sharing_not_stopped": "Paylaşım durdurulamadı"
+    "sharing_not_stopped": "Paylaşım durdurulamadı",
+    "midi_device_connected": "MIDI cihazı bağlandı",
+    "midi_device_disconnected": "MIDI cihazının bağlantısı kesildi"
   },
   "storage": {
     "newer_title": "Bu sürüm güncel değil",

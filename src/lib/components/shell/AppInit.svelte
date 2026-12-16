@@ -352,13 +352,11 @@
     };
   });
 
-  // QUIRK: the two toast messages below are hardcoded English, not run
-  // through i18n - not something to translate as a "fix".
   onMount(() => {
     let sources = MIDIProvider.inputs;
     const cb = (inputs: MIDIInput[]) => {
-      if (sources.length > inputs.length) logger.warn('MIDI device disconnected');
-      else if (inputs.length > 0) logger.warn('MIDI device connected');
+      if (sources.length > inputs.length) logger.warn(t('toast:midi_device_disconnected'));
+      else if (inputs.length > 0) logger.info(t('toast:midi_device_connected'));
       sources = inputs;
     };
     MIDIProvider.addInputsListener(cb);

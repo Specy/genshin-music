@@ -1,11 +1,3 @@
-<script module lang="ts">
-  // QUIRK: the trailing } in this string is deliberate, not a typo - it makes the "zen-keyboard"
-  // token never match the :global(.zen-keyboard) rule at the bottom of this file, so that rule's
-  // margin never applies. Reproduces old's own dead-styling bug (a stray brace outside its
-  // original CSS-Modules interpolation) faithfully. Flagged, not fixed.
-  const cssBase = `keyboard zen-keyboard}`;
-</script>
-
 <script lang="ts">
   import { onMount } from 'svelte';
   import { noteLabel } from '$cmp/NoteLabel.svelte';
@@ -68,7 +60,7 @@
 <ShapeKeyboard
   shape={instrument.shape}
   notes={zenKeyboardStore.keyboard}
-  class={cssBase + (noteNameType === '1 2 3' ? ' jianpu-mode' : '')}
+  class={'keyboard zen-keyboard' + (noteNameType === '1 2 3' ? ' jianpu-mode' : '')}
   style="transform:scale({scale / 100}) translateY({verticalOffset}px);margin-top:unset"
 >
   {#snippet button(note, button)}
@@ -84,9 +76,3 @@
     />
   {/snippet}
 </ShapeKeyboard>
-
-<style>
-  :global(.zen-keyboard) {
-    margin: auto 0;
-  }
-</style>
