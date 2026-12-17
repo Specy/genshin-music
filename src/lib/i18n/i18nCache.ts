@@ -58,7 +58,7 @@ export class I18nCache {
     try {
       return (await this.#store().findOne({ id })) ?? null;
     } catch (error) {
-      console.error('i18n: the locale kept was not read', error);
+      console.warn('i18n: the locale kept was not read', error);
       return null;
     }
   }
@@ -68,7 +68,7 @@ export class I18nCache {
       if (replacing) await this.#store().update({ id: locale.id }, locale);
       else await this.#store().insert(locale);
     } catch (error) {
-      console.error('i18n: the locale was not kept', error);
+      console.warn('i18n: the locale was not kept', error);
     }
   }
 
@@ -79,7 +79,7 @@ export class I18nCache {
       const locale: AppI18N = await response.json();
       return locale;
     } catch (error) {
-      console.error(error);
+      console.warn(error);
       return null;
     }
   }

@@ -190,6 +190,49 @@ describe('MIDI parser file ownership', () => {
     expect(mocks.hidePill).toHaveBeenCalledTimes(3);
     expect(loadSong).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects non-MIDI, zero-track, and empty-track MIDI files without logging console.error', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // Non-MIDI bytes (e.g. a renamed text or JSON file).
+      const notMidi = new TextEncoder().encode('not a midi file at all').buffer as ArrayBuffer;
+      pick(picker(), fileWithBytes('notes.txt', notMidi));
+      await vi.waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
+
+      // Valid SMF header declaring 0 tracks (crashes @tonejs/midi Header constructor if passed in).
+      const zeroTrackMidi = new Uint8Array([
+        0x4d, 0x54, 0x68, 0x64,
+        0x00, 0x00, 0x00, 0x06,
+        0x00, 0x00,
+        0x00, 0x00,
+        0x00, 0x60,
+      ]).buffer as ArrayBuffer;
+      pick(picker(), fileWithBytes('empty.mid', zeroTrackMidi));
+      await vi.waitFor(() => expect(mocks.warn).toHaveBeenCalledTimes(1));
+
+      // SMF header declaring 1 track with an empty MTrk chunk: splitTracks returns [],
+      // triggering @tonejs/midi's `tracks[0].forEach` TypeError.
+      const emptyTrackChunkMidi = new Uint8Array([
+        0x4d, 0x54, 0x68, 0x64,
+        0x00, 0x00, 0x00, 0x06,
+        0x00, 0x00,
+        0x00, 0x01,
+        0x00, 0x60,
+        0x4d, 0x54, 0x72, 0x6b,
+        0x00, 0x00, 0x00, 0x00,
+      ]).buffer as ArrayBuffer;
+      pick(picker(), fileWithBytes('empty-chunk.mid', emptyTrackChunkMidi));
+      await vi.waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(2));
+
+      expect(loadSong).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
 });
 
 describe('MIDI track numerical controls', () => {

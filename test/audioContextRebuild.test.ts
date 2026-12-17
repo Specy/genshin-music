@@ -692,7 +692,7 @@ describe('Instrument loads shared on one context', () => {
         return { arrayBuffer: async () => new ArrayBuffer(8) };
       })
     );
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const loads = [
       first.load(context as unknown as BaseAudioContext),
@@ -717,7 +717,7 @@ describe('Instrument loads shared on one context', () => {
     expect(fetch).toHaveBeenCalledTimes(retry.notes.length);
     expect(retry.buffers).not.toBe(first.buffers);
     [first, second, retry].forEach((instrument) => instrument.dispose());
-    error.mockRestore();
+    warn.mockRestore();
   });
 });
 
@@ -766,7 +766,7 @@ describe('reverb decoding on the engines the callback form exists for', () => {
       return replacement;
     });
     window.AudioContext = globalThis.AudioContext;
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const provider = new AudioProviderClass(FAST);
     provider.audioContext = original as unknown as AudioContext;
@@ -774,6 +774,6 @@ describe('reverb decoding on the engines the callback form exists for', () => {
     // A reverb that cannot decode must not hang the rebuild - the dry path still works.
     await expect(provider.rebuildContext()).resolves.not.toBe(null);
     expect(provider.reverbNode).toBe(null);
-    error.mockRestore();
+    warn.mockRestore();
   });
 });

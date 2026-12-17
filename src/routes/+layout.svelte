@@ -159,7 +159,7 @@
     console.error(error);
     logger.error(t('logs:error_with_the_app'));
     if (window.location.hostname === 'localhost') {
-      console.error('Prevent localhost redirect');
+      console.warn('Prevent localhost redirect');
       reset();
       return;
     }

@@ -252,7 +252,7 @@ export class AudioProviderClass {
         this.reverbVolumeNode = gainNode;
       })
       .catch((error) => {
-        console.error(error);
+        console.warn(error);
       })
       .finally(() => {
         if (this.reverbLoading === loading) this.reverbLoading = null;

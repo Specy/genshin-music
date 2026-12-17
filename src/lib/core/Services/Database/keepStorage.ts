@@ -46,7 +46,7 @@ function ask(): Promise<boolean | null> {
             return persisted
         })
         .catch(error => {
-            console.error(error)
+            console.warn(error)
             return false
         })
         .finally(() => {

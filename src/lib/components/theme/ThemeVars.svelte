@@ -238,7 +238,7 @@
     try {
       localStorage.setItem(themeCopyKey(APP_NAME), JSON.stringify(copy));
     } catch (error) {
-      console.error('theme: the copy for the first paint was not kept', error);
+      console.warn('theme: the copy for the first paint was not kept', error);
     }
     removeThemeCopy(document);
   });

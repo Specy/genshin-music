@@ -120,7 +120,7 @@
           },
         });
       } catch (error) {
-        console.error(error);
+        console.warn(error);
       }
     }
 
@@ -201,7 +201,7 @@
               await fileService.importAndLog(parsedFile).catch(() => {});
             }
           } catch (e) {
-            console.error(e);
+            console.warn(e);
             logger.error(
               t('toast:file_not_imported'),
               t('logs:error_importing_file', { file_name: file.name })

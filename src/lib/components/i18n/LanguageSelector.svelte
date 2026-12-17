@@ -65,7 +65,7 @@
         return nameGenerator.of(locale) ?? namesMap[locale];
       }
     } catch (e) {
-      console.error(e);
+      console.warn(e);
     }
     return namesMap[locale];
   }

@@ -107,7 +107,7 @@
   }
 
   function logImportError(error?: unknown) {
-    if (error) console.error(error);
+    if (error) console.warn(error);
     logger.error(t('toast:theme_not_imported'), t('theme:error_importing_theme'));
   }
 

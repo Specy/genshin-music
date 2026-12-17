@@ -47,7 +47,7 @@
       await navigator.clipboard.writeText(new URL(resolve('/'), window.location.href).href);
       logger.success(t('donate:link_copied'));
     } catch (error) {
-      console.error('donate: the link was not copied', error);
+      console.warn('donate: the link was not copied', error);
       logger.error(t('library_song:link_not_copied'));
     }
   }

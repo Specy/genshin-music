@@ -996,7 +996,7 @@ export function fetchAudioBuffer(
       // cover - must settle too: unsettled, it left `load()` pending forever, and with it the
       // Player's instrument queue and any audio export waiting on it.
       .catch((e) => {
-        console.error(e);
+        console.warn(e);
         rej();
       });
   });

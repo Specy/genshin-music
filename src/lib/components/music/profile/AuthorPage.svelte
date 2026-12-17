@@ -384,7 +384,7 @@
       await navigator.clipboard.writeText(address);
       logger.success(t('profile:link_copied'));
     } catch (error) {
-      console.error('profile: the link was not copied', error);
+      console.warn('profile: the link was not copied', error);
       logger.error(t('profile:link_not_copied'));
     }
   }

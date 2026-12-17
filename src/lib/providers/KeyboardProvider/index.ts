@@ -71,7 +71,7 @@ export class KeyboardProviderClass {
           .catch(() => {});
       }
     } catch (e) {
-      console.error(e);
+      console.warn(e);
     }
   };
   destroy = () => {

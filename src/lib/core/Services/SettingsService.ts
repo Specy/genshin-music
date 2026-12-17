@@ -89,7 +89,7 @@ class SettingsService {
         try {
             stored = JSON.parse(localStorage?.getItem(keyName) || 'null')
         } catch (e) {
-            console.error(e)
+            console.warn(e)
         }
         if (typeof stored !== 'object' || stored === null) {
             return {data: reconcileSettings(baseSettings.data, undefined), hadUpdate: false}
@@ -182,7 +182,7 @@ class SettingsService {
                 return MIDISettings
             }
         } catch (e) {
-            console.error(e)
+            console.warn(e)
             return MIDISettings
         }
     }

@@ -59,7 +59,7 @@
       copied = address;
       logger.success(t('library_song:link_copied'));
     } catch (error) {
-      console.error('music: the link was not copied', error);
+      console.warn('music: the link was not copied', error);
       // Selected, so that the person copies it themselves.
       field?.focus();
       field?.select();

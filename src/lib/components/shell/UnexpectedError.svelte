@@ -35,7 +35,7 @@
         copyTimer = null;
       }, 2500);
     } catch (error) {
-      console.error('error page: could not copy error details', error);
+      console.warn('error page: could not copy error details', error);
     }
   }
 </script>

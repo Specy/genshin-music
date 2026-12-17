@@ -151,6 +151,17 @@
     `background-color:${ThemeProvider.layer('primary', 0.2).toString()};color:${ThemeProvider.getText('primary').toString()}`
   );
 
+  /**
+   * Checks for a Standard MIDI File header (`MThd`, 14 bytes minimum) and returns its declared
+   * track count, or `null` when the bytes do not begin with a MIDI header.
+   */
+  function readMidiHeaderTrackCount(data: ArrayBuffer): number | null {
+    if (data.byteLength < 14) return null;
+    const view = new DataView(data);
+    if (view.getUint32(0, false) !== 0x4d546864) return null;
+    return view.getUint16(10, false);
+  }
+
   async function handleFile(files: FileElement<File>[]) {
     if (files.length === 0) return;
     // FilePicker's `file` mode calls us at selection time. Reading the bytes here, after claiming
@@ -181,10 +192,34 @@
       if (!ownsFileRequest(generation)) return;
       const file = { data, file: pickedFile.file };
       if (kind === 'midi') {
+        const declaredTracks = readMidiHeaderTrackCount(file.data);
+        if (declaredTracks === null) {
+          settled(false);
+          logger.hidePill();
+          logger.error(t('toast:file_not_opened'));
+          return;
+        }
+        if (declaredTracks === 0) {
+          settled(false);
+          logger.hidePill();
+          logger.warn(t('composer:midi_parser.there_are_no_notes'));
+          return;
+        }
         // Parse and conversion below are synchronous: let the pill reach the screen first.
         await afterNextPaint();
         if (!ownsFileRequest(generation)) return;
-        const midi = new MidiConstructor(file.data);
+        let midi: Midi;
+        try {
+          midi = new MidiConstructor(file.data);
+        } catch (e) {
+          // Malformed or empty-track MIDI files are user input, not an app bug: warn locally
+          // instead of console.error so they do not ship as Error Reports.
+          console.warn(e);
+          settled(false);
+          logger.hidePill();
+          logger.error(t('toast:file_not_opened'));
+          return;
+        }
         if (!ownsFileRequest(generation)) return;
         settled(mandleMidiFile(midi, name, generation));
       } else {

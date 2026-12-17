@@ -259,7 +259,7 @@ export async function shareSong(address: string): Promise<void> {
     emit('library.song.shared');
     logger.success(t('library_song:link_copied'));
   } catch (error) {
-    console.error('library: the link was not copied', error);
+    console.warn('library: the link was not copied', error);
     logger.error(t('library_song:link_not_copied'));
   }
 }

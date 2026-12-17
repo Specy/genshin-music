@@ -198,7 +198,7 @@ export class FileService {
             logger.error(i18n.t("logs:n_things_failed_to_import", {n: result.errors.length}))
             // The shape, not the file: it's what tells an unsupported format apart, and a whole
             // song would fill the error log (which truncates each entry) with notes.
-            console.error("failed to import: ", result.errors.map(e => ({
+            console.warn("failed to import: ", result.errors.map(e => ({
                 error: e.error,
                 file: describeShape(e.file)
             })))
@@ -292,7 +292,7 @@ export class FileService {
                     ])
                     own = ownMidi.songFromOwnMidi(new MidiConstructor(await file.arrayBuffer()), file.name)
                 } catch (e) {
-                    console.error(e)
+                    console.warn(e)
                     logger.error(i18n.t('toast:file_not_imported'), i18n.t('composer:midi_parser.error_is_file_midi'))
                     continue
                 }
@@ -311,7 +311,7 @@ export class FileService {
             try {
                 data = JSON.parse(await file.text())
             } catch (e) {
-                console.error(e)
+                console.warn(e)
                 logger.error(i18n.t('toast:file_not_imported'), i18n.t('logs:error_importing_invalid_format'))
                 continue
             }
