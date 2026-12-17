@@ -11,8 +11,8 @@
    * starts a listen, which the Player's page has no mini player to stop. Download takes it into the
    * person's songs. A song plays once loaded only if the person still wants it (playLoaded).
    * The library is read only once the tab is open. Placed behind the switch (MusicPart, in
-   * PlayerMenu.svelte), which shows its rows' shapes while the switch starts and the old tab only
-   * in a build where it stays off (musicComing). The Sheet Visualizer has the same
+   * PlayerMenu.svelte), which shows its rows' shapes while the switch starts and hides the tab
+   * when the switch stays off (musicComing). The Sheet Visualizer has the same
    * tab, its songs' sheets shown in the place of playing them (`picked`, `openedAs`).
    */
   import { onMount, untrack, type Component } from 'svelte';

@@ -20,9 +20,7 @@ export const PLAYER_EVENTS = [
   'player.song.deleted',
   /** A song is downloaded as a sheet file from the Player's song list. */
   'player.song.downloaded',
-  /** The Player's search of shared songs answers; value = how many songs it found (never the text searched). */
-  'player.song.searched',
-  /** A song is given to the Player by a press; detail = where from: own (a row of the Songs panel), library-tab (the Player's Song Library tab), search (the old shared-songs search), library (the person's song opened from the Song Library), library-unsaved (a Published Song played from the Song Library without keeping it). */
+  /** A song is given to the Player by a press; detail = where from: own (a row of the Songs panel), library-tab (the Player's Song Library tab), library (the person's song opened from the Song Library), library-unsaved (a Published Song played from the Song Library without keeping it). */
   'player.song.opened',
   /** A session (above) ends; detail = the mode it ran longest in, value = seconds it ran (unpaused, page shown), value2 = runs that reached their end, value3 = keys pressed during it. */
   'player.session.ended',

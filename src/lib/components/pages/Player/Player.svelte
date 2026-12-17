@@ -969,7 +969,6 @@
 />
 <PlayerMenu
   functions={{
-    addSong,
     removeSong,
     handleSettingChange,
     changeVolume,

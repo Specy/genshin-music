@@ -725,11 +725,10 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
         clone.bpm = this.bpm
         clone.pitch = this.pitch
         //`reverb` and `timestamp` used to be dropped here. reverb is real data loss: clone() is
-        //what toOtherGame() converts through, what the library row's "duplicate song" saves and
-        //what LibrarySearchedSong re-imports a cached song with, so a song saved with reverb on
-        //came back out with it off (see ComposedSong.clone, same bug). `timestamp` is never
-        //serialized, but a clone claiming a different recording start than the song it copied is a
-        //trap for the next reader of this method, not a saving.
+        //what toOtherGame() converts through and what the library row's "duplicate song" saves, so
+        //a song saved with reverb on came back out with it off (see ComposedSong.clone, same bug).
+        //`timestamp` is never serialized, but a clone claiming a different recording start than the
+        //song it copied is a trap for the next reader of this method, not a saving.
         clone.reverb = this.reverb
         clone.timestamp = this.timestamp
         clone.instruments = this.instruments.map(ins => ins.clone())

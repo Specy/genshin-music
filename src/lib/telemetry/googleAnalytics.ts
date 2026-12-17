@@ -79,8 +79,6 @@ export function toGoogle(
         : null;
     case 'sheet.visualized':
       return ['song_event', { type: 'visualize' }];
-    case 'player.song.searched':
-      return ['song_search', {}];
     default:
       return null;
   }

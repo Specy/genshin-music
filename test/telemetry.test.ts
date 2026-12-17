@@ -249,7 +249,6 @@ describe('Google Analytics', () => {
     ['player.song.played', { detail: 'practice' }, ['song_event', { type: 'practice' }]],
     ['player.song.played', { detail: 'approaching' }, ['song_event', { type: 'approaching' }]],
     ['sheet.visualized', {}, ['song_event', { type: 'visualize' }]],
-    ['player.song.searched', { value: 3 }, ['song_search', {}]],
   ];
 
   it.each(legacy)('sends %s %o under its old name', (name, extra, output) => {
@@ -460,7 +459,7 @@ describe('the Collector sink', () => {
     const { sink, posts } = collector(() => null);
     setSinks([sink]);
     emit('player.song.played', { detail: 'practice' });
-    emit('player.song.searched', { value: 4 });
+    emit('player.recording.saved', { value: 4 });
     sink.flush?.();
     expect(posts).toHaveLength(1);
     const [{ url, body }] = posts;
@@ -471,7 +470,7 @@ describe('the Collector sink', () => {
       context: { game: 'genshin', language: 'zh-hk', plan: 'free', signedIn: false },
       events: [
         { name: 'player.song.played', detail: 'practice', seq: 0, at: expect.any(Number), screen: 'player' },
-        { name: 'player.song.searched', value: 4, seq: 1, at: expect.any(Number), screen: 'player' },
+        { name: 'player.recording.saved', value: 4, seq: 1, at: expect.any(Number), screen: 'player' },
       ],
     });
   });

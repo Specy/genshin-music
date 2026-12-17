@@ -16,9 +16,6 @@
   import { composerImporter } from '$stores/ComposerImportRoute';
   import { fileService } from '$core/Services/FileService';
   import { storageIsKept } from '$core/Services/Database/keepStorage';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
-  import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
-  import type { RecordedSong } from '$core/Songs/RecordedSong';
   import type { SongStorable, SongType } from '$core/Songs/Song.svelte';
   import type {
     SettingInstrumentSettingsUpdate,
@@ -53,13 +50,11 @@
   import { hasTooltip } from '$cmp/utility/tooltip';
   import HelpTab from '$cmp/pages/HelpTab/HelpTab.svelte';
   import DonateButton from '$cmp/DonateButton.svelte';
-  import LibrarySearchedSong, { type SearchedSongType } from '$cmp/LibrarySearchedSong.svelte';
   import MusicPart from '$cmp/music/MusicPart.svelte';
   import LibraryPlaceholder from '$cmp/music/library/LibraryPlaceholder.svelte';
   import { music, musicComing } from '$lib/music/switch.svelte';
 
   type MenuFunctions = {
-    addSong: (song: RecordedSong | ComposedSong) => void;
     removeSong: (name: string, id: string) => void;
     renameSong: (newName: string, id: string) => void;
     handleSettingChange: (override: SettingUpdate) => void;
@@ -109,14 +104,14 @@
   $effect(() => {
     if (!isOpen || selectedMenu !== 'Songs') activeReveal = null;
   });
-  // The Library tab is the Song Library's from the first frame in a build that can turn the switch
-  // on; the old library's search only where it stays off.
   const libraryComing = $derived(musicComing());
-  let searchInput = $state('');
-  let searchedSongs: SearchedSongType[] = $state([]);
-  let searchStatus = $state('');
+  const libraryAvailable = $derived(music.on || libraryComing);
   let isPersistentStorage = $state(false);
   let wrapperEl: HTMLDivElement | undefined = $state();
+
+  $effect(() => {
+    if (!libraryAvailable && selectedMenu === 'Library') selectedMenu = 'Songs';
+  });
 
   $effect(() => {
     if (!wrapperEl) return;
@@ -140,38 +135,10 @@
     });
   });
 
-  function clearSearch() {
-    searchInput = '';
-    searchStatus = '';
-    searchedSongs = [];
-  }
-
-  async function searchSongs() {
-    if (searchStatus === 'Searching...') return;
-    if (searchInput.trim().length === 0) {
-      searchStatus = t('logs:no_empty_name');
-      return;
-    }
-    searchStatus = 'Searching...';
-    const fetchedSongs = await fetch(
-      'https://sky-music.herokuapp.com/api/songs?search=' + encodeURI(searchInput)
-    ).then((res) => res.json());
-    if (fetchedSongs.error) {
-      searchStatus = t('logs:no_empty_name');
-      logger.error(t('toast:search_failed'), fetchedSongs.error);
-      return;
-    }
-    searchStatus = 'success';
-    searchedSongs = fetchedSongs as SearchedSongType[];
-    emit('player.song.searched', { value: searchedSongs.length });
-  }
-
-  /** Plays a song the Song Library tab or the old search picked, counted by where it came from. */
-  function playPicked(from: 'library-tab' | 'search') {
-    return (song: RecordedOrComposed, start: number) => {
-      emit('player.song.opened', { detail: from });
-      playerStore.play(song, start);
-    };
+  /** Plays a song picked from the Song Library tab. */
+  function playFromLibrary(song: RecordedOrComposed, start: number) {
+    emit('player.song.opened', { detail: 'library-tab' });
+    playerStore.play(song, start);
   }
 
   function toggleMenu(override?: boolean | null) {
@@ -204,27 +171,7 @@
     if (!name) return;
     folderStore.createFolder(name);
   }
-
-  const layer1Color = $derived(ThemeProvider.layer('menu_background', 0.35).lighten(0.2));
-  const layer2Color = $derived(ThemeProvider.layer('menu_background', 0.32).desaturate(0.4));
-  const layer1ColorText = $derived(ThemeProvider.getTextColorFromBackground(layer1Color));
-  const layer2ColorText = $derived(ThemeProvider.getTextColorFromBackground(layer2Color));
 </script>
-
-{#snippet faTimesIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 352 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M242.72 256l100.07-100.07c12.28-12.28 12.28-32.19 0-44.48l-22.24-22.24c-12.28-12.28-32.19-12.28-44.48 0L176 189.28 75.93 89.21c-12.28-12.28-32.19-12.28-44.48 0L9.21 111.45c-12.28 12.28-12.28 32.19 0 44.48L109.28 256 9.21 356.07c-12.28 12.28-12.28 32.19 0 44.48l22.24 22.24c12.28 12.28 32.2 12.28 44.48 0L176 322.72l100.07 100.07c12.28 12.28 32.2 12.28 44.48 0l22.24-22.24c12.28-12.28 12.28-32.19 0-44.48L242.72 256z"
-    /></svg
-  >
-{/snippet}
 
 {#snippet faCrosshairsListIcon()}
   <svg
@@ -258,21 +205,6 @@
   >
 {/snippet}
 
-{#snippet faSearchIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M505 442.7L405.3 343c-4.5-4.5-10.6-7-17-7H372c27.6-35.3 44-79.7 44-128C416 93.1 322.9 0 208 0S0 93.1 0 208s93.1 208 208 208c48.3 0 92.7-16.4 128-44v16.3c0 6.4 2.5 12.5 7 17l99.7 99.7c9.4 9.4 24.6 9.4 33.9 0l28.3-28.3c9.4-9.4 9.4-24.6.1-34zM208 336c-70.7 0-128-57.2-128-128 0-70.7 57.2-128 128-128 70.7 0 128 57.2 128 128 0 70.7-57.2 128-128 128z"
-    /></svg
-  >
-{/snippet}
-
 <MenuSidebar
   bind:wrapperEl
   style={inPreview ? 'position:absolute' : ''}
@@ -298,9 +230,11 @@
   <MenuItem id="Help" ariaLabel={t('menu:open_info_menu')}>
     <RailIcon glyph="help" />
   </MenuItem>
-  <MenuItem id="Library" ariaLabel={t('menu:open_library_menu')}>
-    <RailIcon glyph="library" />
-  </MenuItem>
+  {#if libraryAvailable}
+    <MenuItem id="Library" ariaLabel={t('menu:open_library_menu')}>
+      <RailIcon glyph="library" />
+    </MenuItem>
+  {/if}
   <MenuItem id="Songs" ariaLabel={t('menu:open_songs_menu')}>
     <RailIcon glyph="songs" />
   </MenuItem>
@@ -425,160 +359,26 @@
         <DonateButton />
       </MenuPanel>
 
-      <!-- With the music switch on, a quick search of the Song Library under its own compact head,
-           and its rows' shapes while the switch is still starting; only in a build where it stays
-           off, the old library under the panel's title. -->
-      <MenuPanel
-        title={music.on || libraryComing ? undefined : t('menu:song_library')}
-        id="Library"
-      >
-        {#if music.on}
-          <MusicPart
-            load={() => import('$cmp/music/library/PlayerLibraryTab.svelte')}
-            props={{
-              open: isOpen && selectedMenu === 'Library',
-              play: playPicked('library-tab'),
-              recording,
-            }}
-          />
-        {:else if libraryComing}
-          <LibraryPlaceholder rows={3} list />
-        {:else}
-          <div>
-            {t('player:song_search_description')}
-          </div>
-          <div class="column">
-            <div class="library-search-row">
-              <input
-                class="library-search-input"
-                style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
-                placeholder={t('menu:song_name')}
-                onkeydown={(e) => {
-                  if (e.code === 'Enter') searchSongs();
-                }}
-                oninput={(e) => (searchInput = e.currentTarget.value)}
-                value={searchInput}
-              />
-              <button
-                class="library-search-btn"
-                onclick={clearSearch}
-                style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
-              >
-                {@render faTimesIcon()}
-              </button>
-              <button
-                class="library-search-btn"
-                onclick={searchSongs}
-                style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
-              >
-                {@render faSearchIcon()}
-              </button>
-            </div>
-            {#if searchStatus || searchedSongs.length > 0}
-              <div
-                class="library-search-songs-wrapper"
-                style="background-color:{layer2Color.toString()};color:{layer2ColorText.toString()};margin-bottom:0.5rem"
-              >
-                {#if searchStatus === 'success'}
-                  {#if searchedSongs.length > 0}
-                    {#each searchedSongs as song (song.file)}
-                      <LibrarySearchedSong
-                        data={song}
-                        importSong={functions.addSong}
-                        onClick={playPicked('search')}
-                      />
-                    {/each}
-                  {:else}
-                    <div class="library-search-result-text">
-                      {t('player:song_search_no_results')}
-                    </div>
-                  {/if}
-                {:else}
-                  <div class="library-search-result-text">
-                    {searchStatus}
-                  </div>
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {/if}
-        <DonateButton style="margin-top:auto" />
-      </MenuPanel>
+      {#if libraryAvailable}
+        <MenuPanel id="Library">
+          {#if music.on}
+            <MusicPart
+              load={() => import('$cmp/music/library/PlayerLibraryTab.svelte')}
+              props={{
+                open: isOpen && selectedMenu === 'Library',
+                play: playFromLibrary,
+                recording,
+              }}
+            />
+          {:else}
+            <LibraryPlaceholder rows={3} list />
+          {/if}
+          <DonateButton style="margin-top:auto" />
+        </MenuPanel>
+      {/if}
       <MenuPanel id="Help">
         <HelpTab />
       </MenuPanel>
     </MenuPanelWrapper>
   {/snippet}
 </MenuSidebar>
-
-<style>
-  .library-search-result-text {
-    width: 100%;
-    height: 100%;
-    justify-content: center;
-    align-items: center;
-    display: flex;
-  }
-
-  .library-search-row {
-    display: flex;
-    width: 100%;
-    margin: 1rem 0 0.2rem 0;
-  }
-
-  .library-search-input {
-    box-sizing: border-box;
-    padding: 0 1rem;
-    outline: none;
-    color: var(--menu-background-text);
-    background-color: #d3bd8e;
-    display: flex;
-    flex: 1;
-    height: 2.2rem;
-    border: none;
-    border-radius: 0.3rem;
-    cursor: text;
-  }
-
-  .library-search-btn {
-    background-color: #d3bd8e;
-    color: var(--menu-background-text);
-    height: 2.2rem;
-    width: 2.2rem;
-    border: none;
-    cursor: pointer;
-    margin-left: 0.2rem;
-    border-radius: 0.3rem;
-    font-size: 1rem;
-    transition: all 0.2s;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  /* Pointer-only (see App.css's `.app-button:hover`): the button sits above its own results, so on
-     touch it would stay lit for the whole time the user spends reading them. */
-  @media (hover: hover) {
-    .library-search-btn:hover {
-      filter: brightness(1.1);
-    }
-  }
-
-  .library-search-songs-wrapper {
-    border-bottom-left-radius: 0.3rem;
-    border-bottom-right-radius: 0.3rem;
-    padding: 0.5rem;
-    background-color: #ad9c85;
-    padding-top: 1rem;
-    margin: 0;
-    display: grid;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .library-search-songs-wrapper {
-    border-radius: 0.3rem;
-    padding-top: 0.5rem;
-  }
-</style>

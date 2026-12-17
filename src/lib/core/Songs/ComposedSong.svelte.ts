@@ -2334,9 +2334,9 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
         clone.version = this.version
         clone.pitch = this.pitch
         //`reverb` used to be dropped here, which was real data loss rather than a style point.
-        //clone() is what toOtherGame() converts through (the cross-game import path), what the
-        //library row's "duplicate song" saves, and what LibrarySearchedSong re-imports a cached
-        //song with - all three stored the song with reverb OFF after the user had turned it on.
+        //clone() is what toOtherGame() converts through (the cross-game import path) and what the
+        //library row's "duplicate song" saves - both stored the song with reverb OFF after the user
+        //had turned it on.
         clone.reverb = this.reverb
         clone.instruments = this.instruments.map(ins => ins.clone())
         clone.breakpoints = [...this.breakpoints]
