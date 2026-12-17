@@ -83,21 +83,22 @@
     <p>
       Usage events tell us which screens you open and what you do, like playing a song. A random ID
       groups events from one visit. Events exclude your account ID and anything you type. We keep
-      events for about three months and daily totals without IDs for longer.
+      events for up to three months and daily totals without IDs for longer.
     </p>
     <p>
       To fix problems, we receive error messages, recent actions and browser details. We keep
-      reports for three months. For up to seven days, a failed request’s reference number can link a
-      report to your account. We keep grouped error records for 13 months after the last report.
+      reports for up to three months. For up to seven days, a failed request’s reference number can
+      link a report to your account. We keep grouped error summaries for up to 13 months after the
+      last report.
       <AppLink href={`${LEGAL_MUSIC_PRIVACY}#diagnostics`}>What error reports include</AppLink>
     </p>
 
     <h2>Feedback and help</h2>
     <p>
       We receive your message, any files and any email address you provide. The app automatically
-      attaches device details and up to 30 recent errors without showing them in the form. If you
-      link your account, error codes can connect reports to it for as long as we keep both the
-      message and the reports.
+      attaches device details and recent errors saved in this browser without showing them in the
+      form. If you link your account, error codes can connect reports to it for as long as we keep
+      both the message and the reports.
     </p>
 
     <h2>Your music</h2>
@@ -112,13 +113,16 @@
       </p>
       <p>
         Anyone with a shared link can play the song and save a copy. If you stop sharing, the link
-        stops working and people keep any copies they saved. Songs you publish are public in the
-        Song Library. In <AppLink href="/account">Account</AppLink>, you can choose whether a shared
-        link or downloaded song file credits you as the last editor.
+        stops working shortly after once temporary caches clear, and people keep any copies they
+        already saved. Songs you publish are public in the Song Library. In
+        <AppLink href="/account">Account</AppLink>, you can choose whether a shared link or
+        downloaded song file credits you as the last editor.
       </p>
-      <p>The Song Library may use Cloudflare Turnstile to check that you’re human.</p>
+      <p>
+        The Song Library may use automated checks (such as Cloudflare Turnstile) to verify that
+        you’re human.
+      </p>
     {/if}
-    <p>The older Song Library search sends what you type to sky-music.herokuapp.com.</p>
 
     <!-- Google Play links directly to /privacy#delete-data. -->
     <h2 id="delete-data" tabindex="-1">Delete your data</h2>
@@ -149,8 +153,8 @@
     {/if}
     <p>
       In <AppLink href={`${ACCOUNTS_ORIGIN}/settings`}>Account settings</AppLink>, download your
-      account details separately or request deletion of your entire Specy account. You have 14 days
-      to cancel.
+      account details separately or request deletion of your entire Specy account. You have a grace
+      period (currently 14 days) to cancel.
       <AppLink href={`${LEGAL_MUSIC_PRIVACY}#retention`}>What we keep and for how long</AppLink>
     </p>
 
