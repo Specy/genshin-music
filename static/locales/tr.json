@@ -1,10 +1,11 @@
 {
   "analytics": {
-    "description": "Google Analytics, sayfa görüntülemelerini ve şarkı çalma gibi işlemleri saymak için çerez kullanır. Seçiminizi Gizlilik sayfasından değiştirebilirsiniz. Analizi kapalı tutmak için Devam et’i seçin.",
+    "description": "Google Analytics, ziyaretleri ve işlemleri saymak için çerez kullanır. Google Analytics’i kapalı tutmak için Devam et’i seçin. Specy yine de kullanım verileri ve hata raporları toplayabilir. Seçiminizi Gizlilik bölümünden değiştirebilirsiniz.",
     "allow_and_continue": "İzin ver ve devam et",
     "continue": "Devam et"
   },
   "feedback": {
+    "diagnostics": "Mesajınıza cihaz bilgileri ve varsa en son 30 hata eklenir.",
     "open": "Geri bildirim ve yardım",
     "bug": "Hata bildir",
     "suggestion": "Öneri",
@@ -1415,7 +1416,7 @@
     "empty_song": "Bu şarkı yayınlanamayacak kadar kısa. {{seconds}} saniye içinde en az {{notes}} nota gerekir.",
     "already_in_library": "Bu şarkı zaten Şarkı Kütüphanesinde.",
     "notes_hidden_by_owner": "Bu şarkı yayınlanamaz, çünkü aynı notalara sahip bir şarkı Şarkı Kütüphanesinden gizlendi.",
-    "remix_not_found": "Bu şarkının düzenlendiği şarkı artık Şarkı Kütüphanesinde değil. Onsuz yayınlansın mı?",
+    "remix_not_found": "Orijinal şarkı artık Şarkı Kitaplığı’nda değil. Yalnızca ayrıca yayımlama hakkınız varsa yayımlayın.",
     "remix_of_itself": "Bir şarkı kendisinden düzenlenemez.",
     "game_changed": "Bu şarkı Şarkı Kütüphanesinde {{app}} için yer alıyor. {{app}} üzerinden yeniden yayınlayın veya yalnızca metnini değiştirin.",
     "text_refused": "Bu, yazıldığı haliyle yayınlanamaz. İfadeyi değiştirip tekrar deneyin.",
@@ -1967,7 +1968,8 @@
     "load_failed_title": "Bu şarkı yüklenemedi"
   },
   "publish": {
-    "rights_confirmation": "Bu şarkıyı yayımlama hakkına sahibim ve Hizmet Koşulları’nda belirtilen lisansı veriyorum.",
+    "rights_help": "Hem müzik hem de düzenleme için gerekli haklara sahip olmalısınız. Sanatçının adını belirtmek tek başına yeterli değildir.",
+    "rights_confirmation": "Bu şarkıyı yayımlama ve başkalarının indirip remiks yapmasına izin verme hakkına sahibim.",
     "page_title": "Şarkı yayınla",
     "page_description": "{{app}} uygulamasında yaptığınız bir şarkıyı, başkaları dinleyip çalsın diye Şarkı Kütüphanesinde yayınlayın.",
     "publish_to_library": "Şarkı Kütüphanesinde yayınla",
@@ -2012,7 +2014,7 @@
     "credit_removed": "\"{{title}}\" şarkısına atıf kaldırıldı.",
     "credit_removed_unknown": "Orijinal şarkıya atıf kaldırıldı.",
     "credit_put_back": "Geri koy",
-    "publish_without_credit": "Atıf olmadan yayınla",
+    "remove_link": "Bağlantıyı kaldır",
     "already_yours": "Bu şarkı Şarkı Kütüphanesinde zaten sizin şarkınız olarak var.",
     "already_theirs": "Şarkı Kütüphanesinde bu notalara sahip bir şarkı zaten var.",
     "open_it": "Aç",

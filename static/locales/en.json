@@ -1,10 +1,11 @@
 {
   "analytics": {
-    "description": "Google Analytics uses cookies to count page views and actions such as playing a song. You can change your choice on the Privacy page. Choose Continue to leave analytics off.",
+    "description": "Google Analytics uses cookies to count visits and actions. Choose Continue to keep Google Analytics off. Specy may still collect usage and error reports. You can change your choice in Privacy.",
     "allow_and_continue": "Allow and continue",
     "continue": "Continue"
   },
   "feedback": {
+    "diagnostics": "Your message includes device details and up to 30 recent errors, if any.",
     "open": "Feedback and help",
     "bug": "Report a bug",
     "suggestion": "Suggestion",
@@ -1413,7 +1414,7 @@
     "empty_song": "This song is too short to publish. It needs at least {{notes}} notes and must last at least {{seconds}} seconds.",
     "already_in_library": "This song is already in the Song Library.",
     "notes_hidden_by_owner": "You can't publish this song because a song with the same notes was hidden from the Song Library.",
-    "remix_not_found": "The original song is no longer in the Song Library. Publish without linking to it?",
+    "remix_not_found": "The original song is no longer in the Song Library. Only publish if you have separate rights to do so.",
     "remix_of_itself": "A song can't be a remix of itself.",
     "game_changed": "The published song is for {{app}}. Use {{app}} to publish the updated song, or update only the text here.",
     "text_refused": "This can't be published as written. Change the wording and try again.",
@@ -1971,7 +1972,8 @@
     "page_description": "Publish a song you made in {{app}} so others can find and play it in the Song Library.",
     "publish_to_library": "Publish to the Song Library",
     "publish_again": "Publish update",
-    "rights_confirmation": "I have the right to publish this song and grant the license described in the Terms of Service.",
+    "rights_help": "You need permission for both the music and the arrangement. Crediting the artist alone is not enough.",
+    "rights_confirmation": "I have the right to publish this song and let others download and remix it.",
     "title_first": "Publish \"{{title}}\"",
     "title_again": "Publish an update to \"{{title}}\"",
     "copy_line": "Publishing adds a copy to the Song Library. To share later edits, publish an update.",
@@ -2012,7 +2014,7 @@
     "credit_removed": "Removed credit for \"{{title}}\".",
     "credit_removed_unknown": "Removed credit for the original song.",
     "credit_put_back": "Restore credit",
-    "publish_without_credit": "Publish without credit",
+    "remove_link": "Remove link",
     "already_yours": "You've already published this song.",
     "already_theirs": "The Song Library already has a song with the same notes.",
     "open_it": "Open song",

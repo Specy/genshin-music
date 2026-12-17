@@ -1,6 +1,6 @@
 // The feedback form (src/lib/feedback/FeedbackDialog.svelte) sends the App's Recent Errors as their
 // own part of the message, unseen, with every message that has any (specy-services decision 0067):
-// not as the errors.log Attachment it sent before, and with nothing new shown in the form.
+// not as the errors.log Attachment it sent before, and the form discloses the attachment without displaying error contents.
 import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {RecentErrors} from '@specy/specy-client/errors'
 
@@ -71,7 +71,8 @@ describe('the feedback form', () => {
             ['logged', 'Error'],
         ])
         expect(String(sent.body.get('errors'))).not.toContain('Anna')
-        // Nothing of the errors is shown in the form.
+        expect(shown).toContain('Your message includes device details and up to 30 recent errors')
+        // The form never shows the contents of the errors.
         expect(shown).not.toContain('cannot read x')
         expect(shown).not.toContain('TypeError')
     })

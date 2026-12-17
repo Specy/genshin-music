@@ -12,6 +12,8 @@ const HUB_ORIGIN = IS_BETA ? 'https://beta.specy.app' : PRODUCTION_HUB_ORIGIN;
 
 export const LEGAL_TERMS = `${HUB_ORIGIN}/legal/terms`;
 export const LEGAL_PRIVACY = `${HUB_ORIGIN}/legal/privacy`;
+export const LEGAL_MUSIC_TERMS = `${HUB_ORIGIN}/legal/music/terms`;
+export const LEGAL_MUSIC_PRIVACY = `${HUB_ORIGIN}/legal/music/privacy`;
 export const LEGAL_COPYRIGHT = `${HUB_ORIGIN}/legal/copyright`;
 
 /**

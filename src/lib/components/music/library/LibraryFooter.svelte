@@ -3,14 +3,14 @@
   import AppLink from '$cmp/AppLink.svelte';
   import MiniPlayerRoom from '$cmp/music/MiniPlayerRoom.svelte';
   import { t } from '$i18n/binding.svelte';
-  import { LEGAL_COPYRIGHT, LEGAL_PRIVACY, LEGAL_TERMS } from '$lib/legal';
+  import { LEGAL_COPYRIGHT, LEGAL_MUSIC_PRIVACY, LEGAL_MUSIC_TERMS } from '$lib/legal';
 </script>
 
 <footer class="library-legal-footer">
   <p>{t('home:no_affiliation', { company_name: game.display.company.name })}</p>
   <nav aria-label={t('common:legal_links')}>
-    <AppLink href={LEGAL_TERMS}>{t('common:terms_of_service')}</AppLink>
-    <AppLink href={LEGAL_PRIVACY}>{t('common:privacy')}</AppLink>
+    <AppLink href={LEGAL_MUSIC_TERMS}>{t('common:terms_of_service')}</AppLink>
+    <AppLink href={LEGAL_MUSIC_PRIVACY}>{t('common:privacy')}</AppLink>
     <AppLink href={LEGAL_COPYRIGHT}>{t('report:legal_takedown')}</AppLink>
   </nav>
 </footer>

@@ -87,11 +87,12 @@ describe('the Song Library on Home', () => {
 })
 
 describe('usage analytics in the welcome screen', () => {
-    it('shows the new welcome to a returning visitor and keeps analytics off on Continue', async () => {
+    it('shows the new welcome to a returning visitor and keeps Google Analytics off on Continue', async () => {
         localStorage.setItem(APP_NAME + '_Visited', 'true')
         showHome()
         expect(target.querySelector('.home-welcome input[type="checkbox"]')).toBeNull()
-        expect(target.querySelector('.home-analytics')?.textContent).toContain('Google Analytics')
+        expect(target.querySelector('.home-analytics')?.textContent).toContain('Continue to keep Google Analytics off')
+        expect(target.querySelector('.home-analytics')?.textContent).toContain('Specy may still collect usage and error reports')
         expect(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY)).toBeNull()
 
         target.querySelector<HTMLButtonElement>('.home-welcome-button:not(.home-welcome-allow)')?.click()

@@ -280,6 +280,7 @@
               >
             </div>
           {/each}
+          <small>{t('feedback:diagnostics')}</small>
         </fieldset>
       </form>
     {/if}

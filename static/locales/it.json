@@ -1,10 +1,11 @@
 {
   "analytics": {
-    "description": "Google Analytics usa i cookie per contare le pagine visitate e azioni come la riproduzione di un brano. Puoi cambiare la tua scelta nella pagina Privacy. Scegli Continua per lasciare disattivate le statistiche di utilizzo.",
+    "description": "Google Analytics usa i cookie per contare visite e azioni. Scegli Continua per lasciare Google Analytics disattivato. Specy può comunque raccogliere dati di utilizzo e segnalazioni di errori. Puoi cambiare la scelta in Privacy.",
     "allow_and_continue": "Consenti e continua",
     "continue": "Continua"
   },
   "feedback": {
+    "diagnostics": "Il messaggio include informazioni sul dispositivo e fino a 30 errori recenti, se presenti.",
     "open": "Feedback e assistenza",
     "bug": "Segnala un problema",
     "suggestion": "Suggerimento",
@@ -1419,7 +1420,7 @@
     "empty_song": "Questo brano è troppo breve per essere pubblicato. Servono almeno {{notes}} note in {{seconds}} secondi.",
     "already_in_library": "Questo brano è già nella Libreria dei brani.",
     "notes_hidden_by_owner": "Questo brano non può essere pubblicato, perché un brano con le stesse note è stato nascosto dalla Libreria dei brani.",
-    "remix_not_found": "Il brano da cui è stato modificato non è più nella Libreria dei brani. Pubblicarlo senza?",
+    "remix_not_found": "Il brano originale non è più nella Libreria dei brani. Pubblica solo se hai il diritto di farlo indipendentemente dalla Libreria.",
     "remix_of_itself": "Un brano non può essere modificato a partire da sé stesso.",
     "game_changed": "Questo brano è nella Libreria dei brani per {{app}}. Ripubblicalo da {{app}}, oppure cambia solo il testo.",
     "text_refused": "Questo testo non può essere pubblicato così. Cambia le parole e riprova.",
@@ -1978,7 +1979,8 @@
     "load_failed_title": "Impossibile caricare questo brano"
   },
   "publish": {
-    "rights_confirmation": "Ho il diritto di pubblicare questo brano e concedo la licenza descritta nei Termini di servizio.",
+    "rights_help": "Devi avere i diritti sia sulla musica che sull’arrangiamento. Citare l’artista non basta.",
+    "rights_confirmation": "Ho il diritto di pubblicare questo brano e consentire ad altri di scaricarlo e farne dei remix.",
     "page_title": "Pubblica un brano",
     "page_description": "Pubblica nella Libreria dei brani un brano che hai creato in {{app}}, perché altri lo ascoltino e lo suonino.",
     "publish_to_library": "Pubblica nella Libreria dei brani",
@@ -2025,7 +2027,7 @@
     "credit_removed": "Il credito a \"{{title}}\" è stato tolto.",
     "credit_removed_unknown": "Il credito al brano originale è stato tolto.",
     "credit_put_back": "Rimettilo",
-    "publish_without_credit": "Pubblica senza",
+    "remove_link": "Rimuovi collegamento",
     "already_yours": "Questo brano è già nella Libreria dei brani come tuo.",
     "already_theirs": "La Libreria dei brani ha già un brano con queste note.",
     "open_it": "Aprilo",

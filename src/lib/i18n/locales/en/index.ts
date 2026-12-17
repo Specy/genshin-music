@@ -7,11 +7,12 @@ import type { SettingsCategory } from '$core/types/SettingsPropriety';
 export const i18n_en = {
   analytics: {
     description:
-      'Google Analytics uses cookies to count page views and actions such as playing a song. You can change your choice on the Privacy page. Choose Continue to leave analytics off.',
+      'Google Analytics uses cookies to count visits and actions. Choose Continue to keep Google Analytics off. Specy may still collect usage and error reports. You can change your choice in Privacy.',
     allow_and_continue: 'Allow and continue',
     continue: 'Continue',
   },
   feedback: {
+    diagnostics: 'Your message includes device details and up to 30 recent errors, if any.',
     open: 'Feedback and help',
     bug: 'Report a bug',
     suggestion: 'Suggestion',
@@ -1728,9 +1729,8 @@ export const i18n_en = {
     already_in_library: 'This song is already in the Song Library.',
     notes_hidden_by_owner:
       "You can't publish this song because a song with the same notes was hidden from the Song Library.",
-    // A question: the page offers to publish without naming the original song.
     remix_not_found:
-      'The original song is no longer in the Song Library. Publish without linking to it?',
+      'The original song is no longer in the Song Library. Only publish if you have separate rights to do so.',
     remix_of_itself: "A song can't be a remix of itself.",
     game_changed:
       'The published song is for {{app}}. Use {{app}} to publish the updated song, or update only the text here.',
@@ -2608,8 +2608,10 @@ export const i18n_en = {
     // In the "⋯" menu of a song in the person's songs, and for the song open in the composer.
     publish_to_library: 'Publish to the Song Library',
     publish_again: 'Publish update',
+    rights_help:
+      'You need permission for both the music and the arrangement. Crediting the artist alone is not enough.',
     rights_confirmation:
-      'I have the right to publish this song and grant the license described in the Terms of Service.',
+      'I have the right to publish this song and let others download and remix it.',
     // The page's heading; title is the song's name.
     title_first: 'Publish "{{title}}"',
     title_again: 'Publish an update to "{{title}}"',
@@ -2682,7 +2684,7 @@ export const i18n_en = {
     credit_removed_unknown: 'Removed credit for the original song.',
     credit_put_back: 'Restore credit',
     // A button shown with the message that the original song is not in the library any more.
-    publish_without_credit: 'Publish without credit',
+    remove_link: 'Remove link',
     // When the Song Library already shows a song with the same notes: the person's own, or another
     // person's. A button that opens that song's page follows, and, for the person's own, "Publish
     // update".

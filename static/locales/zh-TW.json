@@ -1,10 +1,11 @@
 {
   "analytics": {
-    "description": "Google Analytics 使用 Cookie 統計頁面瀏覽和播放歌曲等操作。你可以在隱私權頁面變更選擇。選擇「繼續」以維持使用情況統計關閉。",
+    "description": "Google Analytics 使用 Cookie 統計造訪和操作次數。選擇「繼續」會讓 Google Analytics 保持關閉。Specy 仍可能收集使用資料和錯誤報告。你可以在「隱私權」中變更選擇。",
     "allow_and_continue": "允許並繼續",
     "continue": "繼續"
   },
   "feedback": {
+    "diagnostics": "你的訊息會附上裝置資訊和近期的錯誤紀錄（如有，最多 30 筆）。",
     "open": "意見回饋與協助",
     "bug": "回報問題",
     "suggestion": "建議",
@@ -1411,7 +1412,7 @@
     "empty_song": "這首歌曲太短，無法發布。至少需要 {{notes}} 個音符，長度至少 {{seconds}} 秒。",
     "already_in_library": "這首歌曲已在曲庫中。",
     "notes_hidden_by_owner": "有一首音符相同的歌曲已從曲庫中隱藏，因此這首歌曲無法發布。",
-    "remix_not_found": "這首歌曲改編自的原曲已不在曲庫中。要不註明原曲直接發布嗎？",
+    "remix_not_found": "原曲已不在曲庫中。只有在另有發布權利的情況下才能發布。",
     "remix_of_itself": "歌曲不能改編自其本身。",
     "game_changed": "這首歌曲在曲庫中屬於 {{app}}。請在 {{app}} 中重新發布，或只修改文字。",
     "text_refused": "目前的內容無法發布。請修改用字後再試。",
@@ -1956,7 +1957,8 @@
     "load_failed_title": "無法載入此歌曲"
   },
   "publish": {
-    "rights_confirmation": "我有權發布這首曲目，並授予《服務條款》中所述的授權。",
+    "rights_help": "你需要擁有樂曲和編曲的相關權利。只註明藝人姓名並不足夠。",
+    "rights_confirmation": "我有權發布這首樂曲，並允許他人下載和混音。",
     "page_title": "發布歌曲",
     "page_description": "把您在 {{app}} 中製作的歌曲發布到曲庫，讓其他人聆聽和演奏。",
     "publish_to_library": "發布到曲庫",
@@ -1999,7 +2001,7 @@
     "credit_removed": "已移除對「{{title}}」的註明。",
     "credit_removed_unknown": "已移除對原曲的註明。",
     "credit_put_back": "恢復註明",
-    "publish_without_credit": "不註明原曲直接發布",
+    "remove_link": "移除連結",
     "already_yours": "這首歌曲已作為您的歌曲在曲庫中。",
     "already_theirs": "曲庫中已有一首音符相同的歌曲。",
     "open_it": "打開",

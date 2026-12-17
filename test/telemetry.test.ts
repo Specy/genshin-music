@@ -171,9 +171,9 @@ describe('the Remember this device switch', () => {
     const row = mount(RememberDeviceSwitch, { target });
     try {
       flushSync();
-      const button = target.querySelector('button');
+      const button = target.querySelector<HTMLInputElement>('#remember-device');
       if (button === null) throw new Error('no switch');
-      expect(button.classList.contains('switch-wrapper-on')).toBe(false);
+      expect(button.checked).toBe(false);
 
       button.click();
       flushSync();
@@ -185,7 +185,7 @@ describe('the Remember this device switch', () => {
         device,
         at: expect.any(Number),
       });
-      expect(button.classList.contains('switch-wrapper-on')).toBe(true);
+      expect(button.checked).toBe(true);
 
       button.click();
       flushSync();
@@ -194,7 +194,7 @@ describe('the Remember this device switch', () => {
         state: 'denied',
         at: expect.any(Number),
       });
-      expect(button.classList.contains('switch-wrapper-on')).toBe(false);
+      expect(button.checked).toBe(false);
     } finally {
       unmount(row);
       target.remove();
@@ -208,11 +208,11 @@ describe('the Remember this device switch', () => {
     const row = mount(RememberDeviceSwitch, { target });
     try {
       flushSync();
-      const button = target.querySelector('button');
-      expect(button?.classList.contains('switch-wrapper-on')).toBe(true);
+      const button = target.querySelector<HTMLInputElement>('#remember-device');
+      expect(button?.checked).toBe(true);
       telemetryConsent.device(answerExpiresAt(agreed));
       flushSync();
-      expect(button?.classList.contains('switch-wrapper-on')).toBe(false);
+      expect(button?.checked).toBe(false);
     } finally {
       unmount(row);
       target.remove();

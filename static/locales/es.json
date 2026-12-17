@@ -1,10 +1,11 @@
 {
   "analytics": {
-    "description": "Google Analytics usa cookies para contar las páginas que visitas y acciones como reproducir una canción. Puedes cambiar tu elección en la página de privacidad. Elige Continuar para dejar desactivadas las estadísticas de uso.",
+    "description": "Google Analytics usa cookies para contar visitas y acciones. Elige Continuar para dejar Google Analytics desactivado. Specy puede seguir recopilando datos de uso e informes de errores. Puedes cambiar tu elección en Privacidad.",
     "allow_and_continue": "Permitir y continuar",
     "continue": "Continuar"
   },
   "feedback": {
+    "diagnostics": "Tu mensaje incluye datos del dispositivo y hasta 30 errores recientes, si los hay.",
     "open": "Comentarios y ayuda",
     "bug": "Informar de un error",
     "suggestion": "Sugerencia",
@@ -1419,7 +1420,7 @@
     "empty_song": "Esta canción es demasiado corta para publicarla. Necesita al menos {{notes}} notas en {{seconds}} segundos.",
     "already_in_library": "Esta canción ya está en la Biblioteca de canciones.",
     "notes_hidden_by_owner": "Esta canción no se puede publicar, porque una canción con las mismas notas fue ocultada de la Biblioteca de canciones.",
-    "remix_not_found": "La canción a partir de la que se editó ya no está en la Biblioteca de canciones. ¿Publicar sin ella?",
+    "remix_not_found": "La canción original ya no está en la biblioteca. Publica solo si tienes permiso independiente para hacerlo.",
     "remix_of_itself": "Una canción no puede estar editada a partir de sí misma.",
     "game_changed": "Esta canción está en la Biblioteca de canciones para {{app}}. Vuelve a publicarla desde {{app}} o cambia solo su texto.",
     "text_refused": "Esto no se puede publicar tal como está escrito. Cambia el texto e inténtalo de nuevo.",
@@ -1978,7 +1979,8 @@
     "load_failed_title": "No se pudo cargar esta canción"
   },
   "publish": {
-    "rights_confirmation": "Tengo derecho a publicar esta canción y concedo la licencia descrita en los Términos del servicio.",
+    "rights_help": "Necesitas derechos sobre la música y el arreglo. Mencionar al artista no basta.",
+    "rights_confirmation": "Tengo derecho a publicar esta canción y permitir que otros la descarguen y hagan remezclas.",
     "page_title": "Publicar una canción",
     "page_description": "Publica en la Biblioteca de canciones una canción que hiciste en {{app}}, para que otros la escuchen y la toquen.",
     "publish_to_library": "Publicar en la Biblioteca de canciones",
@@ -2025,7 +2027,7 @@
     "credit_removed": "Se quitó el crédito a \"{{title}}\".",
     "credit_removed_unknown": "Se quitó el crédito a la canción original.",
     "credit_put_back": "Volver a ponerlo",
-    "publish_without_credit": "Publicar sin ella",
+    "remove_link": "Quitar enlace",
     "already_yours": "Esta canción ya está en la Biblioteca de canciones como tuya.",
     "already_theirs": "La Biblioteca de canciones ya tiene una canción con estas notas.",
     "open_it": "Abrirla",

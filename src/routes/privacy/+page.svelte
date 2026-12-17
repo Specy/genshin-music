@@ -4,8 +4,15 @@
   import AppLink from '$cmp/AppLink.svelte';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
-  import { LANGUAGE_COOKIE } from '$i18n/languageChoice';
-  import { LEGAL_COPYRIGHT, LEGAL_PRIVACY, LEGAL_TERMS } from '$lib/legal';
+  import {
+    LEGAL_COPYRIGHT,
+    LEGAL_MUSIC_PRIVACY,
+    LEGAL_MUSIC_TERMS,
+    LEGAL_PRIVACY,
+    LEGAL_TERMS,
+  } from '$lib/legal';
+  import { music, musicComing } from '$lib/music/switch.svelte';
+  import { ACCOUNTS_ORIGIN } from '$lib/sync/config';
   import { documentTitle } from '$lib/seo';
   import { ANSWER_KEPT_MONTHS } from '$lib/telemetry/answerExpiry';
   import {
@@ -16,248 +23,144 @@
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import RememberDeviceSwitch from './RememberDeviceSwitch.svelte';
 
-  const appName = `${game.display.name} Music`;
-  const signInCookie = `__Host-${game.id}-music-signin`;
+  const appName = game.meta.title;
+  const accountsAvailable = $derived(music.on || musicComing());
 
   onMount(() => {
     setPageVisited('privacy');
   });
 </script>
 
+{#snippet contact()}
+  <a href="mailto:privacy@specy.app">privacy@specy.app</a>
+{/snippet}
+
 <DefaultPage narrow>
   <PageMetadata
-    text={documentTitle('Privacy')}
-    description={`What happens to your songs and data when you use ${appName}.`}
+    text={documentTitle('Privacy Policy')}
+    description={`How Specy handles your songs and data in ${appName}, how to change your choices and how to delete your data.`}
   />
   <article class="privacy-notice" lang="en">
-    <h1>Privacy on {appName}</h1>
-
-    <h2>On this device</h2>
+    <h1>Privacy Policy for {appName}</h1>
+    <p>Updated <time datetime="2026-12-17">17 December 2026</time></p>
     <p>
-      Songs and folders you keep only on this device, your themes and your settings are saved in
-      this browser. A cookie (<code>{LANGUAGE_COOKIE}</code>) remembers your language for one year
-      so the server can show pages in the language you chose.
+      Specy makes Genshin Music and Sky Music. For privacy questions or requests, email
+      {@render contact()}. <a href="#delete-data">How to delete your data</a>
     </p>
 
-    <h2>When you sign in</h2>
+    <h2 id="google-analytics">Google Analytics</h2>
     <p>
-      The music server at music-api.specy.app stores the songs and folders you keep in your account,
-      the songs you publish, the reviews you leave and changes to your music profile. When you
-      publish a song, people can see its title, notes and other published details in the Song
-      Library. When you download a song from the Song Library, we record the download and its date
-      in your account.
+      If you agree, Google uses cookies to count page views and actions like playing a song. We
+      count searches without sending Google your search text. This app remembers your choice in this
+      browser for {GOOGLE_ANALYTICS_CHOICE_MONTHS} months. You can change it here anytime.
+      <a href="https://support.google.com/analytics/answer/6004245">How Google uses your data</a>
     </p>
-    <p>
-      If you share a song in your account, anyone with the link can open and play it. They can also
-      save a copy, which the app saves only on their own device. The page shows the song’s title if
-      it passes the automatic check of names and text when the page is opened. It shows your public
-      handle if your music profile is public. Search engines can list the page if someone posts the
-      link publicly. Stopping sharing, deleting the song or moving it to only this device ends the
-      link.
-    </p>
-    <p>
-      If you report a song or profile, we keep what you reported, the reason you chose and any note
-      you write. If you send the report while signed in, we keep it with your account.
-    </p>
-    <p>
-      A cookie (<code>{signInCookie}</code>) keeps you signed in to {appName}. We also use a
-      short-lived cookie while you sign in. The browser sends these cookies to the music server. The
-      app page cannot read them.
-    </p>
-
-    <h2>Song Library checks</h2>
-    <p>
-      The app may use Cloudflare Turnstile to check that you are a person before letting you open
-      songs from the Song Library. In mainland China, Turnstile often cannot load. Your device may
-      spend a few seconds solving a small puzzle instead. Only the music server receives the answer.
-      Cloudflare tells the music server which country your connection appears to come from. We use
-      that information only to decide whether to offer the puzzle and do not keep it. The app
-      remembers that you passed the check for up to an hour in that browser tab, also when you
-      reload the page, and forgets it when you close the tab.
-    </p>
-    <p>
-      If you use the older Song Library search, it also sends what you type to
-      sky-music.herokuapp.com.
-    </p>
-
-    <h2>Usage counts</h2>
-    <p>
-      The app sends usage events to our own server, which stores them with Cloudflare. It does this
-      for everyone, whether or not you are signed in. We use the events to see how people use
-      {appName} and where things go wrong. An event records what you opened, such as a screen, dialog,
-      menu or tab, or what you did, such as playing a song. It also records when it happened and in what
-      order during your visit. Some events record how long a step took, such as loading an instrument.
-    </p>
-    <p>
-      With the events, the app sends the game, language, app version and layout (portrait or
-      landscape). It also sends whether you use touch or a mouse, whether a MIDI device is
-      connected, whether the app is installed, whether you are signed in, and your plan.
-    </p>
-    <p>
-      A random visit ID links the events from one visit. The app forgets it when you close the page
-      and makes a new one after you have been away from the page for 30 minutes. The events carry no
-      account ID and nothing you type. The app sets no cookie for them and we do not keep your IP
-      address.
-    </p>
-
-    <h2>Remember this device</h2>
-    <p>
-      If you turn on Remember this device, the app saves a random device ID in this browser and
-      sends it with the events. It lets us count return visits from the same browser without an
-      account ID. The app keeps the device ID for {ANSWER_KEPT_MONTHS} months from the day you turn it
-      on, then deletes it and turns the switch off so you can choose again. Turning it off deletes the
-      device ID at once. It is off until you turn it on.
-    </p>
-    <div class="remember-device">
-      <span>Remember this device</span>
-      <RememberDeviceSwitch />
-    </div>
-
-    <h2>Error reports</h2>
-    <p>
-      When something goes wrong, the app sends an error report to the same server. It includes the
-      error message, where in the app’s code it happened and the address of the page you were on.
-      The app removes extra details in the address, starting at the first <code>?</code> or
-      <code>#</code>. The app shows you a short code you can quote when you ask for help. The report
-      includes that code.
-    </p>
-    <p>
-      The report also says what led to the error: the screen you were on and up to 30 of the last
-      things that happened before it. These are the names of events, and a few other moments: the
-      page being hidden or shown again, the browser going offline or back online, a request to the
-      server failing, with its reason code, and your account being slow to load. Each comes with
-      roughly how long before the error it happened, as a word such as “seconds” or “minutes”, never
-      an exact time.
-    </p>
-    <p>
-      The report describes the page at that moment: whether the app is installed, the layout
-      (portrait or landscape), whether you use touch or a mouse, whether you are signed in, whether
-      the page was visible, whether the browser was online, and roughly how long the page had been
-      open.
-    </p>
-    <p>
-      The server adds the kind of browser and its main version number, the system it runs on, such
-      as Android or Windows, and whether it is a mobile device. It works these out from what your
-      browser sends with every request, and keeps only those words, not the text your browser sent.
-    </p>
-    <p>
-      A report never carries the visit ID. If a request failed, the report includes its reference
-      number. The music server’s logs can match that number to your account for 7 days, which links
-      the report to your account for that time. Before the report is 7 days old, our server deletes
-      the reference number from it, and after that the report is not linked to any account, unless
-      its code was in a message you sent with your account linked.
-    </p>
-    <p>
-      Our server keeps each report and counts it together with other reports of the same error, so
-      we can see how often an error happens, since when and in which versions of the app. Reports of
-      the same error have the same kind of error, a message of the same shape and, where it can
-      tell, the same places in the app’s code.
-    </p>
-    <p>
-      Before an error leaves the app, the app removes from its message, from the places in the app’s
-      code and from the page’s address anything that could be yours, and the server removes it
-      again:
-    </p>
-    <ul>
-      <li>everything in an address from the first <code>?</code> or <code>#</code>;</li>
-      <li>
-        anything that looks like an ID, such as the ID of an account, a song or a shared link, or a
-        sign-in token;
-      </li>
-      <li>email addresses;</li>
-      <li>a song or file written into an address, such as a <code>data:</code> address;</li>
-      <li>
-        text in quotes, such as the name of a song, a folder or a file, which becomes only how many
-        characters it had;
-      </li>
-      <li>the names of your files, keeping only their kind, such as <code>.json</code>;</li>
-      <li>the addresses of browser extensions, which would say which ones you have installed;</li>
-      <li>
-        in a page’s address, every part that is not a plain word, such as a song’s ID and the title
-        after it. The app names the page by what kind of page it is instead, such as a shared song’s
-        page.
-      </li>
-    </ul>
-    <p>
-      Times are kept to the minute. These rules can miss something unusual, so we add to them when
-      we find one.
-    </p>
-
-    <h2>Messages you send</h2>
-    <p>
-      When you send a message from Feedback and help, we receive what you write in it: the category,
-      the title, the description and, if you give one, your email address. We also receive the files
-      you attach and, if you choose to link your account, which account sent it.
-    </p>
-    <p>
-      Every message also carries, without being shown in the form, a description of your device: the
-      size of the screen and of the window, what your browser says about itself (its name, version
-      and system), whether it is a mobile device, whether you use touch, and whether the app is
-      installed.
-    </p>
-    <p>
-      If the app met errors on this device, the message also carries its recent errors, again
-      without being shown: up to the last 30, each with the kind of error, its message, where in the
-      app’s code it happened, the page and screen it happened on, how many times it happened and
-      when, to the minute, and the app’s version. If the app sent an error report for one, it adds
-      that report’s code and what the report said about what led to the error and the page at that
-      moment. It never adds the visit ID, the device ID or the reference number of a failed request.
-      Each error is cleaned by the rules above before the app keeps it, and our server cleans it
-      again. To survive a reload, the app keeps these errors in this browser; Clear logs on the
-      Error page deletes them.
-    </p>
-    <p>
-      An error code in a message ties the error report with that code to the message, for as long as
-      we keep both. If you linked your account to the message, the report is then linked to your
-      account too. If you did not, the report can still be matched to your account during its first
-      7 days, when it includes the reference number of a failed request.
-    </p>
-    <p>Only the app’s developer reads your messages. They are stored with Cloudflare.</p>
-
-    <h2>How long it is kept</h2>
-    <p>
-      Usage events are kept for about three months. Daily totals made from the events, such as how
-      many visits each screen had, are kept longer. They hold no visit ID or device ID.
-    </p>
-    <p>
-      Error reports are kept for 3 months, and the reference number of a failed request in them for
-      7 days. For each error, we keep how many reports came each day and from each version of the
-      app, with the error’s kind, its latest message and where in the app’s code it happened, for 13
-      months after its last report. These counts hold no visit ID, device ID or reference number.
-    </p>
-    <p>
-      How long messages you send are kept, with their files and recent errors, is not decided yet.
-      This page will say it once it is.
-    </p>
-
-    <h2 id="google-analytics">Usage analytics</h2>
-    <p>
-      Google Analytics is optional. If you allow it, Google uses cookies to count page views and
-      actions such as playing a song. The song search event counts searches without sending the text
-      you type. Your choice applies to this app in this browser and lasts
-      {GOOGLE_ANALYTICS_CHOICE_MONTHS} months. You can change it here at any time.
-    </p>
-    <label class="remember-device">
-      <span>Allow usage analytics</span>
+    <label class="choice">
+      <span>Allow Google Analytics</span>
       <input
         type="checkbox"
         checked={googleAnalyticsConsent.state === 'granted'}
         onchange={(event) => setGoogleAnalyticsConsent(event.currentTarget.checked)}
       />
     </label>
+
+    <h2>Remember this device</h2>
     <p>
-      Google says Analytics uses IP addresses during collection and discards the raw addresses after
-      use.
-      <a href="https://support.google.com/analytics/answer/6004245"
-        >How Google Analytics handles this data</a
-      >.
+      This is off by default. If you turn it on, the app adds a random ID to usage events so we can
+      count return visits from this browser. Turning it off deletes the ID from this browser. After {ANSWER_KEPT_MONTHS}
+      months, the app turns it off automatically.
+    </p>
+    <label class="choice" for="remember-device">
+      <span>Remember this device</span>
+      <RememberDeviceSwitch />
+    </label>
+
+    <h2>What the app sends automatically</h2>
+    <p>
+      When Specy enables collection, the app sends us usage events and error reports even if you’re
+      signed out and both switches are off. We store them with Cloudflare.
+    </p>
+    <p>
+      Usage events tell us which screens you open and what you do, like playing a song. A random ID
+      groups events from one visit. Events exclude your account ID and anything you type. We keep
+      events for about three months and daily totals without IDs for longer.
+    </p>
+    <p>
+      To fix problems, we receive error messages, recent actions and browser details. We keep
+      reports for three months. For up to seven days, a failed request’s reference number can link a
+      report to your account. We keep grouped error records for 13 months after the last report.
+      <AppLink href={`${LEGAL_MUSIC_PRIVACY}#diagnostics`}>What error reports include</AppLink>
     </p>
 
-    <h2>Legal documents</h2>
+    <h2>Feedback and help</h2>
+    <p>
+      We receive your message, any files and any email address you provide. The app automatically
+      attaches device details and up to 30 recent errors without showing them in the form. If you
+      link your account, error codes can connect reports to it for as long as we keep both the
+      message and the reports.
+    </p>
+
+    <h2>Your music</h2>
+    <p>
+      You can use the app without an account. Local songs, folders, themes and settings stay in your
+      browser. A cookie remembers your language.
+    </p>
+    {#if accountsAvailable}
+      <p>
+        If you sign in, we store the songs and folders you sync, your music profile, reviews and
+        Song Library download history. Cookies keep you signed in.
+      </p>
+      <p>
+        Anyone with a shared link can play the song and save a copy. If you stop sharing, the link
+        stops working and people keep any copies they saved. Songs you publish are public in the
+        Song Library. In <AppLink href="/account">Account</AppLink>, you can choose whether a shared
+        link or downloaded song file credits you as the last editor.
+      </p>
+      <p>The Song Library may use Cloudflare Turnstile to check that you’re human.</p>
+    {/if}
+    <p>The older Song Library search sends what you type to sky-music.herokuapp.com.</p>
+
+    <!-- Google Play links directly to /privacy#delete-data. -->
+    <h2 id="delete-data" tabindex="-1">Delete your data</h2>
+    <h3>On this device</h3>
+    <p>
+      Back up local songs first. Clear this app’s site data in your browser to erase local songs,
+      folders, themes and settings. This leaves your account and synced music intact.
+    </p>
+    <p>
+      If you installed the app from Google Play, use the browser that runs it. In Chrome, open
+      <strong>Settings → Site settings → All sites</strong> and select the app’s site. For older
+      versions, also check <strong>specy.github.io</strong>. Clearing that site can erase other
+      apps’ data too.
+    </p>
+
+    <h3>Your Specy account</h3>
+    {#if accountsAvailable}
+      <p>
+        Before closing your account,
+        <AppLink href="/account#account-data">download your music data</AppLink> while signed in. If you
+        can’t access the download, email {@render contact()} to request a copy first.
+      </p>
+    {:else}
+      <p>
+        If you have a Specy account, email {@render contact()} to request a copy of your music before
+        closing it.
+      </p>
+    {/if}
+    <p>
+      In <AppLink href={`${ACCOUNTS_ORIGIN}/settings`}>Account settings</AppLink>, download your
+      account details separately or request deletion of your entire Specy account. You have 14 days
+      to cancel.
+      <AppLink href={`${LEGAL_MUSIC_PRIVACY}#retention`}>What we keep and for how long</AppLink>
+    </p>
+
+    <h2>Full policies</h2>
     <ul class="legal-links">
-      <li><AppLink href={LEGAL_TERMS}>Terms of Service</AppLink></li>
-      <li><AppLink href={LEGAL_PRIVACY}>Privacy Policy</AppLink></li>
-      <li><AppLink href={LEGAL_COPYRIGHT}>Copyright &amp; Legal Takedown</AppLink></li>
+      <li><AppLink href={LEGAL_MUSIC_PRIVACY}>Music Privacy Policy</AppLink></li>
+      <li><AppLink href={LEGAL_MUSIC_TERMS}>Music Terms of Service</AppLink></li>
+      <li><AppLink href={LEGAL_PRIVACY}>Specy Privacy Policy</AppLink></li>
+      <li><AppLink href={LEGAL_TERMS}>Specy Terms of Service</AppLink></li>
+      <li><AppLink href={LEGAL_COPYRIGHT}>Copyright and legal takedowns</AppLink></li>
     </ul>
   </article>
 </DefaultPage>
@@ -270,6 +173,11 @@
 
   h2 {
     margin-top: 1.5rem;
+    scroll-margin-top: 1rem;
+  }
+
+  h3 {
+    margin-top: 1rem;
   }
 
   p {
@@ -282,8 +190,7 @@
     text-underline-offset: 0.15em;
   }
 
-  /* The switch itself, under the paragraph that says what it does. */
-  .remember-device {
+  .choice {
     display: flex;
     align-items: center;
     justify-content: space-between;

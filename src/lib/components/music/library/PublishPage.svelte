@@ -103,7 +103,7 @@
   import { publishedSongsChanged } from '$lib/music/library/publishedChanges.svelte';
   import { downloadsBySong, readOwnDownloads } from '$lib/music/library/ownDownloads.svelte';
   import { askUnedited, uneditedDownload } from '$lib/music/library/unedited.svelte';
-  import { LEGAL_COPYRIGHT, LEGAL_TERMS } from '$lib/legal';
+  import { LEGAL_COPYRIGHT, LEGAL_MUSIC_TERMS } from '$lib/legal';
   import TextCheckReview from '$cmp/music/TextCheckReview.svelte';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
   import { emit, eventWord } from '$lib/telemetry';
@@ -141,6 +141,7 @@
         /** The Published Song it replaces, when publishing again. */
         readonly published: OwnPublishedSong | null;
         readonly credit: Credit | null;
+        readonly missingOriginal: boolean;
         /** What the form starts from, which leaving with changes asks about. */
         readonly start: PublishForm;
         /** What was typed before this read: kept through a sign-in, or a read again. */
@@ -239,6 +240,7 @@
     readonly form: PublishForm;
   } | null = null;
 
+  let missingOriginal = $derived(shown.kind === 'form' && shown.missingOriginal);
   const start = $derived(shown.kind === 'form' ? shown.start : null);
   let form = $derived<PublishForm | null>(
     shown.kind === 'form' ? (shown.typed ?? shown.start) : null
@@ -424,6 +426,7 @@
         sheet,
         published: null,
         credit,
+        missingOriginal: from !== null && credit === null,
         start,
         typed: null,
       };
@@ -446,6 +449,7 @@
       sheet,
       published,
       credit,
+      missingOriginal: published.remixOf !== null && credit === null,
       start: againForm(published),
       typed: null,
     };
@@ -546,15 +550,13 @@
     if (!leaving) leavingToSignIn = false;
   }
 
-  /** Publishes, or publishes again; `withoutCredit` takes the credit away first. */
-  async function publish(withoutCredit = false) {
+  async function publish() {
     if (shown.kind !== 'form' || form === null || sending || !online || songId === null) return;
     if (account === null) {
       await signInFromForm();
       return;
     }
     if (!rightsConfirmed) return;
-    if (withoutCredit) change({ remixOf: null }, 'credit');
     const sent = form;
     refused = null;
     if (found.length > 0) {
@@ -689,6 +691,8 @@
         return;
       }
       case 'credit':
+        missingOriginal = true;
+        rightsConfirmed = false;
         refused = place;
         await tick();
         creditRefusal?.querySelector<HTMLElement>('.publish-without')?.focus();
@@ -1463,10 +1467,10 @@
             {#if form.remixOf !== null}
               <AppButton
                 class="publish-without publish-tile-button"
-                disabled={sending || !online || !rightsConfirmed || found.length > 0}
-                onclick={() => void publish(true)}
+                disabled={sending}
+                onclick={() => change({ remixOf: null }, 'credit')}
               >
-                {t('publish:publish_without_credit')}
+                {t('publish:remove_link')}
               </AppButton>
             {/if}
           </div>
@@ -1524,12 +1528,16 @@
 
     {#if account !== null}
       <div class="publish-rights glass">
+        {#if missingOriginal && refused?.at !== 'credit'}
+          <p class="publish-problem">{t('music:remix_not_found')}</p>
+        {/if}
+        <p>{t('publish:rights_help')}</p>
         <label class="publish-rights-confirmation">
           <input type="checkbox" required disabled={sending} bind:checked={rightsConfirmed} />
           <span>{t('publish:rights_confirmation')}</span>
         </label>
         <div class="publish-rights-links">
-          <AppLink href={LEGAL_TERMS} target="_blank" rel="noreferrer">
+          <AppLink href={`${LEGAL_MUSIC_TERMS}#publishing`} target="_blank" rel="noreferrer">
             {t('common:terms_of_service')}
           </AppLink>
           <AppLink href={LEGAL_COPYRIGHT} target="_blank" rel="noreferrer">

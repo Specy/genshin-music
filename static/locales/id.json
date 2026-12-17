@@ -1,10 +1,11 @@
 {
   "analytics": {
-    "description": "Google Analytics memakai cookie untuk menghitung kunjungan halaman dan tindakan seperti memutar lagu. Anda bisa mengubah pilihan di halaman Privasi. Pilih Lanjutkan agar analitik tetap nonaktif.",
+    "description": "Google Analytics menggunakan cookie untuk menghitung kunjungan dan tindakan. Pilih Lanjutkan agar Google Analytics tetap nonaktif. Specy masih bisa mengumpulkan data penggunaan dan laporan kesalahan. Kamu bisa mengubah pilihan di Privasi.",
     "allow_and_continue": "Izinkan dan lanjutkan",
     "continue": "Lanjutkan"
   },
   "feedback": {
+    "diagnostics": "Pesanmu menyertakan informasi perangkat dan hingga 30 kesalahan terbaru, jika ada.",
     "open": "Masukan dan bantuan",
     "bug": "Laporkan bug",
     "suggestion": "Saran",
@@ -1411,7 +1412,7 @@
     "empty_song": "Lagu ini terlalu pendek untuk diterbitkan. Dibutuhkan setidaknya {{notes}} not dalam {{seconds}} detik.",
     "already_in_library": "Lagu ini sudah ada di Perpustakaan Lagu.",
     "notes_hidden_by_owner": "Lagu ini tidak bisa diterbitkan karena lagu dengan not yang sama telah disembunyikan dari Perpustakaan Lagu.",
-    "remix_not_found": "Lagu asal suntingan ini sudah tidak ada di Perpustakaan Lagu. Terbitkan tanpa lagu itu?",
+    "remix_not_found": "Lagu asli tidak lagi tersedia di Pustaka Lagu. Terbitkan hanya jika kamu punya izin terpisah untuk melakukannya.",
     "remix_of_itself": "Sebuah lagu tidak bisa disunting dari dirinya sendiri.",
     "game_changed": "Lagu ini ada di Perpustakaan Lagu untuk {{app}}. Terbitkan ulang dari {{app}}, atau ubah teksnya saja.",
     "text_refused": "Teks ini tidak bisa diterbitkan seperti yang tertulis. Ubah kata-katanya lalu coba lagi.",
@@ -1956,7 +1957,8 @@
     "load_failed_title": "Tidak dapat memuat lagu ini"
   },
   "publish": {
-    "rights_confirmation": "Saya berhak menerbitkan lagu ini dan memberikan lisensi sebagaimana dijelaskan dalam Ketentuan Layanan.",
+    "rights_help": "Kamu perlu hak atas musik dan aransemennya. Mencantumkan nama artis saja tidak cukup.",
+    "rights_confirmation": "Saya berhak menerbitkan lagu ini dan mengizinkan orang lain mengunduh dan meremiksnya.",
     "page_title": "Terbitkan lagu",
     "page_description": "Terbitkan lagu yang Anda buat di {{app}} ke Perpustakaan Lagu, agar orang lain bisa mendengarkan dan memainkannya.",
     "publish_to_library": "Terbitkan ke Perpustakaan Lagu",
@@ -1999,7 +2001,7 @@
     "credit_removed": "Kredit untuk \"{{title}}\" dihapus.",
     "credit_removed_unknown": "Kredit untuk lagu aslinya dihapus.",
     "credit_put_back": "Kembalikan",
-    "publish_without_credit": "Terbitkan tanpa itu",
+    "remove_link": "Hapus tautan",
     "already_yours": "Lagu ini sudah ada di Perpustakaan Lagu sebagai milik Anda.",
     "already_theirs": "Perpustakaan Lagu sudah memiliki lagu dengan not yang sama.",
     "open_it": "Buka",

@@ -1,10 +1,11 @@
 {
   "analytics": {
-    "description": "Google Analytics 使用 Cookie 统计页面浏览和播放歌曲等操作。你可以在隐私页面更改选择。选择“继续”以保持使用情况统计关闭。",
+    "description": "Google Analytics 使用 Cookie 统计访问次数和操作次数。选择“继续”将保持 Google Analytics 关闭。Specy 仍可能收集使用数据和错误报告。你可以在“隐私”中更改选择。",
     "allow_and_continue": "允许并继续",
     "continue": "继续"
   },
   "feedback": {
+    "diagnostics": "你的消息会附上设备信息和最近的错误记录（如有，最多 30 条）。",
     "open": "反馈与帮助",
     "bug": "报告问题",
     "suggestion": "建议",
@@ -1411,7 +1412,7 @@
     "empty_song": "这首歌曲太短，无法发布。至少需要 {{notes}} 个音符，时长至少 {{seconds}} 秒。",
     "already_in_library": "这首歌曲已在曲库中。",
     "notes_hidden_by_owner": "有一首音符相同的歌曲已从曲库中隐藏，因此这首歌曲无法发布。",
-    "remix_not_found": "这首歌曲所改编的原曲已不在曲库中。要不注明原曲直接发布吗？",
+    "remix_not_found": "原曲已不在曲库中。只有在另有发布权限的情况下才能发布。",
     "remix_of_itself": "歌曲不能改编自其本身。",
     "game_changed": "这首歌曲在曲库中属于 {{app}}。请在 {{app}} 中重新发布，或只修改文字。",
     "text_refused": "当前内容无法发布。请修改措辞后重试。",
@@ -1956,7 +1957,8 @@
     "load_failed_title": "无法加载此歌曲"
   },
   "publish": {
-    "rights_confirmation": "我有权发布这首曲目，并授予《服务条款》中所述的许可。",
+    "rights_help": "你需要拥有乐曲和编曲的相关权利。仅注明艺术家姓名并不足够。",
+    "rights_confirmation": "我有权发布这首乐曲，并允许他人下载和混音。",
     "page_title": "发布歌曲",
     "page_description": "把您在 {{app}} 中制作的歌曲发布到曲库，让其他人收听和演奏。",
     "publish_to_library": "发布到曲库",
@@ -1999,7 +2001,7 @@
     "credit_removed": "已移除对“{{title}}”的注明。",
     "credit_removed_unknown": "已移除对原曲的注明。",
     "credit_put_back": "恢复注明",
-    "publish_without_credit": "不注明原曲直接发布",
+    "remove_link": "移除链接",
     "already_yours": "这首歌曲已作为您的歌曲在曲库中。",
     "already_theirs": "曲库中已有一首音符相同的歌曲。",
     "open_it": "打开",

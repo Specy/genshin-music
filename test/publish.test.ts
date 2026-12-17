@@ -273,7 +273,7 @@ describe('publishing a song', () => {
         expect(rightsCheckbox()?.required).toBe(true)
         expect(publishButton()?.disabled).toBe(true)
         expect([...target.querySelectorAll('.publish-rights a')].map(link => link.getAttribute('href'))).toEqual([
-            'https://specy.app/legal/terms',
+            'https://specy.app/legal/music/terms#publishing',
             'https://specy.app/legal/copyright',
         ])
         publishButton()?.dispatchEvent(new MouseEvent('click', {bubbles: true}))
@@ -564,7 +564,19 @@ describe('publishing a song', () => {
         expect(refusalPlace({code: 'FILE_REMEMBERS_LIBRARY'})).toEqual({at: 'fault'})
     })
 
-    it('an original no longer in the library is said at the credit, with "Publish without credit"', async () => {
+    it('warns before confirmation when the original was already gone as the form opened', async () => {
+        harness = await startHarness()
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        const original = await harness.standIn.addSong({author: BEN.id, title: 'Original Song', file: fileOf(longSong('Original Song', 12))})
+        const id = await ownSong(longSong('My Remix', 30), {downloadedFrom: {id: original, version: 1}})
+        harness.standIn.hideSong(original, 'copied')
+        await openForm(id, false)
+        expect(text(field('.publish-rights'))).toContain('Only publish if you have separate rights')
+        expect(text(field('.publish-rights'))).toContain('Crediting the artist alone is not enough')
+        expect(publishButton()?.disabled).toBe(true)
+    })
+
+    it('requires a new confirmation after removing the link to a song that disappeared', async () => {
         harness = await startHarness()
         harness.standIn.addAuthor(BEN, 'ben_plays')
         const original = await harness.standIn.addSong({author: BEN.id, title: 'Original Song', file: fileOf(longSong('Original Song', 12))})
@@ -577,10 +589,17 @@ describe('publishing a song', () => {
         harness.standIn.signInAs(ANA)
         publishButton()?.click()
         await vi.waitFor(() => expect(text(field('.publish-credit .publish-problem'))).toContain(
-            'The original song is no longer in the Song Library. Publish without linking to it?'
+            'The original song is no longer in the Song Library. Only publish if you have separate rights to do so.'
         ))
         expect(document.activeElement).toBe(field('.publish-without'))
-        button('Publish without credit').click()
+        button('Remove link').click()
+        flushSync()
+        expect(goto).not.toHaveBeenCalled()
+        expect(text(field('.publish-rights'))).toContain('Only publish if you have separate rights')
+        expect(rightsCheckbox()?.checked).toBe(false)
+        expect(publishButton()?.disabled).toBe(true)
+        confirmPublishingRights()
+        publishButton()?.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
         expect(publish.mock.calls.at(-1)?.[0]).not.toHaveProperty('remixOf')
     })
@@ -1204,7 +1223,7 @@ describe('publishing again', () => {
         expect(own.ok && own.value).toMatchObject({version: 2, state: 'hidden'})
     })
 
-    it('a credit to an original no longer shown is refused with "Publish without credit", though the page found no line for it', async () => {
+    it('a refused update also needs a new confirmation after removing a missing original', async () => {
         harness = await startHarness()
         harness.standIn.addAuthor(BEN, 'ben_plays')
         const original = await harness.standIn.addSong({author: BEN.id, title: 'Original Song', file: fileOf(longSong('Original Song', 12))})
@@ -1219,11 +1238,18 @@ describe('publishing again', () => {
         expect(field('.publish-credit')).toBeNull()
         publishButton()?.click()
         await vi.waitFor(() => expect(text(field('.publish-credit .publish-problem'))).toContain(
-            'The original song is no longer in the Song Library. Publish without linking to it?'
+            'The original song is no longer in the Song Library. Only publish if you have separate rights to do so.'
         ))
         expect(again.mock.calls[0]?.[0]).toMatchObject({remixOf: original})
         expect(document.activeElement).toBe(field('.publish-without'))
-        button('Publish without credit').click()
+        button('Remove link').click()
+        flushSync()
+        expect(goto).not.toHaveBeenCalled()
+        expect(text(field('.publish-rights'))).toContain('Only publish if you have separate rights')
+        expect(rightsCheckbox()?.checked).toBe(false)
+        expect(publishButton()?.disabled).toBe(true)
+        confirmPublishingRights()
+        publishButton()?.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
         expect(again.mock.calls.at(-1)?.[0]).not.toHaveProperty('remixOf')
     })
