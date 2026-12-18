@@ -702,7 +702,7 @@
     }
   },
   "Genshin/vsrg-conversion-v3.json": {
-    "game": "sky",
+    "game": "genshin",
     "kind": "vsrg",
     "instruments": [
       "DunDun"
