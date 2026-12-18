@@ -27,7 +27,6 @@
   import { linkServices } from '$core/Services/globalServices';
   import { settingsService } from '$core/Services/SettingsService';
   import { fileService } from '$core/Services/FileService';
-  import { checkIfneedsUpdate } from '$core/needsUpdate';
   import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
   import { scheduleStorageSurvey } from '$core/Services/storageSurvey';
   import { whenStorageNotKept } from '$core/Services/Database/keepStorage';
@@ -165,7 +164,6 @@
     isOnMobile = 'ontouchstart' in window || isMobile();
     showInstallGuide = wantsInstallGuide();
     offerLandscape = browserFullscreen.available();
-    checkIfneedsUpdate();
     linkServices();
     const shouldShowBackupWarning = settingsService.shouldShowBackupWarning(
       1000 * 60 * 60 * 24 * 7 * 3

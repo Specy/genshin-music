@@ -149,6 +149,63 @@ describe('consent and the device ID', () => {
     expect(localStorage.getItem(CONSENT_KEY)).toBeNull();
   });
 
+  it('follows changes and clearing in another tab, even after a restore, until stopped', () => {
+    const stop = telemetryConsent.watch();
+    const granted = JSON.stringify({ state: 'granted', device: crypto.randomUUID(), at: Date.now() });
+    try {
+      localStorage.setItem(CONSENT_KEY, granted);
+      window.dispatchEvent(new StorageEvent('storage', { key: CONSENT_KEY }));
+      expect(telemetryConsent.state).toBe('granted');
+      localStorage.setItem(CONSENT_KEY, JSON.stringify({ state: 'denied', at: Date.now() }));
+      window.dispatchEvent(new StorageEvent('storage', { key: CONSENT_KEY, newValue: granted }));
+      expect(telemetryConsent.state).toBe('denied');
+      localStorage.setItem(CONSENT_KEY, granted);
+      window.dispatchEvent(new Event('pageshow'));
+      expect(telemetryConsent.state).toBe('granted');
+      localStorage.clear();
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+      expect(telemetryConsent.state).toBe('unknown');
+    } finally {
+      stop();
+    }
+    localStorage.setItem(CONSENT_KEY, granted);
+    window.dispatchEvent(new StorageEvent('storage', { key: CONSENT_KEY }));
+    expect(telemetryConsent.state).toBe('unknown');
+  });
+
+  it('omits the device if permission cannot be read or a withdrawal cannot be saved', () => {
+    setConsent('granted');
+    expect(telemetryConsent.device()).toMatch(UUID);
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw Error(); });
+    try {
+      expect(telemetryConsent.device()).toBeNull();
+    } finally {
+      read.mockRestore();
+    }
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error(); });
+    try {
+      setConsent('denied');
+      expect(telemetryConsent.device()).toBeNull();
+      expect(localStorage.getItem(CONSENT_KEY)).toBeNull();
+    } finally {
+      write.mockRestore();
+      setConsent('unknown');
+    }
+  });
+
+  it('respects a later grant after clearing a previous ID when saving the denial failed', () => {
+    setConsent('granted');
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error(); });
+    try {
+      setConsent('denied');
+    } finally {
+      write.mockRestore();
+    }
+    const device = crypto.randomUUID();
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ state: 'granted', device, at: Date.now() }));
+    expect(telemetryConsent.device()).toBe(device);
+  });
+
   it('tells every sink the answer as it is added and as it changes', () => {
     const sink = recorder();
     setSinks([sink]);
@@ -386,6 +443,18 @@ describe('the Collector sink', () => {
     // The page's state, from the context the batches carry and what the page says of itself.
     expect(sent?.body.state).toEqual({ signedIn: false, shown: true, online: true, age: 'now' });
     expect(sent?.body.trail).toBeUndefined();
+  });
+
+  it('drops the ID from queued events before another tab’s storage event arrives', () => {
+    setConsent('granted');
+    const { sink, posts } = collector(() => telemetryConsent.device());
+    setSinks([sink]);
+    emit('app.started');
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ state: 'denied', at: Date.now() }));
+    sink.flush?.();
+    expect(posts).toHaveLength(1);
+    expect(posts[0].body).not.toHaveProperty('device');
+    expect(telemetryConsent.state).toBe('denied');
   });
 
   it('adds the device ID only when the person agreed', () => {

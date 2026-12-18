@@ -304,9 +304,7 @@ function songLengthAt(prefix: readonly number[], end: number) {
     }
 }
 
-// restored from old $lib/utils/Utilities.ts (P3 Task 7 — needsUpdate.ts's checkIfneedsUpdate is
-// the consumer). worker-timers' setTimeout keeps firing in backgrounded/throttled tabs, unlike
-// the native window.setTimeout the P2-era Utilities.ts deletion note didn't need to worry about.
+// The worker timer keeps firing in backgrounded tabs.
 function delay(ms: number) {
     return new Promise(resolve => {
         workerTimers.setTimeout(resolve, ms)

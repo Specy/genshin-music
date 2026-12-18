@@ -26,7 +26,7 @@ export function screenNavigated(routeId: string | null, path: string): void {
 
 /** Starts telemetry in the browser; gives back what stops it. */
 export function startTelemetry(): () => void {
-  telemetryConsent.load();
+  const stopConsent = telemetryConsent.watch();
   // Measured from now; emitted once, as the page first hides (./webVitals.ts).
   const vitals = watchWebVitals(emit);
 
@@ -75,6 +75,7 @@ export function startTelemetry(): () => void {
 
   return () => {
     stopRestores();
+    stopConsent();
     document.removeEventListener('visibilitychange', onHidden);
     document.removeEventListener('visibilitychange', onShown);
     window.removeEventListener('pagehide', onPageHide);

@@ -16,7 +16,7 @@
  * Collector's client.
  *
  * Kept in localStorage under the game's storage prefix, as every other preference. Every read and
- * write is guarded: a browser that refuses storage keeps the answer for the page only.
+ * write is guarded: an unconfirmed grant never sends a device ID.
  */
 import { GAME_IDENTITY } from '$game/identity';
 import { answerExpiresAt } from './answerExpiry';
@@ -70,6 +70,8 @@ class TelemetryConsent {
   /** The answer now; reactive, for the question that asks it. */
   state: Consent = $state('unknown');
   #stored: Stored | null = null;
+  // A failed withdrawal must not let a previous stored grant turn this tab back on.
+  #withdrawalPending = false;
 
   /**
    * Reads the answer kept on the device, deleting one older than ANSWER_KEPT_MONTHS (and a
@@ -79,11 +81,15 @@ class TelemetryConsent {
     const storage = storageOf();
     let stored: Stored | null;
     try {
-      stored = parse(storage?.getItem(CONSENT_KEY) ?? null);
-      if (stored === null || now >= answerExpiresAt(stored.at)) {
-        storage?.removeItem(CONSENT_KEY);
-        stored = null;
+      const raw = storage?.getItem(CONSENT_KEY) ?? null;
+      stored = parse(raw);
+      if (stored !== null) {
+        const expires = answerExpiresAt(stored.at);
+        if (!Number.isFinite(expires) || stored.at > now || now >= expires) stored = null;
       }
+      if (this.#withdrawalPending && stored?.state === 'granted') stored = null;
+      if (raw !== null && stored === null) storage?.removeItem(CONSENT_KEY);
+      if (storage !== null) this.#withdrawalPending = false;
     } catch {
       stored = null;
     }
@@ -99,33 +105,51 @@ class TelemetryConsent {
   set(next: Consent, now: number = Date.now()): void {
     let stored: Stored | null = null;
     if (next === 'granted') {
+      this.load(now);
       if (this.#stored?.state === 'granted') stored = this.#stored;
       else {
         const device = newDeviceId();
         stored = device === null ? null : { state: 'granted', device, at: now };
       }
     } else if (next === 'denied') stored = { state: 'denied', at: now };
-    this.#stored = stored;
-    this.state = next;
+    this.#withdrawalPending = next !== 'granted';
     try {
       const storage = storageOf();
-      if (stored === null) storage?.removeItem(CONSENT_KEY);
-      else storage?.setItem(CONSENT_KEY, JSON.stringify(stored));
+      if (storage !== null) {
+        if (stored === null) storage.removeItem(CONSENT_KEY);
+        else storage.setItem(CONSENT_KEY, JSON.stringify(stored));
+        this.#withdrawalPending = false;
+      }
     } catch {
-      // Kept for this page only.
+      // Reload below also tries to remove an old grant if the denial could not be saved.
     }
+    this.load(now);
   }
 
-  /**
-   * The device ID, only while the answer is `granted` and younger than ANSWER_KEPT_MONTHS: read as
-   * each batch is sent, so that a page left open past the date stops sending it and asks again.
-   */
+  /** A batch can leave before the storage event arrives, including while a tab is hidden. */
   device(now: number = Date.now()): string | null {
-    const stored = this.#stored;
-    if (stored?.state !== 'granted') return null;
-    if (now < answerExpiresAt(stored.at)) return stored.device;
     this.load(now);
-    return null;
+    return this.#stored?.state === 'granted' ? this.#stored.device : null;
+  }
+
+  /** Read the latest answer even when a queued storage event carries an older one. */
+  watch(): () => void {
+    const refresh = () => this.load();
+    const changed = (event: StorageEvent) => {
+      if (event.key === CONSENT_KEY || event.key === null) refresh();
+    };
+    const shown = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    refresh();
+    window.addEventListener('storage', changed);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', shown);
+    return () => {
+      window.removeEventListener('storage', changed);
+      window.removeEventListener('pageshow', refresh);
+      document.removeEventListener('visibilitychange', shown);
+    };
   }
 }
 
