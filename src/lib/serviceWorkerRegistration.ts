@@ -60,6 +60,7 @@ import {
   shouldPromptForServiceWorkerUpdate,
   type ServiceWorkerUpdateStatus,
 } from '$lib/serviceWorkerUpdate';
+import { asksToKeepForOffline } from '$lib/offlineFiles';
 import { emit } from '$lib/telemetry';
 import { logsStore } from '$stores/LogsStore.svelte';
 
@@ -146,6 +147,7 @@ async function registerValidSW(swUrl: string, config?: Config) {
     .then((registration) => {
       // Some browsers that only render the page (crawlers among them) answer with no registration.
       if (!registration) return;
+      askToKeepForOffline();
       registration.onupdatefound = () => {
         const installingWorker = registration.installing;
         if (installingWorker == null) {
@@ -200,6 +202,30 @@ async function registerValidSW(swUrl: string, config?: Config) {
       console.warn('Error during service worker registration:', error);
       logsStore.capture(error, { source: 'service-worker', report: false });
     });
+}
+
+/** After the page has loaded and settled, before the browser is idle at the latest. */
+const KEEP_FOR_OFFLINE_AFTER_MS = 5000;
+const KEEP_FOR_OFFLINE_IDLE_TIMEOUT_MS = 10_000;
+
+/**
+ * Asks the active service worker to keep the App's pages for offline ($lib/offlineFiles), once
+ * the page has had its own loading done: each start asks, and the worker does the work once a
+ * version. Not with Data Saver on or with no connection.
+ */
+function askToKeepForOffline(): void {
+  setTimeout(() => {
+    const ask = () => {
+      const device = navigator as Navigator & { connection?: { saveData?: boolean } };
+      if (!asksToKeepForOffline(device)) return;
+      void navigator.serviceWorker.ready.then((registration) =>
+        registration.active?.postMessage({ type: 'KEEP_FOR_OFFLINE' })
+      );
+    };
+    if ('requestIdleCallback' in window)
+      requestIdleCallback(ask, { timeout: KEEP_FOR_OFFLINE_IDLE_TIMEOUT_MS });
+    else ask();
+  }, KEEP_FOR_OFFLINE_AFTER_MS);
 }
 
 function requestUpdateStatus(worker: ServiceWorker): Promise<ServiceWorkerUpdateStatus> {

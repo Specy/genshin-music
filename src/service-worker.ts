@@ -30,6 +30,8 @@
 /// <reference lib="webworker" />
 import { GAME_IDENTITY } from '$game/identity';
 import { PUBLIC_SW_VERSION } from '$app/env/public';
+import { assets, immutable, prerendered } from '$app/manifest';
+import { offlineFilesOf } from '$lib/offlineFiles';
 import { CacheFirst, NetworkFirst, NetworkOnly, Serwist } from 'serwist';
 import type { ServiceWorkerUpdateStatus } from '$lib/serviceWorkerUpdate';
 import { hasOtherAppWindows } from '$lib/serviceWorkerClients';
@@ -101,6 +103,12 @@ const serwist = new Serwist({
       handler: new CacheFirst({ cacheName: RUNTIME_CACHE }),
     },
     {
+      // A page: see answerPage. After the Library's and the Share Links' pages, which stay
+      // network-only.
+      matcher: ({ request }) => request.mode === 'navigate',
+      handler: ({ request, event }) => answerPage(request, event),
+    },
+    {
       // Catch-all: everything not explicitly forbidden.
       matcher: ({ url }) => {
         try {
@@ -117,6 +125,77 @@ const serwist = new Serwist({
 
 function workerPlace() {
   return { scope: self.registration.scope, script: self.location.href };
+}
+
+/**
+ * A page from the server, asked again even where the browser would answer from its own cache:
+ * Back, Forward and a tab the browser brings back ask with `force-cache`, and fetching the request
+ * as it comes, as the catch-all does, gave a page of the version before a deploy without asking the
+ * server, whose code a deploy took away (a phone on Firefox kept opening one for four days). With no
+ * connection: the page this version kept (when it was last opened, or kept for offline), whatever
+ * its address's query; then the browser's own copy, of an older version maybe, as before; then the
+ * catch handler, with the Library's shell or the offline page.
+ */
+async function answerPage(request: Request, event: ExtendableEvent): Promise<Response> {
+  try {
+    const response = await fetch(new Request(request, { cache: 'no-cache' }));
+    if (response.ok && response.type === 'basic') {
+      const kept = response.clone();
+      event.waitUntil(caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, kept)));
+    }
+    return response;
+  } catch (failed) {
+    const kept = await caches.match(request, { cacheName: RUNTIME_CACHE, ignoreSearch: true });
+    if (kept) return kept;
+    const browsers = await fetch(new Request(request, { cache: 'force-cache' })).catch(() => null);
+    if (browsers?.ok) return browsers;
+    throw failed;
+  }
+}
+
+const KEPT_FOR_OFFLINE = '__kept-for-offline';
+const KEEPING_AT_ONCE = 4;
+let keeping: Promise<void> | null = null;
+
+/**
+ * Keeps this version's pages and the files they load for offline ($lib/offlineFiles), asked by a
+ * page once it has loaded ($lib/serviceWorkerRegistration). Once a version: a mark in the cache says
+ * it is done; stopped before (the browser ended the worker), the next ask goes on from what is kept.
+ * A newer worker waiting stops it, its cache about to be deleted.
+ */
+function keepForOffline(): Promise<void> {
+  keeping ??= keepEach().finally(() => {
+    keeping = null;
+  });
+  return keeping;
+}
+
+async function keepEach(): Promise<void> {
+  const scope = self.registration.scope;
+  const cache = await caches.open(RUNTIME_CACHE);
+  const mark = new URL(KEPT_FOR_OFFLINE, scope).href;
+  if (await cache.match(mark)) return;
+  const files = offlineFilesOf({ immutable, assets, prerendered });
+  const superseded = () =>
+    self.registration.installing !== null || self.registration.waiting !== null;
+  let next = 0;
+  let missed = 0;
+  const keepNext = async (): Promise<void> => {
+    while (next < files.length && !superseded()) {
+      const file = files[next++];
+      const url = new URL(file.path, scope).href;
+      if (await cache.match(url)) continue;
+      try {
+        const response = await fetch(url, { cache: file.page ? 'no-cache' : 'default' });
+        if (response.ok) await cache.put(url, response);
+        else missed++;
+      } catch {
+        missed++;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: KEEPING_AT_ONCE }, keepNext));
+  if (missed === 0 && !superseded()) await cache.put(mark, new Response(String(files.length)));
 }
 
 // The Song Library's shell, kept as the worker installs where the library is (a build with a music
@@ -166,6 +245,9 @@ self.addEventListener('message', (event) => {
   }
   if (event.data && event.data.type === 'GET_UPDATE_STATUS') {
     event.waitUntil(reportUpdateStatus(event));
+  }
+  if (event.data && event.data.type === 'KEEP_FOR_OFFLINE') {
+    event.waitUntil(keepForOffline());
   }
 });
 
