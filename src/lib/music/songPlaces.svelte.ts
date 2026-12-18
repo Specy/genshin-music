@@ -76,8 +76,9 @@ export async function askSongName(question: string): Promise<NewSongName | null>
     start === null ? { placeholder } : { actions: 'end', emphasis: 'main', placeholder }
   );
   if (answer === null) return null;
-  // What the choice shows as the name is answered: the device once the Allowance is full. Sync
-  // checks the Account and the room once more as it keeps the song (SyncEngine.songAdded).
+  // What the choice shows as the name is answered, but the device once the Allowance is full: the
+  // choice can still show "In my account" then, to say why it is full (PlaceChoice). Sync checks
+  // the Account and the room once more as it keeps the song (SyncEngine.songAdded).
   const available = places?.promptedPlace()?.accountAvailable ?? false;
   const place = answer.place !== null && available ? answer.place : 'device';
   return { name: answer.name, place: { place, account } };
