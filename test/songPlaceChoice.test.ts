@@ -278,19 +278,27 @@ describe('the question of a new song\'s name', () => {
             expect(await answer).toEqual({name: 'Moonlit Path', place: {place: 'device', account: ANA.id}})
         })
 
-        it(`from ${place.what}: with the account full, "In my account" cannot be chosen and the line says why`, async () => {
+        it(`from ${place.what}: with the account full, "In my account" shows why it cannot hold the song, which is kept on this device`, async () => {
             switchOn(signedIn({allowance: {allowed: 50, used: 50}}))
             const answer = askSongName(question())
             await vi.waitFor(() => expect(choice()).not.toBeNull())
-            expect(option('account')?.disabled).toBe(true)
+            expect(option('account')?.disabled).toBe(false)
             expect(chosenPlace()).toBe('device')
+            const group = () => choice()?.querySelector('[role="group"]')
+            const usage = () => choice()?.querySelector('.place-choice-usage')
+            // With "On this device" chosen, the account's line keeps its room but is not shown or read.
+            expect(usage()?.classList.contains('place-choice-usage-hidden')).toBe(true)
+            expect(group()?.hasAttribute('aria-describedby')).toBe(false)
+            option('account')?.click()
+            flushSync()
+            expect(chosenPlace()).toBe('account')
+            expect(usage()?.classList.contains('place-choice-usage-hidden')).toBe(false)
             const line = choice()?.querySelector('.place-choice-line')
+            expect(line?.classList.contains('place-choice-full')).toBe(true)
             expect(text(line ?? target)).toBe('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
             // A screen reader reads the line with the choice.
             expect(line?.id).toBeTruthy()
-            expect(choice()?.querySelector('[role="group"]')?.getAttribute('aria-describedby')).toBe(line?.id)
-            option('account')?.click()
-            flushSync()
+            expect(group()?.getAttribute('aria-describedby')).toBe(line?.id)
             answerName('Windward Waltz')
             expect(await answer).toEqual({name: 'Windward Waltz', place: {place: 'device', account: ANA.id}})
         })
@@ -321,16 +329,20 @@ describe('the question of a new song\'s name', () => {
         })
     }
 
-    it('the account filling while the question is open moves the choice to this device', async () => {
+    it('the account filling while the question is open says so, and the song is kept on this device', async () => {
         switchOn(signedIn({allowance: {allowed: 50, used: 49}}))
         const answer = askSongName('Write the song name')
         await vi.waitFor(() => expect(choice()).not.toBeNull())
         option('account')?.click()
         flushSync()
         expect(chosenPlace()).toBe('account')
+        expect(text(choice() ?? target)).toContain('Songs in your account: 49 of 50')
         testSync.state = signedIn({allowance: {allowed: 50, used: 50}})
         flushSync()
-        expect(chosenPlace()).toBe('device')
+        // The choice stays where the person put it; the line says why the account cannot hold it.
+        expect(chosenPlace()).toBe('account')
+        expect(choice()?.querySelector('.place-choice-line')?.classList.contains('place-choice-full')).toBe(true)
+        expect(text(choice() ?? target)).toContain('Account full (50 of 50 songs).')
         answerName('Embers')
         expect(await answer).toEqual({name: 'Embers', place: {place: 'device', account: ANA.id}})
     })
