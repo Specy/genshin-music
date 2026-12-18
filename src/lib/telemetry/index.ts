@@ -7,12 +7,11 @@
  * - `span(name)` times something: call the function it gives back when the thing is done.
  * - `mark(name, detail?)` notes a step for the trail an Error Report carries (./catalog/marks.ts):
  *   something that helps read a failure. Nothing is counted or sent for it.
- * - `setConsent(state)` keeps the person's answer, which decides the device ID (./consent.svelte.ts);
- *   Google Analytics follows a separate choice (./googleAnalyticsConsent.svelte.ts).
+ * - `setConsent(state)` keeps the person's answer, which decides the device ID (./consent.svelte.ts).
  *
  * Where events go is decided once, as the App's shell starts (./start.ts adds the sinks): the
- * Collector for everyone when an address is configured, Google Analytics when allowed, and the
- * console in development. A caller never knows which.
+ * Collector for everyone when an address is configured, and the console in development. A caller
+ * never knows which.
  *
  * What is counted by itself (each documented where it lives):
  * - surfaces and tabs: ./surfaces.ts, through closesOnBack.svelte.ts (every surface named by its

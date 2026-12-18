@@ -1,9 +1,4 @@
 {
-  "analytics": {
-    "description": "Google Analytics uses cookies to count visits and actions. Choose Continue to keep Google Analytics off. Specy may still collect usage and error reports. You can change your choice in Privacy.",
-    "allow_and_continue": "Allow and continue",
-    "continue": "Continue"
-  },
   "feedback": {
     "diagnostics": "Your message includes device details and up to 30 recent errors, if any.",
     "open": "Feedback and help",
@@ -169,6 +164,7 @@
     "line": "Line",
     "circle": "Circle",
     "reset": "Reset",
+    "continue": "Continue",
     "add_new_instrument": "Add new instrument",
     "new": "New",
     "increment": "Increment",

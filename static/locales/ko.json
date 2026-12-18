@@ -1,9 +1,4 @@
 {
-  "analytics": {
-    "description": "Google 애널리틱스는 쿠키로 방문 및 작업 횟수를 집계합니다. ‘계속’을 선택하면 Google 애널리틱스가 꺼진 상태로 유지됩니다. Specy는 여전히 사용 정보와 오류 보고서를 수집할 수 있습니다. 개인정보 보호에서 선택을 변경할 수 있습니다.",
-    "allow_and_continue": "허용하고 계속",
-    "continue": "계속"
-  },
   "feedback": {
     "diagnostics": "메시지에는 기기 정보와 최근 오류가 있는 경우 최대 30건이 첨부됩니다.",
     "open": "의견 및 도움말",
@@ -165,6 +160,7 @@
     "line": "선",
     "circle": "원",
     "reset": "초기화",
+    "continue": "계속",
     "add_new_instrument": "새로운 악기를 추가하기",
     "new": "새로 만들기",
     "increment": "증가",

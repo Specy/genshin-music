@@ -1,9 +1,4 @@
 {
-  "analytics": {
-    "description": "Google Analytics usa i cookie per contare visite e azioni. Scegli Continua per lasciare Google Analytics disattivato. Specy può comunque raccogliere dati di utilizzo e segnalazioni di errori. Puoi cambiare la scelta in Privacy.",
-    "allow_and_continue": "Consenti e continua",
-    "continue": "Continua"
-  },
   "feedback": {
     "diagnostics": "Il messaggio include informazioni sul dispositivo e fino a 30 errori recenti, se presenti.",
     "open": "Feedback e assistenza",
@@ -173,6 +168,7 @@
     "line": "Linea",
     "circle": "Cerchio",
     "reset": "Reimposta",
+    "continue": "Continua",
     "add_new_instrument": "Aggiungi un nuovo strumento",
     "new": "Nuovo",
     "increment": "Incrementa",

@@ -1,5 +1,5 @@
-// Usage telemetry (ADR-0022): the Collector's device ID follows its own switch, Google Analytics
-// keeps its old event names after opt-in, and screens count only visible time.
+// Usage telemetry (ADR-0022): the Collector's device ID follows its own switch, and screens count
+// only visible time.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
@@ -7,13 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import RememberDeviceSwitch from '../src/routes/privacy/RememberDeviceSwitch.svelte';
 import { emit, mark, setConsent, setSinks, span, type TelemetrySink } from '$lib/telemetry';
 import { answerExpiresAt, CONSENT_KEY, telemetryConsent } from '$lib/telemetry/consent.svelte';
-import { googleAnalytics, toGoogle } from '$lib/telemetry/googleAnalytics';
-import {
-  GOOGLE_ANALYTICS_CONSENT_KEY,
-  googleAnalyticsConsent,
-  setGoogleAnalyticsConsent,
-} from '$lib/telemetry/googleAnalyticsConsent.svelte';
-import type { EventName } from '$lib/telemetry/catalog';
 import { ScreenFollower } from '$lib/telemetry/screen';
 import { devSink } from '$lib/telemetry/devSink';
 import { collectorSink } from '$lib/telemetry/collectorSink';
@@ -220,120 +213,10 @@ describe('the Remember this device switch', () => {
   });
 });
 
-describe('Google Analytics', () => {
-  const tagId = 'G-SCRIPT';
-  const configId = 'G-CONFIG';
-  const scriptSelector = `script[src="https://www.googletagmanager.com/gtag/js?id=${tagId}"]`;
-
-  afterEach(() => {
-    setSinks([]);
-    localStorage.removeItem(GOOGLE_ANALYTICS_CONSENT_KEY);
-    document.querySelectorAll(scriptSelector).forEach((script) => script.remove());
-    delete window.gtag;
-    delete window.dataLayer;
-    delete window[`ga-disable-${tagId}`];
-    delete window[`ga-disable-${configId}`];
-  });
-
-  const legacy: [EventName, EventExtra, [string, Record<string, string>]][] = [
-    ['screen.view', { detail: 'player' }, ['page_view', { page_title: '/player' }]],
-    ['app.started', {}, ['UI_version', { version: '1.2.3' }]],
-    ['composer.song.created', { detail: 'blank' }, ['song_event', { type: 'create' }]],
-    ['composer.song.created', { detail: 'midi' }, ['song_event', { type: 'create_MIDI' }]],
-    ['player.recording.saved', {}, ['songs_record', { page: 'player' }]],
-    ['player.song.deleted', {}, ['songs_delete', { page: 'player' }]],
-    ['composer.song.deleted', {}, ['songs_delete', { page: 'composer' }]],
-    ['player.song.downloaded', {}, ['songs_download', { page: 'player' }]],
-    ['composer.song.downloaded', {}, ['songs_download', { page: 'composer' }]],
-    ['player.song.played', { detail: 'play' }, ['song_event', { type: 'play' }]],
-    ['player.song.played', { detail: 'practice' }, ['song_event', { type: 'practice' }]],
-    ['player.song.played', { detail: 'approaching' }, ['song_event', { type: 'approaching' }]],
-    ['sheet.visualized', {}, ['song_event', { type: 'visualize' }]],
-  ];
-
-  it.each(legacy)('sends %s %o under its old name', (name, extra, output) => {
-    setGoogleAnalyticsConsent(true);
-    setSinks([googleAnalytics({ tagId, configId, version: '1.2.3', path: () => '/player?x=y' })]);
-    emit(name, extra);
-    const command = window.dataLayer?.at(-1);
-    expect(Object.prototype.toString.call(command)).toBe('[object Arguments]');
-    expect(command && Array.from(command)).toEqual([
-      'event',
-      output[0],
-      { page_location: location.origin + location.pathname, page_referrer: '', page_title: location.pathname, ...output[1] },
-    ]);
-  });
-
-  it('keeps every other event out of GA, and a screen shown again after hiding', () => {
-    const path = () => '/';
-    expect(toGoogle({ name: 'surface.open', detail: 'x' }, '1', path)).toBeNull();
-    expect(toGoogle({ name: 'screen.leave', detail: 'home', value: 5 }, '1', path)).toBeNull();
-    expect(toGoogle({ name: 'screen.view', detail: 'home', value: 1 }, '1', path)).toBeNull();
-    expect(toGoogle({ name: 'player.song.played', detail: 'other' }, '1', path)).toBeNull();
-  });
-
-  it('loads only after Google Analytics opt-in and stops immediately on withdrawal', () => {
-    setSinks([googleAnalytics({ tagId, configId, version: '1' })]);
-    setConsent('granted');
-    expect(document.querySelector(scriptSelector)).toBeNull();
-    emit('app.started');
-    expect(window.dataLayer).toBeUndefined();
-
-    setGoogleAnalyticsConsent(true);
-    expect(document.querySelectorAll(scriptSelector)).toHaveLength(1);
-    expect(window.dataLayer?.map((command) => Array.from(command))).toEqual([
-      ['js', expect.any(Date)],
-      ['config', configId, expect.objectContaining({
-        send_page_view: false, cookie_domain: 'none', allow_google_signals: false,
-        allow_ad_personalization_signals: false,
-      })],
-    ]);
-    setConsent('denied');
-    emit('app.started');
-    expect(window.dataLayer).toHaveLength(3);
-
-    document.cookie = 'specy_analytics_ga=123; Path=/';
-    setGoogleAnalyticsConsent(false);
-    expect(document.cookie).not.toContain('specy_analytics_ga=');
-    expect(window[`ga-disable-${tagId}`]).toBe(true);
-    expect(window[`ga-disable-${configId}`]).toBe(true);
-    emit('app.started');
-    expect(window.dataLayer).toHaveLength(3);
-
-    setGoogleAnalyticsConsent(true);
-    emit('app.started');
-    expect(window[`ga-disable-${configId}`]).toBe(false);
-    expect(document.querySelectorAll(scriptSelector)).toHaveLength(1);
-    expect(window.dataLayer).toHaveLength(4);
-  });
-
-  it('follows a saved grant and a withdrawal made in another tab', () => {
-    setGoogleAnalyticsConsent(true);
-    setSinks([googleAnalytics({ tagId, configId, version: '1' })]);
-    expect(document.querySelector(scriptSelector)).not.toBeNull();
-    localStorage.setItem(GOOGLE_ANALYTICS_CONSENT_KEY, JSON.stringify({
-      allowed: false, expiresAt: Date.now() + 10_000,
-    }));
-    window.dispatchEvent(new StorageEvent('storage', { key: GOOGLE_ANALYTICS_CONSENT_KEY }));
-    expect(window[`ga-disable-${configId}`]).toBe(true);
-    expect(googleAnalyticsConsent.state).toBe('denied');
-  });
-
-  it('starts with an expired or missing choice and never loads the tag', () => {
-    localStorage.setItem(GOOGLE_ANALYTICS_CONSENT_KEY, JSON.stringify({
-      allowed: true, expiresAt: Date.now() - 1,
-    }));
-    setSinks([googleAnalytics({ tagId, configId, version: '1' })]);
-    expect(googleAnalyticsConsent.state).toBe('unknown');
-    expect(document.querySelector(scriptSelector)).toBeNull();
-  });
-});
-
-it('keeps Google Analytics browser globals in the adapter', () => {
+it('contains no Google Analytics browser globals anywhere in src', () => {
   const mentionsGoogleGlobals = readdirSync('src', { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.(?:[cm]?[jt]sx?|svelte|html)$/.test(entry.name))
     .map((entry) => join(entry.parentPath, entry.name))
-    .filter((file) => file !== join('src', 'lib', 'telemetry', 'googleAnalytics.ts'))
     .filter((file) => /\b(?:gtag|dataLayer)\b/.test(readFileSync(file, 'utf8')));
 
   expect(mentionsGoogleGlobals).toEqual([]);

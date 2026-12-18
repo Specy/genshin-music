@@ -1,9 +1,4 @@
 {
-  "analytics": {
-    "description": "Google アナリティクスは Cookie を使って訪問数や操作回数を集計します。「続ける」を選ぶと Google アナリティクスはオフのままです。Specy は引き続き利用状況やエラー報告を収集する場合があります。選択は「プライバシー」で変更できます。",
-    "allow_and_continue": "許可して続ける",
-    "continue": "続ける"
-  },
   "feedback": {
     "diagnostics": "メッセージには端末情報と、エラーがある場合は直近の最大30件が添付されます。",
     "open": "ご意見とヘルプ",
@@ -166,6 +161,7 @@
     "circle": "円",
     "add_new_instrument": "新しい楽器を追加",
     "reset": "リセット",
+    "continue": "続ける",
     "new": "新規",
     "increment": "増加",
     "decrement": "減少"

@@ -1,9 +1,4 @@
 {
-  "analytics": {
-    "description": "Google Analytics, ziyaretleri ve işlemleri saymak için çerez kullanır. Google Analytics’i kapalı tutmak için Devam et’i seçin. Specy yine de kullanım verileri ve hata raporları toplayabilir. Seçiminizi Gizlilik bölümünden değiştirebilirsiniz.",
-    "allow_and_continue": "İzin ver ve devam et",
-    "continue": "Devam et"
-  },
   "feedback": {
     "diagnostics": "Mesajınıza cihaz bilgileri ve varsa en son 30 hata eklenir.",
     "open": "Geri bildirim ve yardım",
@@ -169,6 +164,7 @@
     "line": "Çizgi",
     "circle": "Daire",
     "reset": "Sıfırla",
+    "continue": "Devam et",
     "add_new_instrument": "Yeni enstrüman ekle",
     "new": "Yeni",
     "increment": "Artır",

@@ -8,7 +8,7 @@
 <!-- The person's answer about the device ID (ADR-0022, src/lib/telemetry/consent.svelte.ts), on the
      privacy page and nowhere else: on makes the ID and keeps it with the date, off deletes it at
      once. Off until the person turns it on, and off again by itself 13 months later (the answer goes
-     back to `unknown`). Google Analytics does not follow it (googleAnalyticsAllowed). -->
+     back to `unknown`). -->
 <input
   id="remember-device"
   type="checkbox"

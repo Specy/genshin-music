@@ -1,9 +1,4 @@
 {
-  "analytics": {
-    "description": "Google Analytics menggunakan cookie untuk menghitung kunjungan dan tindakan. Pilih Lanjutkan agar Google Analytics tetap nonaktif. Specy masih bisa mengumpulkan data penggunaan dan laporan kesalahan. Kamu bisa mengubah pilihan di Privasi.",
-    "allow_and_continue": "Izinkan dan lanjutkan",
-    "continue": "Lanjutkan"
-  },
   "feedback": {
     "diagnostics": "Pesanmu menyertakan informasi perangkat dan hingga 30 kesalahan terbaru, jika ada.",
     "open": "Masukan dan bantuan",
@@ -166,6 +161,7 @@
     "circle": "Lingkaran",
     "add_new_instrument": "Tambahkan instrumen baru",
     "reset": "Atur ulang",
+    "continue": "Lanjutkan",
     "new": "Baru",
     "increment": "Tambah",
     "decrement": "Kurangi"

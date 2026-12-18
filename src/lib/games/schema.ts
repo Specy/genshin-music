@@ -214,7 +214,6 @@ export type GameJson = {
      */
     canonicalOrigin: string;
     themeColor: string;
-    analytics: { tagId: string; configId: string };
     updateChannelKey: StorageId;
   };
 

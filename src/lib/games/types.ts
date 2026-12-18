@@ -418,14 +418,13 @@ export interface GameDefinition {
     appOrigins: string[]; // this game's production and Beta Apps, which transfer TO
   };
 
-  // ── head / manifest / SEO / analytics ─────────────────────────────────────
+  // ── head / manifest / SEO ─────────────────────────────────────────────────
   meta: {
     title: string; // '{name} Music Nightly'
     homeTitle: string; // home page <title>: brand + game + what the app does
     description: string; // per-game <meta> + manifest description
     canonicalOrigin: string; // rel=canonical origin; PUBLIC_CANONICAL_ORIGIN overrides
     themeColor: string; // static viewport theme-color: the default theme's primary, both games
-    analytics: { tagId: string; configId: string }; // per-game Google Analytics ids
     updateChannelKey: StorageId; // key into updates.json (= storageId)
   };
 

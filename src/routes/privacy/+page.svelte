@@ -15,11 +15,6 @@
   import { ACCOUNTS_ORIGIN } from '$lib/sync/config';
   import { documentTitle } from '$lib/seo';
   import { ANSWER_KEPT_MONTHS } from '$lib/telemetry/answerExpiry';
-  import {
-    GOOGLE_ANALYTICS_CHOICE_MONTHS,
-    googleAnalyticsConsent,
-    setGoogleAnalyticsConsent,
-  } from '$lib/telemetry/googleAnalyticsConsent.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import RememberDeviceSwitch from './RememberDeviceSwitch.svelte';
 
@@ -38,31 +33,15 @@
 <DefaultPage narrow>
   <PageMetadata
     text={documentTitle('Privacy Policy')}
-    description={`How Specy handles your songs and data in ${appName}, how to change your choices and how to delete your data.`}
+    description={`How ${appName} handles your songs and data, how to change your choices and how to delete your data.`}
   />
   <article class="privacy-notice" lang="en">
     <h1>Privacy Policy for {appName}</h1>
-    <p>Updated <time datetime="2026-12-17">17 December 2026</time></p>
+    <p>Updated <time datetime="2026-12-18">18 December 2026</time></p>
     <p>
-      Specy makes Genshin Music and Sky Music. For privacy questions or requests, email
+      For privacy questions or requests, email
       {@render contact()}. <a href="#delete-data">How to delete your data</a>
     </p>
-
-    <h2 id="google-analytics">Google Analytics</h2>
-    <p>
-      If you agree, Google uses cookies to count page views and actions like playing a song. We
-      count searches without sending Google your search text. This app remembers your choice in this
-      browser for {GOOGLE_ANALYTICS_CHOICE_MONTHS} months. You can change it here anytime.
-      <a href="https://support.google.com/analytics/answer/6004245">How Google uses your data</a>
-    </p>
-    <label class="choice">
-      <span>Allow Google Analytics</span>
-      <input
-        type="checkbox"
-        checked={googleAnalyticsConsent.state === 'granted'}
-        onchange={(event) => setGoogleAnalyticsConsent(event.currentTarget.checked)}
-      />
-    </label>
 
     <h2>Remember this device</h2>
     <p>
@@ -77,13 +56,13 @@
 
     <h2>What the app sends automatically</h2>
     <p>
-      When Specy enables collection, the app sends us usage events and error reports even if you’re
-      signed out and both switches are off. We store them with Cloudflare.
+      The app may send us usage events and error reports even if you’re signed out or have optional
+      analytics turned off. We store them with Cloudflare.
     </p>
     <p>
       Usage events tell us which screens you open and what you do, like playing a song. A random ID
-      groups events from one visit. Events exclude your account ID and anything you type. We keep
-      events for up to three months and daily totals without IDs for longer.
+      groups events from one visit. We keep individual events for up to three months, and may keep
+      anonymous summary totals longer.
     </p>
     <p>
       To fix problems, we receive error messages, recent actions and browser details. We keep
@@ -95,10 +74,9 @@
 
     <h2>Feedback and help</h2>
     <p>
-      We receive your message, any files and any email address you provide. The app automatically
-      attaches device details and recent errors saved in this browser without showing them in the
-      form. If you link your account, error codes can connect reports to it for as long as we keep
-      both the message and the reports.
+      We receive your message, any files you attach and your email address if you provide one. The
+      app automatically attaches device details and recent errors saved in this browser. You can
+      also choose to link your account to your message.
     </p>
 
     <h2>Your music</h2>
@@ -108,15 +86,17 @@
     </p>
     {#if accountsAvailable}
       <p>
-        If you sign in, we store the songs and folders you sync, your music profile, reviews and
-        Song Library download history. Cookies keep you signed in.
+        If you sign in, we store data connected to your account, such as the songs and folders you
+        sync, your music profile, reviews and Song Library download history. Cookies keep you signed
+        in.
       </p>
       <p>
-        Anyone with a shared link can play the song and save a copy. If you stop sharing, the link
-        stops working shortly after once temporary caches clear, and people keep any copies they
-        already saved. Songs you publish are public in the Song Library. In
-        <AppLink href="/account">Account</AppLink>, you can choose whether a shared link or
-        downloaded song file credits you as the last editor.
+        Anyone with a shared link can access what you share (for example, songs) and save a copy. If
+        you stop sharing, the link stops working shortly after once temporary caches clear, and
+        people keep any copies they already saved. Songs you publish are public in the Song Library.
+        In
+        <AppLink href="/account">Account</AppLink>, you can choose whether shared links or
+        downloaded song files credit you as the last editor.
       </p>
       <p>
         The Song Library may use automated checks (such as Cloudflare Turnstile) to verify that
@@ -138,7 +118,7 @@
       apps’ data too.
     </p>
 
-    <h3>Your Specy account</h3>
+    <h3>Your account</h3>
     {#if accountsAvailable}
       <p>
         Before closing your account,
@@ -147,14 +127,14 @@
       </p>
     {:else}
       <p>
-        If you have a Specy account, email {@render contact()} to request a copy of your music before
-        closing it.
+        If you have an account, email {@render contact()} to request a copy of your data before closing
+        it.
       </p>
     {/if}
     <p>
       In <AppLink href={`${ACCOUNTS_ORIGIN}/settings`}>Account settings</AppLink>, download your
-      account details separately or request deletion of your entire Specy account. You have a grace
-      period (currently 14 days) to cancel.
+      account details separately or request deletion of your entire account. You have a grace period
+      (currently 14 days) to cancel.
       <AppLink href={`${LEGAL_MUSIC_PRIVACY}#retention`}>What we keep and for how long</AppLink>
     </p>
 
@@ -162,8 +142,8 @@
     <ul class="legal-links">
       <li><AppLink href={LEGAL_MUSIC_PRIVACY}>Music Privacy Policy</AppLink></li>
       <li><AppLink href={LEGAL_MUSIC_TERMS}>Music Terms of Service</AppLink></li>
-      <li><AppLink href={LEGAL_PRIVACY}>Specy Privacy Policy</AppLink></li>
-      <li><AppLink href={LEGAL_TERMS}>Specy Terms of Service</AppLink></li>
+      <li><AppLink href={LEGAL_PRIVACY}>General Privacy Policy</AppLink></li>
+      <li><AppLink href={LEGAL_TERMS}>General Terms of Service</AppLink></li>
       <li><AppLink href={LEGAL_COPYRIGHT}>Copyright and legal takedowns</AppLink></li>
     </ul>
   </article>

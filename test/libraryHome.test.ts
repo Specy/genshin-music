@@ -25,7 +25,6 @@ import {music, startMusic} from '../src/lib/music/switch.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {setPageVisited} from '../src/lib/stores/PageVisitStore.svelte'
 import {APP_NAME} from '$core/legacyConfig'
-import {GOOGLE_ANALYTICS_CONSENT_KEY} from '../src/lib/telemetry/googleAnalyticsConsent.svelte'
 
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount> | null = null
@@ -86,39 +85,30 @@ describe('the Song Library on Home', () => {
     })
 })
 
-describe('usage analytics in the welcome screen', () => {
-    it('shows the new welcome to a returning visitor and keeps Google Analytics off on Continue', async () => {
-        localStorage.setItem(APP_NAME + '_Visited', 'true')
+describe('the welcome screen', () => {
+    it('shows a single Continue button with no Google Analytics prompt and remembers dismissal', async () => {
         showHome()
+        expect(target.querySelector('.home-welcome')).not.toBeNull()
         expect(target.querySelector('.home-welcome input[type="checkbox"]')).toBeNull()
-        expect(target.querySelector('.home-analytics')?.textContent).toContain('Continue to keep Google Analytics off')
-        expect(target.querySelector('.home-analytics')?.textContent).toContain('Specy may still collect usage and error reports')
-        expect(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY)).toBeNull()
+        expect(target.textContent).not.toContain('Google Analytics')
+        const buttons = target.querySelectorAll<HTMLButtonElement>('.home-welcome-button')
+        expect(buttons).toHaveLength(1)
+        expect(buttons[0]?.textContent?.trim()).toBe('Continue')
 
-        target.querySelector<HTMLButtonElement>('.home-welcome-button:not(.home-welcome-allow)')?.click()
+        buttons[0]?.click()
         flushSync()
-        expect(target.querySelector('.home-analytics')).toBeNull()
+        expect(target.querySelector('.home-welcome')).toBeNull()
         expect(target.querySelector('.home-privacy-link')?.getAttribute('href')).toBe('/privacy')
-        expect(JSON.parse(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY) ?? 'null')).toMatchObject({
-            allowed: false
-        })
+        expect(localStorage.getItem(APP_NAME + '_Visited')).toBe('true')
 
         if (mounted !== null) await unmount(mounted)
         showHome()
-        expect(target.querySelector('.home-analytics')).toBeNull()
+        expect(target.querySelector('.home-welcome')).toBeNull()
     })
 
-    it('stores consent only after Allow and continue', () => {
+    it('stays hidden for returning visitors', () => {
+        localStorage.setItem(APP_NAME + '_Visited', 'true')
         showHome()
-        const allow = target.querySelector<HTMLButtonElement>('.home-welcome-allow')
-        expect(allow?.textContent?.trim()).toBe('Allow and continue')
-        expect(allow?.disabled).toBe(false)
-        expect(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY)).toBeNull()
-
-        allow?.click()
-        flushSync()
-        expect(JSON.parse(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY) ?? 'null')).toMatchObject({
-            allowed: true
-        })
+        expect(target.querySelector('.home-welcome')).toBeNull()
     })
 })

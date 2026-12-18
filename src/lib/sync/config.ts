@@ -11,21 +11,33 @@ export const MUSIC_SERVICE_ORIGIN: string = typeof serviceOrigin === 'string' ? 
 
 /** The production Platform, where Accounts are signed in to and managed. */
 const PRODUCTION_ACCOUNTS_ORIGIN = 'https://accounts.specy.app';
+const BETA_ACCOUNTS_ORIGIN = 'https://beta.accounts.specy.app';
+const LOCAL_ACCOUNTS_ORIGIN = 'http://accounts.specy.localhost:8801';
 
 const accountsOrigin: unknown = import.meta.env.PUBLIC_ACCOUNTS_ORIGIN;
+const isBetaBuild = import.meta.env.PUBLIC_IS_BETA === 'true';
+const isLocalDev =
+  import.meta.env.DEV && import.meta.env.MODE !== 'test' && !import.meta.env.VITEST;
 /**
  * The origin of the Platform the music App Service signs in with (accounts.specy.app), where the
  * Account's settings are: the build's PUBLIC_ACCOUNTS_ORIGIN where it is set, and otherwise the
  * Platform beside the music service, as specy-services places them, each environment's servers
  * under one name with `music-api` and `accounts` swapped: https://music-api.specy.app has
  * https://accounts.specy.app, https://beta.music-api.specy.app has https://beta.accounts.specy.app,
- * and a local http://music-api.specy.localhost:86n1 has http://accounts.specy.localhost:88n1. The
- * production Platform where no music service is set or its address is not one of those.
+ * and a local http://music-api.specy.localhost:86n1 has http://accounts.specy.localhost:88n1. When
+ * no music service is set, Beta builds fall back to Beta's Platform, local dev falls back to the
+ * local Platform, and production/tests fall back to production's Platform.
  */
 export const ACCOUNTS_ORIGIN: string =
   typeof accountsOrigin === 'string' && accountsOrigin !== ''
     ? accountsOrigin.replace(/\/$/, '')
-    : accountsOriginBeside(MUSIC_SERVICE_ORIGIN);
+    : MUSIC_SERVICE_ORIGIN !== ''
+      ? accountsOriginBeside(MUSIC_SERVICE_ORIGIN)
+      : isBetaBuild
+        ? BETA_ACCOUNTS_ORIGIN
+        : isLocalDev
+          ? LOCAL_ACCOUNTS_ORIGIN
+          : PRODUCTION_ACCOUNTS_ORIGIN;
 
 /** The Platform's origin beside the music service at `serviceOrigin` (ACCOUNTS_ORIGIN). */
 export function accountsOriginBeside(serviceOrigin: string): string {

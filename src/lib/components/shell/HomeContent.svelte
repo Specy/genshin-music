@@ -29,7 +29,6 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { hasVisitedPage } from '$stores/PageVisitStore.svelte';
-  import { setGoogleAnalyticsConsent } from '$lib/telemetry/googleAnalyticsConsent.svelte';
   import { isTWA } from '$core/utils/Utilities';
   import {
     APP_SCALE_MAX,
@@ -167,17 +166,12 @@
     motionSafeThemeImage(ThemeProvider.getOther('backgroundImageMain'), reducedMotion.current)
   );
 
-  function continueFromWelcome(allowAnalytics: boolean) {
-    setGoogleAnalyticsConsent(allowAnalytics);
+  function continueFromWelcome() {
+    localStorage.setItem(firstVisitKey, 'true');
     localStorage.setItem(welcomeNoticeKey, 'true');
     hasVisited = true;
     // Asked here, on the person's click, and on every save (keepStorage.ts); never at start.
     void askForStorage();
-
-    // The old marker still lets the rest of the app recognize returning visitors.
-    if (localStorage.getItem(firstVisitKey) === null) {
-      localStorage.setItem(firstVisitKey, 'true');
-    }
   }
 
   async function askForStorage() {
@@ -206,7 +200,9 @@
   }
 
   onMount(() => {
-    hasVisited = localStorage.getItem(welcomeNoticeKey) === 'true';
+    hasVisited =
+      localStorage.getItem(firstVisitKey) === 'true' ||
+      localStorage.getItem(welcomeNoticeKey) === 'true';
 
     isTwa = isTWA();
     showInstallGuide = wantsInstallGuide();
@@ -422,7 +418,6 @@
           </li>
         {/if}
       </ul>
-      <p class="home-analytics">{t('analytics:description')}</p>
       <div class="home-welcome-footer">
         <div class="home-welcome-fineprint">
           <p>
@@ -436,19 +431,8 @@
           </p>
         </div>
         <div class="home-welcome-actions">
-          <button
-            type="button"
-            class="home-welcome-button"
-            onclick={() => continueFromWelcome(false)}
-          >
-            {t('analytics:continue')}
-          </button>
-          <button
-            type="button"
-            class="home-welcome-button home-welcome-allow"
-            onclick={() => continueFromWelcome(true)}
-          >
-            {t('analytics:allow_and_continue')}
+          <button type="button" class="home-welcome-button" onclick={continueFromWelcome}>
+            {t('common:continue')}
           </button>
         </div>
       </div>
@@ -882,12 +866,6 @@
     text-underline-offset: 0.15em;
   }
 
-  .home-analytics {
-    margin: 0;
-    font-size: 0.85rem;
-    line-height: 1.4;
-  }
-
   .home-welcome-footer {
     display: flex;
     flex-wrap: wrap;
@@ -921,10 +899,8 @@
   }
 
   .home-welcome-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    min-inline-size: min(16rem, 100%);
-    max-inline-size: 100%;
+    display: flex;
+    justify-content: flex-end;
     gap: 0.5rem;
     margin-inline-start: auto;
   }
@@ -932,19 +908,13 @@
   .home-welcome-button {
     min-height: 2rem;
     padding: 0.3rem 0.9rem;
-    border: 1px solid var(--secondary);
+    border: 1px solid var(--accent);
     border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
+    background-color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.85rem;
     overflow-wrap: anywhere;
     cursor: pointer;
-  }
-
-  .home-welcome-allow {
-    border-color: var(--accent);
-    background-color: var(--accent);
-    color: var(--accent-text);
   }
 
   @media (hover: hover) {

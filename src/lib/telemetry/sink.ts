@@ -17,8 +17,8 @@ export interface TelemetryEvent extends EventExtra {
 }
 
 /**
- * Where events go (ADR-0022): the Collector, Google Analytics while it lasts, the console in
- * development. A sink never throws into the App; the module catches each call anyway.
+ * Where events go (ADR-0022): the Collector, and the console in development. A sink never throws
+ * into the App; the module catches each call anyway.
  */
 export interface TelemetrySink {
   send(event: TelemetryEvent): void;

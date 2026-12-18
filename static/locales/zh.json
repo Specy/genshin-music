@@ -1,9 +1,4 @@
 {
-  "analytics": {
-    "description": "Google Analytics 使用 Cookie 统计访问次数和操作次数。选择“继续”将保持 Google Analytics 关闭。Specy 仍可能收集使用数据和错误报告。你可以在“隐私”中更改选择。",
-    "allow_and_continue": "允许并继续",
-    "continue": "继续"
-  },
   "feedback": {
     "diagnostics": "你的消息会附上设备信息和最近的错误记录（如有，最多 30 条）。",
     "open": "反馈与帮助",
@@ -166,6 +161,7 @@
     "circle": "圆形",
     "add_new_instrument": "添加新乐器",
     "reset": "重置",
+    "continue": "继续",
     "new": "新",
     "increment": "增加",
     "decrement": "减少"

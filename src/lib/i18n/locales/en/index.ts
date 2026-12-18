@@ -5,12 +5,6 @@ import type { SettingsCategory } from '$core/types/SettingsPropriety';
 //TODO please look at the /public/locales folder to see the available languages
 
 export const i18n_en = {
-  analytics: {
-    description:
-      'Google Analytics uses cookies to count visits and actions. Choose Continue to keep Google Analytics off. Specy may still collect usage and error reports. You can change your choice in Privacy.',
-    allow_and_continue: 'Allow and continue',
-    continue: 'Continue',
-  },
   feedback: {
     diagnostics: 'Your message includes device details and up to 30 recent errors, if any.',
     open: 'Feedback and help',
@@ -205,6 +199,7 @@ export const i18n_en = {
     line: 'Line',
     circle: 'Circle',
     reset: 'Reset',
+    continue: 'Continue',
     add_new_instrument: 'Add new instrument',
     new: 'New',
     //screen-reader names for the shared number stepper's two buttons, which show only a glyph

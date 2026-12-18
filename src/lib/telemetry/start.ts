@@ -3,15 +3,12 @@
  * person's answer, adds the sinks and follows the screens. Only the shell imports this file; the
  * rest of the App emits through ./index.ts, which imports nothing of what is wired here.
  */
-import { game } from '$game';
-import { APP_VERSION } from '$core/sharedConfig';
 import { emit, flush, setSinks, type TelemetrySink } from './index';
 import { collectorSink } from './collectorSink';
 import { BUILD_NUMBER, COLLECTOR_ORIGIN } from './config';
 import { telemetryConsent } from './consent.svelte';
 import { readContext } from './context';
 import { devSink } from './devSink';
-import { googleAnalytics } from './googleAnalytics';
 import { currentScreen, ScreenFollower, setCurrentScreen } from './screen';
 import { watchWebVitals } from './webVitals';
 import { appStartKind, followRestores } from '$lib/appStart';
@@ -62,7 +59,6 @@ export function startTelemetry(): () => void {
     sinks.push(collector.sink);
     reporter = collector.reporter;
   }
-  sinks.push(googleAnalytics({ ...game.meta.analytics, version: APP_VERSION }));
   if (import.meta.env.DEV) sinks.push(devSink());
   setSinks(sinks, reporter);
   emit('app.started', { detail: appStartKind() });
