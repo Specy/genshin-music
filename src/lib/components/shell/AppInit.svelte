@@ -26,7 +26,7 @@
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { linkServices } from '$core/Services/globalServices';
   import { settingsService } from '$core/Services/SettingsService';
-  import { fileService } from '$core/Services/FileService';
+  import { fileService, readTextFile } from '$core/Services/FileService';
   import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
   import { scheduleStorageSurvey } from '$core/Services/storageSurvey';
   import { whenStorageNotKept } from '$core/Services/Database/keepStorage';
@@ -192,7 +192,7 @@
           try {
             const blob = (await file.getFile()) as File & { handle?: FileSystemFileHandle };
             blob.handle = file;
-            const text = await blob.text();
+            const text = await readTextFile(blob);
             const parsedFile = JSON.parse(text);
             if (parsedFile) {
               // importAndLog toasts and logs its own failure before rethrowing

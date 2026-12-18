@@ -135,6 +135,18 @@ describe('importFiles', () => {
         expect(target.open).not.toHaveBeenCalled()
     })
 
+    it('reads a sheet saved as UTF-16, as Sky saves its own, by its byte-order mark', async () => {
+        const text = JSON.stringify([{name: 'sheet song ♪'}])
+        const littleEndian = new Uint8Array([0xFF, 0xFE, ...new Uint8Array(new Uint16Array([...text].map(c => c.charCodeAt(0))).buffer)])
+        const bigEndian = new Uint8Array([0xFE, 0xFF, ...[...text].flatMap(c => [c.charCodeAt(0) >> 8, c.charCodeAt(0) & 0xFF])])
+        const utf8WithMark = new Uint8Array([0xEF, 0xBB, 0xBF, ...new TextEncoder().encode(text)])
+        await fileService.importFiles([
+            new File([littleEndian], 'le.txt'), new File([bigEndian], 'be.txt'), new File([utf8WithMark], 'bom.txt'),
+        ], importer())
+        expect(errors).toHaveLength(0)
+        expect(imported).toEqual([[{name: 'sheet song ♪'}], [{name: 'sheet song ♪'}], [{name: 'sheet song ♪'}]])
+    })
+
     it('reports a .mid that is not a MIDI file instead of sending it on', async () => {
         const target = importer()
         await fileService.importFiles([new File(['definitely not midi'], 'fake.mid')], target)

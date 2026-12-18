@@ -9,6 +9,7 @@ import {ComposedSong, songService} from './imports'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {readFixture} from './golden'
 import {fileService} from '$core/Services/FileService'
+import {i18n} from '$i18n/i18n'
 import type {DeviceItems} from '$core/Services/importMatcher'
 import type {SerializedSong} from '$core/Songs/Song.svelte'
 import type {SerializedFolder} from '$core/Folder'
@@ -195,6 +196,30 @@ describe('importing what the device already has', () => {
         expect(addedSongs).toHaveLength(1)
         expect(addedFolders).toHaveLength(1)
         expect(result.hasErrors()).toBe(false)
+    })
+})
+
+// A sheet Sky exports with encryption on: its notes are a `songNotes` array of scrambled numbers,
+// so by shape alone it would pass for an old recorded song.
+const encryptedSheet = {
+    name: 'Encrypted', author: '', arrangedBy: '', transcribedBy: '', permission: '',
+    isComposed: true, bpm: 240, bitsPerPage: 16, pitchLevel: 5,
+    isEncrypted: true, keyVersion: 1, songNotes: [75, 89, -22, 98, 43, 90, 126, -21],
+}
+
+describe('an encrypted sheet', () => {
+    it('is not imported, and is reported as encrypted rather than as a broken song or an unknown file', async () => {
+        const result = await importFile([encryptedSheet, otherSong('Plain', 'p')])
+        expect(addedSongs.map(s => s.name)).toEqual(['Plain'])
+        expect(result.getEncryptedErrors().map(e => e.file.name)).toEqual(['Encrypted'])
+        expect(result.getEncryptedErrors()[0].error).toBe(i18n.t('logs:encrypted_sheet_not_supported'))
+        expect(result.getSongErrors()).toHaveLength(0)
+        expect(result.getUnknownErrors()).toHaveLength(0)
+    })
+
+    it('is told apart only by its flag: our own legacy exports say `isEncrypted: false`', async () => {
+        const result = await importFile([{...encryptedSheet, isEncrypted: false}])
+        expect(result.getEncryptedErrors()).toHaveLength(0)
     })
 })
 

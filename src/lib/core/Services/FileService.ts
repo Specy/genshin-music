@@ -156,7 +156,13 @@ class UnknownFileResult {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see comment above
     getUnknownErrors(): ImportError<any>[] {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see comment above
-        return this.errors.filter(error => FileService.getSerializedObjectType(error.file) === null) as ImportError<any>[]
+        return this.errors.filter(error => FileService.getSerializedObjectType(error.file) === null
+            && !FileService.isEncryptedSheet(error.file)) as ImportError<any>[]
+    }
+
+    /** Sheets the file flags as encrypted: songs, but ones the app cannot read. */
+    getEncryptedErrors(): ImportError<{ name?: unknown }>[] {
+        return this.errors.filter(error => FileService.isEncryptedSheet(error.file)) as ImportError<{ name?: unknown }>[]
     }
 
     appendError(file: unknown, error: string) {
@@ -182,6 +188,20 @@ function describeShape(value: unknown): unknown {
     )
     if (entries.length > 40) shape['…'] = `${entries.length - 40} more keys`
     return shape
+}
+
+/**
+ * A file's text in the encoding its byte-order mark names, UTF-8 when it has none, as
+ * FileReader.readAsText reads it. `Blob.text()` is always UTF-8: a sheet saved as UTF-16 (Sky's
+ * own exports are) came out as mojibake that no JSON parser takes.
+ */
+export async function readTextFile(file: Blob): Promise<string> {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const encoding = bytes[0] === 0xFF && bytes[1] === 0xFE ? 'utf-16le'
+        : bytes[0] === 0xFE && bytes[1] === 0xFF ? 'utf-16be'
+            : 'utf-8'
+    //the decoder drops the mark of its own encoding
+    return new TextDecoder(encoding).decode(bytes)
 }
 
 export class FileService {
@@ -219,6 +239,8 @@ export class FileService {
             }), text => logger.success(i18n.t('toast:song_imported'), text), idsOf([s])))
         }
         songErrors.forEach(e => logger.error(i18n.t('toast:song_not_imported'), `${i18n.t('logs:error_importing_song', {song_name: e.file?.name ?? ''})} | ${e.error}`))
+        //an encrypted sheet is a song the person wants, not a file of an unknown kind
+        result.getEncryptedErrors().forEach(e => logger.error(i18n.t('toast:song_not_imported'), `${i18n.t('logs:error_importing_song', {song_name: typeof e.file?.name === 'string' ? e.file.name : ''})} | ${e.error}`))
         const unknown = result.getUnknownErrors()
         unknown.forEach(e => logger.error(i18n.t('toast:file_not_imported'), `${i18n.t('logs:error_importing_unknown_file', {file_name: e.file?.name ?? ''})} | ${e.error}`))
         //ONCE per import operation, never per song (ADR-0011): restoring a foreign backup is one
@@ -309,7 +331,7 @@ export class FileService {
             }
             let data: UnknownFile
             try {
-                data = JSON.parse(await file.text())
+                data = JSON.parse(await readTextFile(file))
             } catch (e) {
                 console.warn(e)
                 logger.error(i18n.t('toast:file_not_imported'), i18n.t('logs:error_importing_invalid_format'))
@@ -468,7 +490,9 @@ export class FileService {
     }
 
     // Only an explicit flag counts: we don't know the encrypted format itself, just that the
-    // legacy sheet format (which we write with `isEncrypted: false`) has the field.
+    // legacy sheet format (which we write with `isEncrypted: false`) has the field. An encrypted
+    // sheet still has a `songNotes` array (of scrambled numbers), so it would pass for an old
+    // recorded song: getSerializedObjectType asks this first and calls it no kind at all.
     static isEncryptedSheet(file: unknown): boolean {
         return typeof file === 'object' && file !== null
             && 'isEncrypted' in file && file.isEncrypted === true
@@ -476,6 +500,7 @@ export class FileService {
 
     static getSerializedObjectType(file: unknown): FileKind | null {
         try {
+            if (FileService.isEncryptedSheet(file)) return null
             if (
                 RecordedSong.isSerializedType(file) ||
                 ComposedSong.isSerializedType(file) ||
