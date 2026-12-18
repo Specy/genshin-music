@@ -31,6 +31,7 @@
 import { GAME_IDENTITY } from '$game/identity';
 import { PUBLIC_SW_VERSION } from '$app/env/public';
 import { assets, immutable, prerendered } from '$app/manifest';
+import offlineLeftOut from 'virtual:offline-left-out';
 import { offlineFilesOf } from '$lib/offlineFiles';
 import { CacheFirst, NetworkFirst, NetworkOnly, Serwist } from 'serwist';
 import type { ServiceWorkerUpdateStatus } from '$lib/serviceWorkerUpdate';
@@ -175,7 +176,7 @@ async function keepEach(): Promise<void> {
   const cache = await caches.open(RUNTIME_CACHE);
   const mark = new URL(KEPT_FOR_OFFLINE, scope).href;
   if (await cache.match(mark)) return;
-  const files = offlineFilesOf({ immutable, assets, prerendered });
+  const files = offlineFilesOf({ immutable, assets, prerendered }, offlineLeftOut);
   const superseded = () =>
     self.registration.installing !== null || self.registration.waiting !== null;
   let next = 0;

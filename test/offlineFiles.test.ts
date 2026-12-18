@@ -57,6 +57,20 @@ describe('offlineFilesOf', () => {
     })
 })
 
+describe('offlineFilesOf with files the build leaves out', () => {
+    it('keeps none of them, and the rest as before', () => {
+        const files = offlineFilesOf(
+            {
+                prerendered: at(''),
+                immutable: at('_app/immutable/chunks/Tfjs.A1.js', '_app/immutable/chunks/Own.B2.js'),
+                assets: at(),
+            },
+            ['_app/immutable/chunks/Tfjs.A1.js'],
+        )
+        expect(files.map((file) => file.path)).toEqual(['', '_app/immutable/chunks/Own.B2.js'])
+    })
+})
+
 describe('asksToKeepForOffline', () => {
     it('asks online, with Data Saver off or unknown', () => {
         expect(asksToKeepForOffline({onLine: true})).toBe(true)

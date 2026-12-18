@@ -116,6 +116,35 @@ const startupPhases: Plugin = {
   },
 };
 
+// The files of the client build that the service worker leaves out of what it keeps for offline
+// ($lib/offlineFiles), as `virtual:offline-left-out` gives them to it: the audio-to-MIDI importer's
+// library (@spotify/basic-pitch and the TensorFlow.js it brings, about 1 MB), whose model in
+// static/assets is not kept either, so it could not run with no connection. A chunk with any of the
+// App's own code in it is kept. Kit builds the service worker after the client, in the same build,
+// so the list is complete when the worker reads it; the development server's worker gets none.
+const OFFLINE_LEFT_OUT = 'virtual:offline-left-out';
+const AUDIO_TO_MIDI_LIBRARY = /[\\/]node_modules[\\/].*@spotify[\\/]basic-pitch[\\/]/;
+const offlineLeftOut: string[] = [];
+const offlineLeftOutFiles: Plugin = {
+  name: 'offline-left-out',
+  resolveId: (id) => (id === OFFLINE_LEFT_OUT ? `\0${OFFLINE_LEFT_OUT}` : undefined),
+  load: (id) =>
+    id === `\0${OFFLINE_LEFT_OUT}`
+      ? `export default ${JSON.stringify(offlineLeftOut)};`
+      : undefined,
+  generateBundle(_options, bundle) {
+    if (this.environment.name !== 'client') return;
+    offlineLeftOut.length = 0;
+    for (const file of Object.values(bundle)) {
+      if (file.type !== 'chunk') continue;
+      const ids = file.moduleIds.map((id) => id.replaceAll('\\', '/'));
+      const library = ids.some((id) => AUDIO_TO_MIDI_LIBRARY.test(id));
+      const own = ids.some((id) => id.startsWith(APP_SOURCE));
+      if (library && !own) offlineLeftOut.push(file.fileName);
+    }
+  },
+};
+
 // '' for production build:all; '/skyMusic' | '/genshinMusic' for *-no-root builds
 const basePath = (process.env.PUBLIC_BASE_PATH ?? '') as '' | `/${string}`;
 
@@ -179,6 +208,7 @@ const svgIconComponent: Plugin = {
 const plugins = lazyPlugins(() => {
   const list = [
     startupPhases,
+    offlineLeftOutFiles,
     svgIconComponent,
     Icons({ compiler: 'svelte' }),
     sveltekit({
