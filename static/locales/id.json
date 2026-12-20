@@ -1678,6 +1678,7 @@
   "library": {
     "title": "Perpustakaan Lagu",
     "title_short": "Perpustakaan",
+    "terms_apply": "Dengan menggunakan Perpustakaan Lagu, kamu menyetujui Ketentuan Layanannya.",
     "publish_song": "Terbitkan lagu",
     "publish_short": "Terbitkan",
     "your_published_songs": "Lagu yang Anda terbitkan",

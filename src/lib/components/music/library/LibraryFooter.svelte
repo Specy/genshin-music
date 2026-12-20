@@ -8,6 +8,7 @@
 
 <footer class="library-legal-footer">
   <p>{t('home:no_affiliation', { company_name: game.display.company.name })}</p>
+  <p class="terms-apply">{t('library:terms_apply')}</p>
   <nav aria-label={t('common:legal_links')}>
     <AppLink href={LEGAL_MUSIC_TERMS}>{t('common:terms_of_service')}</AppLink>
     <AppLink href={LEGAL_MUSIC_PRIVACY}>{t('common:privacy')}</AppLink>
@@ -50,6 +51,15 @@
       color-mix(in srgb, currentColor 25%, transparent) 75%,
       transparent
     );
+  }
+
+  /* The second line of words sits under the first, with no line of its own over it. */
+  .terms-apply {
+    padding-block-start: 0;
+  }
+
+  .terms-apply::before {
+    content: none;
   }
 
   nav {

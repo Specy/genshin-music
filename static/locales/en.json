@@ -1685,6 +1685,7 @@
   "library": {
     "title": "Song Library",
     "title_short": "Library",
+    "terms_apply": "By using the Song Library, you agree to its Terms of Service.",
     "publish_song": "Publish a song",
     "publish_short": "Publish",
     "your_published_songs": "Your published songs",

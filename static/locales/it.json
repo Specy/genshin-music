@@ -1692,6 +1692,7 @@
   "library": {
     "title": "Libreria dei brani",
     "title_short": "Libreria",
+    "terms_apply": "Usando la Libreria dei brani accetti i suoi Termini di servizio.",
     "publish_song": "Pubblica un brano",
     "publish_short": "Pubblica",
     "your_published_songs": "I tuoi brani pubblicati",

@@ -1678,6 +1678,7 @@
   "library": {
     "title": "노래 라이브러리",
     "title_short": "라이브러리",
+    "terms_apply": "노래 라이브러리를 이용하면 해당 서비스 이용약관에 동의하는 것으로 간주됩니다.",
     "publish_song": "노래 게시",
     "publish_short": "게시",
     "your_published_songs": "내가 게시한 노래",

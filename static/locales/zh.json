@@ -1678,6 +1678,7 @@
   "library": {
     "title": "曲库",
     "title_short": "曲库",
+    "terms_apply": "使用曲库即表示你同意其服务条款。",
     "publish_song": "发布歌曲",
     "publish_short": "发布",
     "your_published_songs": "你发布的歌曲",

@@ -1678,6 +1678,7 @@
   "library": {
     "title": "ソングライブラリ",
     "title_short": "ライブラリ",
+    "terms_apply": "ソングライブラリを利用すると、その利用規約に同意したものとみなされます。",
     "publish_song": "曲を公開",
     "publish_short": "公開",
     "your_published_songs": "公開した曲",

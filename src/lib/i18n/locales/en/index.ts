@@ -2160,6 +2160,9 @@ export const i18n_en = {
     title: 'Song Library',
     // The page's title where there is room for one word only, as on a phone held sideways.
     title_short: 'Library',
+    // In the footer of the Song Library's pages, over the link named "Terms of Service", which opens
+    // the Music Terms: reading the Song Library, signed in or not, is under those terms.
+    terms_apply: 'By using the Song Library, you agree to its Terms of Service.',
     // The page's main button, which opens the page that publishes one of the person's songs; and
     // its shorter words on a phone.
     publish_song: 'Publish a song',

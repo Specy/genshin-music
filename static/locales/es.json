@@ -1692,6 +1692,7 @@
   "library": {
     "title": "Biblioteca de canciones",
     "title_short": "Biblioteca",
+    "terms_apply": "Al usar la Biblioteca de canciones, aceptas sus Términos del servicio.",
     "publish_song": "Publicar una canción",
     "publish_short": "Publicar",
     "your_published_songs": "Tus canciones publicadas",
