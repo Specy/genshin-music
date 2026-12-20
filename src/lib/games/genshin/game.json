@@ -139,6 +139,6 @@
     "feedback": true
   },
   "i18n": {
-    "updateMessage": "Rewritten from scratch, with sustained notes and a smooth scrolling composer\nAdded the Nightwind Horn, Vodyanitsa's voice, automatic VSRG beatmaps and WAV/MP3 export\nCheck the changelog for everything new"
+    "updateMessage": "Sign in to save songs in your account and sync them on every device\nFind and download songs in the new Song Library, and publish your own\nCheck the changelog for everything new"
   }
 }
