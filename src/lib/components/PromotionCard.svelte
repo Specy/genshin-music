@@ -3,6 +3,7 @@
   import type { ClassValue } from 'svelte/elements';
   import { gameAsset } from '$lib/utils/appPathname';
   import { APP_NAME } from '$core/legacyConfig';
+  import { isTWA } from '$core/utils/Utilities';
   import { game } from '$game';
   import { t } from '$i18n/binding.svelte';
   import Card from './layout/Card.svelte';
@@ -34,10 +35,16 @@
   }: PromotionCardProps = $props();
 
   let visible = $state(false);
+  // The promotion asks for donations, which the app installed from the store (a TWA) must not
+  // do: like DonateButton, it is never shown there, not even where `alwaysVisible` is set. Read
+  // in onMount, not synchronously, because the page can be rendered on the server.
+  let isTwa = $state(false);
 
   // Never on a person's very first visit, on purpose: `viewedPromotionsBefore` is set on the
   // first visit and the promotion shows from the second, so a newcomer meets the app first.
   onMount(() => {
+    isTwa = isTWA();
+    if (isTwa) return;
     const viewedPromotionsBefore = Boolean(
       localStorage.getItem(`${APP_NAME}_viewed_promotions_before`)
     );
@@ -69,7 +76,7 @@
   >
 {/snippet}
 
-{#if visible || alwaysVisible}
+{#if !isTwa && (visible || alwaysVisible)}
   <!-- padding="0": the image is edge-to-edge, the text columns pad themselves -->
   <Card radius="var(--control-radius)" padding="0" {style} class={[cls, 'promotion-card']}>
     <img src={promotion.image} alt="" class="promotion-image" />
