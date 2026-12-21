@@ -158,7 +158,10 @@ export abstract class Song<T = any, T2 extends SerializedSong = any, T3 = number
         to.id = storedScalar(fromSong.id, null)
         to.folderId = storedScalar(fromSong.folderId, null)
         to.name = songNameOf(fromSong.name)
-        to.data = {...to.data, ...fromSong.data}
+        //only the header's own keys: a stored song can hold others here, left by an older app, and
+        //the music App Service refuses a song with a key it does not know
+        const {isComposed, isComposedVersion, appName} = {...to.data, ...fromSong.data}
+        to.data = {isComposed, isComposedVersion, appName}
         to.bpm = Number.isFinite(sanitizedBpm) ? sanitizedBpm : 220
         to.pitch = PITCHES.includes(fromSong.pitch!) ? fromSong.pitch! : "C"
         to.instruments = instruments

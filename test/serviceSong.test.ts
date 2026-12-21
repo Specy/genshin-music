@@ -63,6 +63,17 @@ describe('inCurrentFormat', () => {
         expect(readAsTheService(inCurrentFormat(song)).ok).toBe(true)
     })
 
+    it('leaves out a key of the header the format does not have', () => {
+        for (const built of [buildComposedSong().serialize(), buildRecordedSong().serialize()]) {
+            const song = {...built, id: 'stored-song-id-0005', folderId: null,
+                data: {...built.data, leftByAnOlderApp: true}} as unknown as SerializedSong
+            expect(readAsTheService(song).ok).toBe(false)
+            const sent = inCurrentFormat(song)
+            expect(readAsTheService(sent).ok).toBe(true)
+            expect(sent.data).toEqual(built.data)
+        }
+    })
+
     it('sends a song saved by a newer app as it is', () => {
         const song = {...buildComposedSong().serialize(), id: 'stored-song-id-0004', folderId: null,
             version: 999} as SerializedSong

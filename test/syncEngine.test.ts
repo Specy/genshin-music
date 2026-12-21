@@ -188,9 +188,13 @@ describe('a song kept in the Account', () => {
         await a.add('big', 'x'.repeat(10), 'account')
         const song = await a.library.song('big')
         if (song === null) throw new Error('no song')
-        // Random text barely compresses, so the file stays over the limit.
+        // Random text barely compresses, so the file stays over the limit. It goes in a field the
+        // song keeps: a key the format does not have is left out before the song is sent.
         const noise = Array.from({length: 1_600_000}, () => String.fromCharCode(33 + Math.floor(Math.random() * 90))).join('')
-        await a.library.writeSong({...song, data: {...song.data, noise}})
+        if (!('tracks' in song)) throw new Error('not a composed song')
+        const [first, ...rest] = song.tracks
+        if (first === undefined) throw new Error('no track')
+        await a.library.writeSong({...song, tracks: [{...first, instrument: {...first.instrument, alias: noise}}, ...rest]})
         await a.engine.songSaved('big')
         await a.engine.syncNow()
         expect(standIn.calls).not.toContain('songs.put')
