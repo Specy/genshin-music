@@ -36,9 +36,7 @@
   <button type="button" class="blog-video" onclick={() => (asked = true)}>
     <img class="blog-video-poster" src={poster} alt="" loading="lazy" />
     <span class="blog-video-play" aria-hidden="true"><IconPlay /></span>
-    <span class="blog-video-note">
-      Play the video from {site}. {site} then receives your IP address and may set cookies.
-    </span>
+    <span class="blog-video-note">Play the video from {site}</span>
   </button>
 {/if}
 
