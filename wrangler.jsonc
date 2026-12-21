@@ -43,6 +43,10 @@
   "name": "music-app-local",
   "main": ".svelte-kit/cloudflare/_worker.js",
   "compatibility_date": "2026-11-29",
+  // Workers Logs for the requests that run the Worker (the Song Library's pages rendered on the
+  // server, link previews, an unknown address), so that a failure there can be read afterwards.
+  // Inherited by every environment.
+  "observability": { "enabled": true, "logs": { "enabled": true } },
   "assets": { "binding": "ASSETS", "directory": ".svelte-kit/cloudflare" },
   "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews-local" }],
   "services": [{ "binding": "MUSIC", "service": "specy-music", "entrypoint": "AppPages" }],
