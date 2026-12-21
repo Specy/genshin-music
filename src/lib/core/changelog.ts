@@ -9,7 +9,7 @@ export const CHANGELOG: Update[] = [
     {
         version: '6.0.0',
         title: "Accounts, Song Library and a new look",
-        date: new Date('2026-12-08'),
+        date: new Date('2026-12-21'),
         changes: [
             'Sign in to save songs in your account, synced on every device',
             'Added Song Library where you can find, listen to and download songs other players published',
