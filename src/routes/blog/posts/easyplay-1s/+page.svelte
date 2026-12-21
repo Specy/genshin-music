@@ -1,6 +1,7 @@
 <script lang="ts">
   import BaseBlogPost from '$cmp/blog/BaseBlogPost.svelte';
   import BlogImage from '$cmp/blog/BlogImage.svelte';
+  import BlogVideo from '$cmp/blog/BlogVideo.svelte';
   import AppLink from '$cmp/AppLink.svelte';
   import Header from '$cmp/header/Header.svelte';
   import { asset } from '$app/paths';
@@ -36,12 +37,12 @@
     slipping.
   </p>
   <Header type="h2" textSize="2rem">Demo video</Header>
-  <!-- old's own BlogIframe never had a title prop at all (BlogUl.tsx / this post's sole call
-         site) - a pre-existing accessibility gap, preserved rather than fabricating a title old
-         never had. -->
-  <!-- svelte-ignore a11y_missing_attribute -->
-  <iframe src="https://www.youtube.com/embed/l64Qdm-FpVU?si=NmbU0nVSrLlWTsBh" class="blog-iframe"
-  ></iframe>
+  <BlogVideo
+    src="https://www.youtube-nocookie.com/embed/l64Qdm-FpVU"
+    title="EASYPLAY 1s demo video"
+    poster={asset('assets/blog/easyplay.webp')}
+    site="YouTube"
+  />
   <p class="blog-p">
     If you are interested, <AppLink
       target="_blank"

@@ -3,6 +3,8 @@
   import windSongDb from '$lib/assets/images/partners/windsong-db.jpg';
   import skyMusicianNetwork from '$lib/assets/images/partners/sky-musician-network.jpg';
   import skyMemories from '$lib/assets/images/partners/theskymemories.jpg';
+  import specyYoutube from '$lib/assets/images/partners/specy-youtube.jpg';
+  import umaYoutube from '$lib/assets/images/partners/uma-youtube.jpg';
   import IconYoutube from '~icons/fa6-brands/youtube';
   import IconDiscord from '~icons/fa6-brands/discord';
   import IconGlobe from '~icons/fa6-solid/globe';
@@ -22,13 +24,13 @@
     video?: boolean;
   };
 
-  /** A YouTube video's card: its page, and its own thumbnail as the picture. hqdefault is 4:3
-   *  with the 16:9 frame letterboxed in its middle, which the picture's 16:9 cover crops back to
-   *  exactly the frame. */
-  function youtube(id: string) {
+  /** A YouTube video's card: its page, and its thumbnail as the picture. The thumbnail is a copy
+   *  kept in the App (the video's hqdefault, cut to its 16:9 frame), so that opening the blog asks
+   *  YouTube for nothing: only following the link does. */
+  function youtube(id: string, image: string) {
     return {
       href: `https://www.youtube.com/watch?v=${id}`,
-      image: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      image,
       place: 'YouTube',
       placeIcon: IconYoutube,
       video: true,
@@ -39,7 +41,7 @@
     {
       name: 'Specy',
       description: 'The youtube channel that collects videos created by users of this app',
-      ...youtube('Sh7kqYVMjwM'),
+      ...youtube('Sh7kqYVMjwM', specyYoutube),
     },
     {
       name: 'Sky Musician Network',
@@ -52,7 +54,7 @@
     {
       name: 'uma✿',
       description: 'Arranges music, primarily from anime and games for Sky and Genshin.',
-      ...youtube('7aIkAGvp9Y0'),
+      ...youtube('7aIkAGvp9Y0', umaYoutube),
     },
     {
       name: 'Windsong DB',
