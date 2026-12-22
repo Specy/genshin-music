@@ -65,8 +65,15 @@
       anonymous summary totals longer.
     </p>
     <p>
-      This is on by default. Turn it off to stop sending usage events from this browser. The app
-      still sends error reports so we can fix problems.
+      We also use Cloudflare Web Analytics to count visits. It tells us which pages people open,
+      which site they came from, their country, browser and type of device, and how fast pages load.
+      It uses no cookies and saves nothing in your browser. It doesn’t load when you open a shared
+      link.
+    </p>
+    <p>
+      Both are on by default. Turn this off to stop both in this browser. If the app is open in
+      other tabs, reload them to stop Cloudflare Web Analytics there. The app still sends error
+      reports so we can fix problems.
     </p>
     <label class="choice" for="usage-counts">
       <span>Send usage counts</span>
@@ -82,8 +89,8 @@
     <p>
       This is off by default. If you turn it on, the app adds a random ID to usage events so we can
       count return visits from this browser. Turning it off deletes the ID from this browser. After {ANSWER_KEPT_MONTHS}
-      months, the app turns it off automatically. This setting only works when “Send usage counts” is on.
-      Turning off “Send usage counts” also turns off “Remember this device”.
+      months, the app turns it off automatically. This setting only works when “Send usage counts” is
+      on. Turning off “Send usage counts” also turns off “Remember this device”.
     </p>
     <p>Turn it on only if you are 16 or over, or if a parent or guardian agrees.</p>
     <label class="choice" for="remember-device">

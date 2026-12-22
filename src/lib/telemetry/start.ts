@@ -11,15 +11,20 @@ import { readContext } from './context';
 import { devSink } from './devSink';
 import { currentScreen, ScreenFollower, setCurrentScreen } from './screen';
 import { usageCounts } from './usageCounts.svelte';
+import { countVisit } from './webAnalytics';
 import { watchWebVitals } from './webVitals';
 import { appStartKind, followRestores } from '$lib/appStart';
 
 const screens = new ScreenFollower(emit, undefined, setCurrentScreen);
 
-/** After a navigation that is not a shallow one: emits the screens' `screen.leave` and `screen.view`. */
+/**
+ * After a navigation that is not a shallow one: emits the screens' `screen.leave` and `screen.view`, and
+ * loads Cloudflare Web Analytics when it may be (./webAnalytics.ts).
+ */
 export function screenNavigated(routeId: string | null, path: string): void {
   try {
     screens.navigated(routeId, path, document.visibilityState !== 'hidden');
+    countVisit(routeId);
   } catch {
     // Telemetry never breaks the App.
   }
