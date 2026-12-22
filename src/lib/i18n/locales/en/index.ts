@@ -521,7 +521,7 @@ export const i18n_en = {
         'During the practice mode, hide the notes so you can test your memory, the visual sheet will still be visible',
 
       player_reverb_description: 'Makes it sound like you are in a cave',
-      player_dont_sync_song_data: "Don't sync the song's instrument and pitch",
+      player_dont_sync_song_data: 'Keep my instrument and pitch when a song opens',
       player_dont_sync_song_data_description:
         'Songs play on your own instrument, pitch and reverb instead of the ones they were saved with, to hear how a song sounds on another instrument',
       // shown under the setting while it is on
@@ -1359,7 +1359,7 @@ export const i18n_en = {
   versions: {
     '6-0-0': {
       title: 'Accounts, Song Library and a new look',
-      'change-1': 'Sign in to save songs in your account, synced on every device',
+      'change-1': 'Sign in and choose songs to sync on every device',
       'change-2':
         'Added Song Library where you can find, listen to and download songs other players published',
       'change-3': 'Publish your own songs, with an author page and profile',
@@ -1710,9 +1710,10 @@ export const i18n_en = {
     file_too_large:
       '"{{song_name}}" is too large to keep in your account. It stays on this device.',
     file_too_large_to_publish: 'This song is too large to publish.',
-    // used and allowed are numbers of songs kept in the account.
+    // used and allowed are numbers of songs kept in the account, from both apps together: the songs
+    // that fill it can all be in the other one.
     allowance_full:
-      'Account full ({{used}} of {{allowed}} songs). Delete a song from your account or keep one only on this device.',
+      'Account full ({{used}} of {{allowed}} songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.',
     folder_limit_reached: 'Your account has reached its limit of {{max}} folders.',
     not_a_song: 'This song could not be read, so it cannot be published.',
     old_version: 'This song uses an older file format. Open the song, save it and try again.',
@@ -1785,8 +1786,9 @@ export const i18n_en = {
     sign_out: 'Sign out',
     // Under the page's title when no one is signed in.
     signed_out_lead: "You're not signed in.",
-    // What an account adds, one line each beside an icon, under the line above.
-    perk_sync: 'Keep your songs on every device you sign in on',
+    // What an account adds, one line each beside an icon, under the line above. The account holds a
+    // few songs the person chooses, not all of them.
+    perk_sync: 'Choose songs to sync on every device',
     perk_publish: 'Publish your songs in the Song Library',
     perk_review: "Review other people's songs",
     works_without_account: 'The rest of {{app}} works without an account.',
@@ -1798,7 +1800,7 @@ export const i18n_en = {
     // The main button when the sign-in expired.
     sign_in_again: 'Sign in again',
     not_signed_in: 'Not signed in',
-    keep_songs_everywhere: 'Sync songs across devices.',
+    keep_songs_everywhere: 'Choose songs to sync on every device.',
     songs_title: 'Songs in your account',
     // used and allowed are numbers: how many songs the account holds, and how many it may hold.
     allowance: '{{used}} of {{allowed}}',
@@ -1806,6 +1808,8 @@ export const i18n_en = {
     allowance_songs: 'Songs in your account: {{used}} of {{allowed}}',
     // Shown in place of the numbers before the service has said them.
     allowance_unknown: 'Not counted yet',
+    // Under the bar that shows how full the account is: the two apps share one number of songs.
+    allowance_both_apps: 'Counts songs from both Genshin Music and Sky Music.',
     // number is a number of songs.
     only_on_device: 'Songs only on this device: {{number}}',
     // A button beside the line above: it opens a list for choosing which of them to move.

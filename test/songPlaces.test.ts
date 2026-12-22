@@ -259,7 +259,7 @@ describe('the mark on each kind of song row', () => {
         await vi.waitFor(() => expect(marks()).toHaveLength(1))
         expect(marks()[0].dataset.place).toBe('waiting')
         expect(marks()[0].querySelector('[data-glyph]')?.getAttribute('data-glyph')).toBe('not-taken')
-        expect(marks()[0].getAttribute('aria-label')).toBe('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
+        expect(marks()[0].getAttribute('aria-label')).toBe('Account full (50 of 50 songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.')
     })
 
     it('a song being sent spins, and only while its call is on its way (ADR-0025)', async () => {
@@ -456,7 +456,7 @@ describe('the status line', () => {
             allowance: {allowed: 50, used: 50},
             songs: new Map([['song-1', {status: 'refused', refusal: {code: 'ALLOWANCE_FULL'}}]]),
         }))
-        expect(said).toBe('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
+        expect(said).toBe('Account full (50 of 50 songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.')
     })
 
     it('says when a limit on calls holds sync back, and when it goes on, beside what waits', async () => {
@@ -593,7 +593,7 @@ describe('moving a song', () => {
 
         menu('song-2', 'Moonlit Path')
         press()
-        await vi.waitFor(() => expect(toasts()).toContain('Account full (1 of 1 songs). Delete a song from your account or keep one only on this device.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Account full (1 of 1 songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.'))
         expect(testSync.state.songs.has('song-2')).toBe(false)
     })
 

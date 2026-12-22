@@ -295,7 +295,7 @@ describe('the question of a new song\'s name', () => {
             expect(usage()?.classList.contains('place-choice-usage-hidden')).toBe(false)
             const line = choice()?.querySelector('.place-choice-line')
             expect(line?.classList.contains('place-choice-full')).toBe(true)
-            expect(text(line ?? target)).toBe('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
+            expect(text(line ?? target)).toBe('Account full (50 of 50 songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.')
             // A screen reader reads the line with the choice.
             expect(line?.id).toBeTruthy()
             expect(group()?.getAttribute('aria-describedby')).toBe(line?.id)
@@ -342,7 +342,7 @@ describe('the question of a new song\'s name', () => {
         // The choice stays where the person put it; the line says why the account cannot hold it.
         expect(chosenPlace()).toBe('account')
         expect(choice()?.querySelector('.place-choice-line')?.classList.contains('place-choice-full')).toBe(true)
-        expect(text(choice() ?? target)).toContain('Account full (50 of 50 songs).')
+        expect(text(choice() ?? target)).toContain('Account full (50 of 50 songs, counting both')
         answerName('Embers')
         expect(await answer).toEqual({name: 'Embers', place: {place: 'device', account: ANA.id}})
     })
@@ -573,7 +573,7 @@ describe('the list for choosing songs', () => {
         flushSync()
         expect(boxes().every(one => one.disabled)).toBe(true)
         expect(counter()).toBe('Chosen: 0 of 0')
-        expect(text()).toContain('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
+        expect(text()).toContain('Account full (50 of 50 songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.')
     })
 
     it('before the account is counted, any number can be chosen', async () => {

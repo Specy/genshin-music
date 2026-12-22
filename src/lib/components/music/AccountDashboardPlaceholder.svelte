@@ -55,6 +55,7 @@
         <span class="placeholder-block placeholder-allowance"></span>
       {/snippet}
       <div class="placeholder-block placeholder-meter"></div>
+      <span class="placeholder-block placeholder-label">{t('account:allowance_both_apps')}</span>
       <div class="placeholder-deleted">
         <span class="placeholder-block placeholder-label">{t('account:recently_deleted')}</span>
       </div>

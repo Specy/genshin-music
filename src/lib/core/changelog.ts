@@ -11,7 +11,7 @@ export const CHANGELOG: Update[] = [
         title: "Accounts, Song Library and a new look",
         date: new Date('2026-12-21'),
         changes: [
-            'Sign in to save songs in your account, synced on every device',
+            'Sign in and choose songs to sync on every device',
             'Added Song Library where you can find, listen to and download songs other players published',
             'Publish your own songs, with an author page and profile',
             'See how hard a song is to play and what makes it difficult',

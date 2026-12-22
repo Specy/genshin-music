@@ -155,8 +155,8 @@
       <b class="blog-b">Reverb (cave mode)</b>: Makes the instrument sound like you are in a cave.
     </li>
     <li>
-      <b class="blog-b">Don't sync the song's instrument and pitch</b>: Off by default, so a song
-      you select plays with its own instrument, pitch and reverb. Turn it on to play songs with
+      <b class="blog-b">Keep my instrument and pitch when a song opens</b>: Off by default, so a
+      song you select plays with its own instrument, pitch and reverb. Turn it on to play songs with
       yours instead, for example to hear how a song sounds on another instrument: the song keeps its
       keys, and notes on keys your instrument doesn't have stay silent
     </li>

@@ -207,7 +207,7 @@ describe('Share, from a song\'s "⋯"', () => {
         await answerConfirm(/^Move "Starfall Overture"/, true)
         await vi.waitFor(() => expect(shareDialog.shown.kind).toBe('full'))
         const shown = shareDialog.shown
-        expect(shown.kind === 'full' && shown.text).toMatch(/^Account full \(1 of 1 songs\)/)
+        expect(shown.kind === 'full' && shown.text).toMatch(/^Account full \(1 of 1 songs,/)
         expect(testSync.state.songs.has(id)).toBe(false)
         // Said in the dialog only, not in a toast as well.
         expect(toasts().filter(said => said.startsWith('Account full'))).toEqual([])

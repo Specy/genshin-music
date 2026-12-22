@@ -465,6 +465,7 @@
               style="width:{Math.round(allowanceShare(sync.allowance) * 1000) / 10}%"
             ></div>
           </div>
+          <div class="account-muted">{t('account:allowance_both_apps')}</div>
         {/if}
         {#if music.on && music.signedIn}
           <!-- When this device last synced, the changes still waiting, and "Sync now". -->
