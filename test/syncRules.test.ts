@@ -382,8 +382,8 @@ describe('a read of the whole collection after the service forgot the place', ()
             .toEqual({songs: ['s1', 's2'], folders: [], links: []})
     })
 
-    it('removes a song it does not name that the device has not changed since it last agreed', () => {
-        expect(unnamedSongEffect(record()).kind).toBe('remove')
+    it('leaves a song it does not name on the device as a Local Song: deleted elsewhere or moved back there, nothing says which', () => {
+        expect(unnamedSongEffect(record()).kind).toBe('forget')
     })
 
     it('keeps one changed here since, or held beside the Account\'s, as a Local Song', () => {

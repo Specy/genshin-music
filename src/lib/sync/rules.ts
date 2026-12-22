@@ -721,22 +721,21 @@ export function shownLinks(
 
 export type UnnamedSongEffect = Extract<
   SongEffect,
-  { readonly kind: 'nothing' | 'remove' | 'forget' | 'keep-as-local' }
+  { readonly kind: 'nothing' | 'forget' | 'keep-as-local' }
 >;
 
 /**
  * What becomes of a song the device has a record of when a read of the whole collection, from the
- * start, does not name it. The service removes a deletion's notice for good CHANGES_KEPT_DAYS
- * after it, so the song was deleted on another device while this one was away: it goes as a
- * deletion read in time would, and one with an edit here not sent stays as a Local Song rather
- * than being lost (chosen, as for a deletion read in time). A song that never reached the service
- * is on its way, not gone.
+ * start, does not name it. While this device was away, the song was either deleted on another one or
+ * moved back to it, and the service removed the notice that said which for good, CHANGES_KEPT_DAYS
+ * after it or sooner. A device keeps its copy of a song moved back elsewhere [0037], which may be the
+ * last one there is, so the song stays, as a Local Song: a deleted one is deleted here once more by
+ * the person, and a lost one could not be brought back. A song that never reached the service is on
+ * its way, not gone.
  */
 export function unnamedSongEffect(record: SongRecord): UnnamedSongEffect {
   if (record.version === 0) return { kind: 'nothing' };
-  if (record.intent !== 'synced') return { kind: 'forget' };
-  if (contentWaiting(record)) return { kind: 'keep-as-local' };
-  return { kind: 'remove' };
+  return { kind: contentWaiting(record) ? 'keep-as-local' : 'forget' };
 }
 
 /**

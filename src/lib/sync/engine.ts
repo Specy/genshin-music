@@ -1684,9 +1684,10 @@ export class SyncEngine {
   }
 
   /**
-   * Ends a catch-up once the read from the start has reached the end: what it did not name was
-   * removed from the Account for good while this device was away. Each step only removes or
-   * forgets, so one stopped half way is done again whole the next time.
+   * Ends a catch-up once the read from the start has reached the end: what it did not name left the
+   * Account while this device was away. Its songs stay here as Local Songs (unnamedSongEffect), and a
+   * folder with one in it stays too. Each step only removes or forgets, so one stopped half way is
+   * done again whole the next time.
    */
   private async finishCatchUp(profile: ProfileId): Promise<void> {
     const { catchUp } = await this.memory.account(profile);
