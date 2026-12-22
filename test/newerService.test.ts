@@ -251,6 +251,37 @@ describe('an error this build does not know', () => {
     })
 })
 
+describe('a clock that was ahead for a while', () => {
+    const YEAR = 365 * 24 * 60 * MINUTE
+
+    it('stops neither the reads nor the sends once it is right again', async () => {
+        const {a, b, standIn, newer, later, pass} = await twoDevices()
+        for (const id of ['s1', 's2', 's3']) await b.add(id)
+        await b.engine.syncNow()
+        await a.engine.syncNow()
+        later(YEAR)
+        // A read, a put, a refusal and a call with no answer, each noted at that time.
+        await b.edit('s1', 98)
+        await b.edit('s2', 98)
+        newer.instead = (path, id) => id === 's2' ? declared('SAVING_PAUSED') : null
+        await b.engine.syncNow()
+        await b.edit('s1', 99)
+        newer.instead = () => json(500, {})
+        await b.edit('s3', 98)
+        await b.engine.syncNow()
+        newer.instead = () => null
+        later(-YEAR)
+        await a.add('other')
+        await a.engine.syncNow()
+        // By a restart or a save, and by itself from then on.
+        await b.edit('s3', 99)
+        await pass(60 * MINUTE)
+        expect(['s1', 's2', 's3'].map((id) => standIn.song(id)?.song?.bpm)).toEqual([99, 98, 99])
+        expect(await b.names()).toContain('other')
+        expect(b.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+    })
+})
+
 describe('a song saved by a newer App in a form this build cannot read', () => {
     const forms: [string, (song: object) => Uint8Array][] = [
         ['a new type', (song) => gzipSync(JSON.stringify({...song, type: 'chart2'}))],

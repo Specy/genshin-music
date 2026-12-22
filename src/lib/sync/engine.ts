@@ -65,6 +65,7 @@ import {
   unnamedSongEffect,
   waitAfterNoAnswer,
   whatToSend,
+  withPastTimes,
   afterPut,
   type ConflictChoice,
   type CopyReason,
@@ -1550,7 +1551,7 @@ export class SyncEngine {
       if (endOwed) await this.payEndOwed();
       if (session.kind !== 'signed-in') return;
       const profile = session.profile.id;
-      const { retryAt, failures } = await this.memory.account(profile);
+      const { retryAt, failures } = await this.account(profile);
       // A wait after no answer (failures counts them) gives way to the person; a limit on calls,
       // which sets them back to none, does not.
       if (retryAt > this.clock.now() && (!byHand || failures === 0)) return;
@@ -1652,7 +1653,7 @@ export class SyncEngine {
    * whenever what it sends needs it (sendsNeedRead).
    */
   private async readsFirst(profile: ProfileId, flush: Flush, ask: ReadAsk): Promise<boolean> {
-    const account = await this.memory.account(profile);
+    const account = await this.account(profile);
     const since = this.clock.now() - account.readAt;
     if (ask === 'always') return true;
     if (ask === 'stale' && since >= READ_ON_RETURN_MS) return true;
@@ -1717,7 +1718,7 @@ export class SyncEngine {
     const readAt = this.clock.now();
     await this.memory.changeAccount(profile, (stored) => ({
       ...stored,
-      readAt: Math.max(stored.readAt, readAt),
+      readAt,
     }));
   }
 
@@ -2789,6 +2790,11 @@ export class SyncEngine {
     return session.kind === 'signed-in' ? session.profile.id : null;
   }
 
+  /** The record of an Account, for when to call the service next (withPastTimes). */
+  private async account(profile: ProfileId): Promise<AccountRecord> {
+    return withPastTimes(await this.memory.account(profile), this.clock.now());
+  }
+
   // The state an interface reads, and when the engine runs next.
 
   private async publish(): Promise<void> {
@@ -2800,8 +2806,7 @@ export class SyncEngine {
   private async refreshState(): Promise<void> {
     const { session } = await this.memory.device();
     const profile = session.kind === 'signed-out' ? null : session.profile.id;
-    const account: AccountRecord | null =
-      profile === null ? null : await this.memory.account(profile);
+    const account: AccountRecord | null = profile === null ? null : await this.account(profile);
     const records = (await this.memory.songs()).filter((record) => record.account === profile);
     const allowance = account?.allowance ?? null;
     const songs = new Map<string, SongMark>();
@@ -2863,7 +2868,7 @@ export class SyncEngine {
     if (this.stopped) return;
     const { session } = await this.memory.device();
     if (session.kind !== 'signed-in') return;
-    const account = await this.memory.account(session.profile.id);
+    const account = await this.account(session.profile.id);
     const now = this.clock.now();
     const retrying = account.retryAt > now;
     // The timed read is due READ_EVERY_MS after the last read in any tab, and only on a page that
@@ -2883,7 +2888,7 @@ export class SyncEngine {
     }
     if (due === Infinity) return;
     // At least a second after the last pass, so that nothing can make passes run back to back.
-    const wait = Math.max(due, this.lastPassAt + 1000) - now;
+    const wait = Math.max(due, Math.min(this.lastPassAt, now) + 1000) - now;
     // A pass after a failure reads again when the last read is not recent: it may be the one cut off.
     const ask: ReadAsk = retrying ? 'stale' : 'due';
     this.cancelTimer = this.clock.after(Math.max(0, wait), () =>

@@ -5,6 +5,7 @@
  */
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import type {
+  AccountRecord,
   CatchUp,
   HeldVersion,
   Retry,
@@ -96,9 +97,31 @@ export function nextTry(before: Retry | null, now: number): Retry {
   return { tries, until: now + Math.min(RETRY_FIRST_MS * 2 ** (tries - 1), RETRY_MOST_MS) };
 }
 
+/**
+ * Whether what waits until `until`, by the device's clock, waits still. A time further away than
+ * `most`, the longest such a wait lasts, was noted while the clock was ahead: it counts as past.
+ */
+export function stillWaits(until: number, now: number, most: number): boolean {
+  return now < until && until - now <= most;
+}
+
+/**
+ * The Account's record with the times a clock that was ahead left in it taken out: a last read later
+ * than now, and a wait longer than any.
+ */
+export function withPastTimes(account: AccountRecord, now: number): AccountRecord {
+  return {
+    ...account,
+    readAt: account.readAt > now ? 0 : account.readAt,
+    retryAt: stillWaits(account.retryAt, now, RETRY_MOST_MS) ? account.retryAt : 0,
+  };
+}
+
 /** Whether a refused folder waits still: until its time, or for a change here when it has none. */
 export function folderHeld(record: FolderRecord, now: number): boolean {
-  return record.refused && (record.retry === null || now < record.retry.until);
+  return (
+    record.refused && (record.retry === null || stillWaits(record.retry.until, now, RETRY_MOST_MS))
+  );
 }
 
 /** Whether the Allowance has room for `more` songs new to the count; unknown counts as room. */
@@ -346,7 +369,8 @@ export function whatToSend(
 ): Send {
   const refusal = refusalHolds(record.refusal, record.edit, allowance) ? record.refusal : null;
   const retried = refusal !== null && 'until' in refusal;
-  if (retried && now < refusal.until) return { kind: 'later', at: refusal.until };
+  if (retried && stillWaits(refusal.until, now, RETRY_MOST_MS))
+    return { kind: 'later', at: refusal.until };
   switch (record.intent) {
     case 'deleted':
       return record.version === 0
@@ -367,7 +391,7 @@ export function whatToSend(
     (record.waitingSince ?? record.editedAt) + SEND_HOLD_MS,
     record.sentAt === null ? 0 : record.sentAt + SEND_GAP_MS
   );
-  if (!flush && now < at) return { kind: 'later', at };
+  if (!flush && stillWaits(at, now, SEND_GAP_MS)) return { kind: 'later', at };
   return { kind: 'put', startedFrom: record.version, edit: record.edit };
 }
 
