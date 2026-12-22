@@ -62,8 +62,12 @@ const tab = (shiftKey = false) => {
     return event.defaultPrevented
 }
 const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))
-/** The z-index a frame is drawn at: the higher, the nearer the top. */
-const layerOf = (inside: Element) => Number(inside.closest<HTMLElement>('.prompt-overlay')?.style.zIndex)
+/** A frame's place among those open, which its z-index counts up from: the higher, the nearer the top. */
+const layerOf = (inside: Element) => {
+    const place = inside.closest<HTMLElement>('.prompt-overlay')?.style.getPropertyValue('--place')
+    if (place === undefined || place === '') throw new Error('no frame')
+    return Number(place)
+}
 
 beforeEach(() => {
     target = document.createElement('div')
@@ -100,7 +104,7 @@ describe('a dialog with a body of its own, in the App\'s frame', () => {
         row?.querySelector<HTMLButtonElement>('.prompt-back')?.click()
         expect(back).toHaveBeenCalledTimes(1)
         // Under the App's questions, which may open over it.
-        expect(layerOf(dialog)).toBe(999)
+        expect(layerOf(dialog)).toBe(0)
     })
 
     it('ties its title and its line to the dialog itself, with ids of its own for each dialog', () => {
@@ -216,14 +220,11 @@ describe('which one is on top: the one drawn on top holds the focus and the keyb
         expect(hidden.onclose).not.toHaveBeenCalled()
     })
 
-    it('a foremost dialog is drawn over the screen that asks to turn the device and over every frame, opened before or after it, and stays the topmost', async () => {
-        // AppInit's `.rotate-screen` and the bar of a page loading are drawn at this z-index.
-        const ROTATE_SCREEN_LAYER = 1000
+    it('a foremost dialog is drawn over every frame, opened before or after it, and stays the topmost', async () => {
         mounted.push(mount(AsyncPrompt, {target}))
         flushSync()
         const under = frame({title: 'Opened before'})
         const foremost = frame({title: 'Out of date', foremost: true, button: true})
-        expect(layerOf(foremost.dialog)).toBeGreaterThan(ROTATE_SCREEN_LAYER)
         expect(layerOf(foremost.dialog)).toBeGreaterThan(layerOf(under.dialog))
         // A question and a dialog opened after it go under it, and take neither the focus nor the keys.
         const asked = asyncPromptStore.confirm('Delete the folder?')

@@ -4,7 +4,8 @@
    * their own in the order they opened, then the App's questions in the order they opened, as the
    * questions sit over those dialogs. The topmost, the last, is the one drawn on top and the only one
    * that holds the focus and answers the keyboard, whatever the order in which the frames were
-   * mounted. Each frame's place in it is its z-index.
+   * mounted. Each frame's place in it is its z-index, counted up from the dialogs' layer (App.css,
+   * THE LAYERS OVER A PAGE).
    *
    * A foremost dialog (DialogModal.foremost) comes after them all, and stays last when a question
    * opens later: it is the topmost for as long as it is open, in what is drawn and in who holds the
@@ -32,22 +33,6 @@
 
   function topmostIs(frame: object): boolean {
     return openFrames.at(-1)?.frame === frame;
-  }
-
-  /**
-   * Over the screen that asks to turn the device (AppInit's `.rotate-screen`) and the bar that shows
-   * a page loading, both at 1000, with room under it for more frames than are ever open at once.
-   */
-  const FOREMOST_LAYER = 1100;
-
-  /**
-   * The frame's z-index: the dialogs from 999 and the questions from 1000, the z-indexes each had
-   * when only one was ever open, each one above every frame under it; a foremost dialog from
-   * FOREMOST_LAYER.
-   */
-  function layerOf(frame: object, question: boolean, foremost: boolean): number {
-    const at = openFrames.findIndex((one) => one.frame === frame);
-    return (foremost ? FOREMOST_LAYER : question ? 1000 : 999) + Math.max(0, at);
   }
 </script>
 
@@ -159,7 +144,13 @@
   const isOpen = $derived(shown && mounted);
   const dialog = $derived(!question || isOpen);
   const foremost = untrack(() => modal?.foremost === true);
-  const layer = $derived(layerOf(me, question, foremost));
+  /** Its place among the frames open, from 0 at the bottom; as it closes, the one it had. */
+  let lastPlace = 0;
+  const place = $derived.by(() => {
+    const at = openFrames.findIndex((one) => one.frame === me);
+    if (at !== -1) lastPlace = at;
+    return lastPlace;
+  });
   /** Whether keys stay inside this dialog of the caller's own: unless it says otherwise. */
   const keysHeld = $derived(modal !== undefined && modal.keysStayInside !== false);
 
@@ -290,7 +281,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   bind:this={overlay}
-  style={mounted ? `z-index:${layer}` : 'display:none'}
+  style={mounted ? `--place:${place}` : 'display:none'}
   onclick={onBackdrop}
   class={['prompt-overlay', 'ignore_click_outside', !shown && 'prompt-overlay-hidden']}
 >
@@ -391,6 +382,7 @@
     position: fixed;
     top: 0;
     left: 0;
+    z-index: calc(var(--layer-dialog) + var(--place));
     transition: all 0.2s;
     animation: overlay-show 0.2s linear;
     overflow-y: auto;
@@ -452,7 +444,6 @@
     color: var(--primary-text);
     border: 2px solid var(--secondary);
     border-radius: 0.5rem;
-    z-index: 1000;
     word-break: break-word;
     transition: 0.3s all;
     opacity: 1;

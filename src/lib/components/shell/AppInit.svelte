@@ -430,9 +430,7 @@
   .rotate-screen {
     width: 100%;
     height: 100%;
-    /* Two things are drawn over it on purpose and count from this number: a foremost dialog
-       (DialogFrame's FOREMOST_LAYER) and StorageGate's notice. */
-    z-index: 1000;
+    z-index: var(--layer-turn-device);
     position: fixed;
     display: none;
     justify-content: center;

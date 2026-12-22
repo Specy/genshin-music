@@ -67,6 +67,29 @@
   --bevel-sunken: inset 0 1px 0 rgb(0 0 0 / 0.28), inset 0 -1px 0 rgb(255 255 255 / 0.06);
   --control-radius: 0.5rem;
   --control-radius-small: 0.4375rem;
+  /* THE LAYERS OVER A PAGE, from the bottom, and the only place their order is written: whatever the
+     shell draws over every page takes its z-index from here. A page's own stay at 100 or under.
+     test/layers.test.ts holds both to it.
+       --layer-turn-device  the screen that asks to turn the device (AppInit). Under all the rest, as
+                            what is said or asked over it must be read and answered on a phone held
+                            upright
+       --layer-turn-menu    the menu bar, its sheet and the page's menu button while that screen is
+                            up (the PORTRAIT SHELL, below)
+       --layer-drop         the area that takes a file dragged over the App (BodyDropper)
+       --layer-notice       the notice that the songs could not be read (StorageGate), and the status
+                            pill (Logger)
+       --layer-toast        the toasts (Logger)
+       --layer-dialog       the dialogs and the questions, each counted up from here by its place
+                            among those open (DialogFrame)
+       --layer-loading      the thin bar of a page loading (NavigationProgress)
+     Menus and select lists are in the browser's top layer, over all of these (anchoredLayers.ts). */
+  --layer-turn-device: 200;
+  --layer-turn-menu: 210;
+  --layer-drop: 300;
+  --layer-notice: 400;
+  --layer-toast: 500;
+  --layer-dialog: 600;
+  --layer-loading: 900;
 }
 
 /* The bundled Vollkorn files have normalized glyph and line metrics; see
@@ -1527,7 +1550,7 @@ html:has(.default-page-scroll) {
     padding-bottom: calc(var(--menu-size) + 5.25rem);
   }
 
-  /* OVER THE SCREEN THAT ASKS TO TURN THE DEVICE (AppInit's `.rotate-screen`, at 1000, drawn only
+  /* OVER THE SCREEN THAT ASKS TO TURN THE DEVICE (AppInit's `.rotate-screen`, drawn only
      on the pages that need the device turned and only while it is upright): the bar, its sheet and
      the page's menu button stay usable, so a phone held upright can still leave the page. The
      composer, the VSRG composer and the zen keyboard hide their bar behind a menu button; that
@@ -1535,7 +1558,7 @@ html:has(.default-page-scroll) {
      (the base rule's 6vw cap is for landscape phones), and goes while the bar is up, whose start
      slot then closes it. */
   body:has(.rotate-screen) .menu-wrapper {
-    z-index: 1001;
+    z-index: var(--layer-turn-menu);
   }
 
   body:has(.rotate-screen) .hamburger,

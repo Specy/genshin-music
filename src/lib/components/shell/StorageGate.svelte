@@ -102,8 +102,7 @@
     modal={{
       returnFocus: null,
       focus: () => overlay?.querySelector<HTMLElement>('.storage-gate-update'),
-      // Over the screen that asks to turn the device too: under it, a phone held upright would
-      // show that screen alone, and nothing of why no song can be opened.
+      // Over every other dialog and question: none of them can be answered to any use before it.
       foremost: true,
     }}
   >
@@ -141,24 +140,16 @@
 {/if}
 
 <style>
-  /* Over the page, under the App's dialogs (from 999) and its toasts: across the top, the screen's
-     width less a rem each side on a phone, centred and no wider than a dialog on a wider screen.
-     Clear of a notch at the top. */
-  /* While the screen that asks to turn the device is up (AppInit's `.rotate-screen`, at 1000, drawn
-     only on the pages that need the device turned and only while it is upright), the notice goes
-     over it: that screen hides the lists, and the notice is what says why they would be empty. */
-  @media screen and (orientation: portrait) {
-    :global(body:has(.rotate-screen)) .storage-notice {
-      z-index: 1001;
-    }
-  }
-
+  /* Over the page, under the App's dialogs and its toasts: across the top, the screen's width less a
+     rem each side on a phone, centred and no wider than a dialog on a wider screen. Clear of a notch
+     at the top. Over the screen that asks to turn the device too, which hides the lists: the notice
+     is what says why they would be empty. */
   .storage-notice {
     position: fixed;
     top: max(0.8rem, env(safe-area-inset-top));
     right: 0;
     left: 0;
-    z-index: 998;
+    z-index: var(--layer-notice);
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;

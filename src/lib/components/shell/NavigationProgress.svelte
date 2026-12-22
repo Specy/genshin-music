@@ -84,7 +84,7 @@
 <style>
   .navigation-progress {
     position: fixed;
-    z-index: 1000;
+    z-index: var(--layer-loading);
     top: 0;
     left: 0;
     right: 0;

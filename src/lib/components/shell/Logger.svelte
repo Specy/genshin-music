@@ -282,7 +282,7 @@
     position: fixed;
     top: 0.8rem;
     right: 0.8rem;
-    z-index: 999;
+    z-index: var(--layer-toast);
     width: min(22rem, calc(100vw - 1.6rem));
     pointer-events: none;
   }
@@ -570,7 +570,7 @@
     left: 50%;
     width: max-content;
     max-width: calc(100vw - 2rem);
-    z-index: 998; /* Below logger */
+    z-index: var(--layer-notice);
     pointer-events: none;
     box-shadow:
       var(--bevel),

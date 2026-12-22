@@ -186,9 +186,6 @@ describe('the storage gate', () => {
             'A newer version of the App has been opened on this device. Your songs are safe. Update to see them.'
         )
         await vi.waitFor(() => expect(document.activeElement).toBe(button('Update')))
-        // Over the screen that asks to turn the device (AppInit's `.rotate-screen`, z-index 1000):
-        // a phone held upright must not show that screen alone.
-        expect(Number(dialog.closest<HTMLElement>('.prompt-overlay')?.style.zIndex)).toBeGreaterThan(1000)
     })
 
     it('cannot be closed by Escape', () => {
