@@ -86,4 +86,11 @@ describe('accountView', () => {
             'Your profile is back in the Song Library. We reviewed it again and found it follows the rules.',
         ])
     })
+
+    it('says that a song was hidden when the notice has no title to name it by', () => {
+        const notice: Notice = {
+            id: 'n', at: new Date(), read: false, kind: 'song-hidden', song: {id: 'one', title: ''}, reason: 'other',
+        }
+        expect(noticeText(notice)).toContain('Your song "Unnamed song" was hidden from the Song Library.')
+    })
 })

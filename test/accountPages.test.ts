@@ -645,6 +645,30 @@ describe('the account page', () => {
         expect(notice?.textContent).not.toContain('Ask for human review')
     })
 
+    it.each([
+        ['report', 'We looked into this after receiving a report. A person made this decision.'],
+        ['own', 'We found this ourselves, without a report. A person made this decision.'],
+        // A statement from before the service said it, and a source this build does not know.
+        [undefined, 'A person made this decision.'],
+        ['authority', 'A person made this decision.'],
+    ])('says what led to a decision (%s), and where and for how long it holds', async (source, said) => {
+        const statement = {
+            restriction: 'profile-hidden',
+            source,
+            facts: 'Your profile included a protected logo.',
+            ground: {kind: 'legal', reference: 'Trademark rights in the logo'},
+            automated: false,
+            contestUrl: 'https://specy.app/legal/copyright#contest',
+        } as const
+        // The stand-in takes a statement as the service sends it, whatever its source.
+        harness = await startHarness({before: standIn => standIn.hideProfile(ANA.id, 'legal', statement)})
+        await testAccountStore.load(0)
+        show(AccountPage)
+        const lines = [...target.querySelectorAll('.account-notice p')].map((line) => line.textContent?.replace(/\s+/g, ' ').trim())
+        expect(lines).toContain(said)
+        expect(lines).toContain('This decision applies in all countries until we reverse it.')
+    })
+
     it('asks for a human review on a moderation notice an automated tool decided', async () => {
         const contestUrl = 'https://specy.app/legal/copyright#contest'
         harness = await startHarness({before: standIn => standIn.hideProfile(ANA.id, 'legal', {

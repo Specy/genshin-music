@@ -88,12 +88,12 @@ export function noticeText(notice: Notice): string {
   switch (notice.kind) {
     case 'song-hidden':
       return t('account:notice_song_hidden', {
-        title: notice.song.title,
+        title: notice.song.title || t('account:unnamed_song'),
         reason: t(`account:song_hidden_reason.${notice.reason}`),
       });
     case 'song-restored':
       return t('account:notice_song_restored', {
-        title: notice.song.title,
+        title: notice.song.title || t('account:unnamed_song'),
         reason: t(`account:restored_reason.${notice.reason}`),
       });
     case 'profile-hidden':

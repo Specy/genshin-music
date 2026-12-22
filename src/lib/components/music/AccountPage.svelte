@@ -231,7 +231,18 @@
             {statement.ground.reference}
           {/if}
         </p>
-        <p>{t(statement.automated ? 'account:notice_automated' : 'account:notice_manual')}</p>
+        <!-- `source` only where the statement says one this build knows: an older or a newer service
+             may not. -->
+        {@const source = 'source' in statement ? statement.source : undefined}
+        <p>
+          {#if source === 'report'}
+            {t('account:notice_source_report')}
+          {:else if source === 'own'}
+            {t('account:notice_source_own')}
+          {/if}
+          {t(statement.automated ? 'account:notice_automated' : 'account:notice_manual')}
+        </p>
+        <p>{t('account:notice_scope')}</p>
         <AppLink href={onHub(statement.contestUrl)} target="_blank" rel="noreferrer">
           {t(statement.automated ? 'music:ask_human_review' : 'account:notice_contest')}
         </AppLink>

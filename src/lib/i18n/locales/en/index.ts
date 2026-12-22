@@ -1887,6 +1887,11 @@ export const i18n_en = {
     notice_legal_basis: 'Legal basis',
     notice_automated: 'This decision used an automated tool.',
     notice_manual: 'A person made this decision.',
+    // Lines of the same notice, each a sentence of its own: what led to the decision, then where
+    // and for how long it holds. "This" is what we were told of or found.
+    notice_source_report: 'We looked into this after receiving a report.',
+    notice_source_own: 'We found this ourselves, without a report.',
+    notice_scope: 'This decision applies in all countries until we reverse it.',
     // The link under a moderation notice when a person made the decision: it opens the page to
     // contest it. When an automated tool decided, the link asks for a human review instead.
     notice_contest: 'Contest this decision',
