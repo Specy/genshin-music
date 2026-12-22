@@ -11,6 +11,7 @@
   import PlayerKeyboard from './PlayerKeyboard.svelte';
   import PlayerSongControls from './PlayerSongControls.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
+  import { saySongNotSaved } from '$cmp/songNotSaved';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { playerControlsStore } from '$stores/PlayerControlsStore.svelte';
   import { Instrument } from '$lib/audio/Instrument.svelte';
@@ -823,11 +824,7 @@
         [id]
       );
     } catch (e) {
-      console.error(e);
-      return logger.error(
-        t('toast:song_not_imported'),
-        t('logs:error_importing_song', { song_name: song.name })
-      );
+      return saySongNotSaved(song.name, e);
     }
   }
 

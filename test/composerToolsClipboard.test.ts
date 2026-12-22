@@ -201,7 +201,7 @@ describe('the ADR-0007 note rewrites ride the note-edit funnel', () => {
             'const songIsDirty = $derived(history.isDirty || midiPreviewLoaded);'
         )
         //the Savepoint is set where the file is really written, or a save would never clean it
-        expect(functionCode('updateSong')).toContain('history?.markSavepoint()')
+        expect(functionCode('writeSong')).toContain('writtenAsBegun(songToSave.history, ')
     })
 })
 

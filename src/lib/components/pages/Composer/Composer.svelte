@@ -97,6 +97,7 @@
   import { fileService } from '$core/Services/FileService';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { askSongName } from '$lib/music/songPlaces.svelte';
+  import { saySongNotSaved } from '$cmp/songNotSaved';
   import { EditorSession, addressNaming, writtenAsBegun } from '$lib/music/editorSession.svelte';
   import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
   import { music } from '$lib/music/switch.svelte';
@@ -2230,19 +2231,17 @@
    * `how` is what `composer.song.saved` says of the save (the menu's button, or on the way to
    * something else); null for the autosave cadence, which is not sent. Every write below ends in
    * `written(how)`, the one place that sends it; the retry at the bottom sends its own.
+   *
+   * It rejects when the device did not take the song; updateSong, which everything calls, says so.
    */
-  async function updateSong(
-    songToSave: ComposedSong,
-    how: SaveHow | null = 'before'
-  ): Promise<boolean> {
+  async function writeSong(songToSave: ComposedSong, how: SaveHow | null): Promise<boolean> {
     //if it is the default song, ask for name and add it
     if (songToSave.name === 'Untitled') {
       const answer = await askSongName(t('question:ask_song_name_cancellable'));
       if (answer === null || !mounted) return false;
       songToSave.name = answer.name;
       changes = 0;
-      songToSave.history?.markSavepoint();
-      await addSong(songToSave, answer.place);
+      await writtenAsBegun(songToSave.history, () => addSong(songToSave, answer.place));
       editing.added(songToSave);
       midiPreviewLoaded = false;
       return written(how);
@@ -2280,9 +2279,27 @@
       }
       console.warn("song doesn't exist");
       songToSave.name = 'Untitled';
-      return updateSong(songToSave);
+      return writeSong(songToSave, 'before');
     }
     return written(how);
+  }
+
+  /**
+   * Saves the song (writeSong). True once it is stored; false when the person was asked its name
+   * and canceled, or when the device did not take it, which is said: the song then stays unsaved,
+   * and the autosave tries again after as many edits as it waits for after a save.
+   */
+  async function updateSong(
+    songToSave: ComposedSong,
+    how: SaveHow | null = 'before'
+  ): Promise<boolean> {
+    try {
+      return await writeSong(songToSave, how);
+    } catch (error) {
+      changes = 0;
+      saySongNotSaved(songToSave.name, error);
+      return false;
+    }
   }
 
   /** Sends `composer.song.saved` for a save made `how` (none for null); true, for updateSong. */
@@ -2326,7 +2343,12 @@
     newSong.pitch = settings.pitch.value;
     changes = 0;
     if (!mounted) return;
-    const added = (await addSong(newSong, answer.place)) as ComposedSong;
+    let added: ComposedSong;
+    try {
+      added = (await addSong(newSong, answer.place)) as ComposedSong;
+    } catch (error) {
+      return saySongNotSaved(newSong.name, error);
+    }
     if (!mounted) return;
     //same reason as loadSong's guard: creating replaces the song under a running transport
     if (playbackActive || transport.isRunning) void togglePlay(false);
@@ -2623,9 +2645,11 @@
     if (!songIsDirty) return true;
     // Looked at again after each save: a save marks only what it wrote, so an edit made while it
     // was under way is still unsaved when it ends, and is saved too; the question comes back only
-    // should edits keep coming.
+    // should edits keep coming, or a save nobody asked for fail, so that the page can be left.
+    let ask = !autoSaves();
     for (let saves = 0; songIsDirty; saves++) {
-      if ((saves === 0 && !autoSaves()) || saves >= 3) {
+      const asked = ask || saves >= 3;
+      if (asked) {
         const shouldSave = await asyncConfirm(
           t('question:unsaved_song_save', { song_name: song.name }),
           true
@@ -2633,7 +2657,9 @@
         if (shouldSave === null) return false;
         if (!shouldSave) return true;
       }
-      if (!(await updateSong(song))) return false;
+      const saved = await updateSong(song);
+      if (!saved && asked) return false;
+      ask = !saved;
     }
     return true;
   }

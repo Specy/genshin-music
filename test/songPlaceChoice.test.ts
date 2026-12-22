@@ -201,8 +201,8 @@ afterEach(async () => {
 
 /** Every place in the App that asks a new song's name, with the words it asks with. */
 const ASKING = [
-    {file: 'src/lib/components/pages/Composer/Composer.svelte', fn: 'updateSong', key: 'question:ask_song_name_cancellable', what: "the Composer's first save of a new song"},
-    {file: 'src/lib/components/pages/Composer/Composer.svelte', fn: 'updateSong', key: 'composer:ask_song_name_for_composed_song_version', what: 'the Composer saving a composed version of a recording'},
+    {file: 'src/lib/components/pages/Composer/Composer.svelte', fn: 'writeSong', key: 'question:ask_song_name_cancellable', what: "the Composer's first save of a new song"},
+    {file: 'src/lib/components/pages/Composer/Composer.svelte', fn: 'writeSong', key: 'composer:ask_song_name_for_composed_song_version', what: 'the Composer saving a composed version of a recording'},
     {file: 'src/lib/components/pages/Composer/Composer.svelte', fn: 'createNewSong', key: 'question:ask_song_name_cancellable', what: "the Composer's new song"},
     {file: 'src/lib/components/pages/Player/Player.svelte', fn: 'toggleRecord', key: 'question:ask_song_name_cancellable', what: "the Player's recording"},
     {file: 'src/routes/vsrg-composer/+page.svelte', fn: 'createNewSong', key: 'question:enter_song_name', what: "the VSRG Composer's new chart"},

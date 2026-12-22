@@ -38,6 +38,7 @@
   import type { KeyboardEventData } from '$lib/providers/KeyboardProvider';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { askSongName } from '$lib/music/songPlaces.svelte';
+  import { saySongNotSaved } from '$cmp/songNotSaved';
   import { EditorSession, writtenAsBegun } from '$lib/music/editorSession.svelte';
   import { backgroundCounts } from '$cmp/pages/VsrgComposer/chartChanges';
   import { music } from '$lib/music/switch.svelte';
@@ -619,7 +620,8 @@
 
   async function prepareToLeave(): Promise<boolean> {
     if (!history.isDirty) return true;
-    if (settings.autosave.value) return (await saveSong()) !== null;
+    // A save nobody asked for that fails is asked about, so that the page can be left.
+    if (settings.autosave.value && (await saveSong()) !== null) return true;
     const shouldSave = await asyncConfirm(
       t('question:unsaved_song_save', { song_name: vsrg.name }),
       true
@@ -842,7 +844,7 @@
       const promptResult = await askForSongUpdate();
       if (promptResult === null) return;
       if (promptResult) {
-        await saveSong();
+        if ((await saveSong()) === null) return;
       }
     }
     const answer = await askSongName(t('question:enter_song_name'));
@@ -856,8 +858,12 @@
       });
       newVsrg.addTrack();
       // A chart made here: as it is written, it says who made it and when (lastEditor.ts)
-      const id = await songsStore.addSong(newVsrg, answer.place, await savedForm(newVsrg));
-      newVsrg.set({ id });
+      try {
+        const id = await songsStore.addSong(newVsrg, answer.place, await savedForm(newVsrg));
+        newVsrg.set({ id });
+      } catch (error) {
+        return saySongNotSaved(newVsrg.name, error);
+      }
       vsrg = newVsrg;
       emit('vsrg.composer.created');
       editing.added(newVsrg);
@@ -1223,6 +1229,10 @@
     scaling = newScaling;
   }
 
+  /**
+   * Null when the chart is still unsaved: the person was asked its name and canceled, or the device
+   * did not take it, which is said.
+   */
   async function saveSong() {
     const answer =
       vsrg.id !== null
@@ -1236,19 +1246,24 @@
     //unsaved, and undoing back to a save makes the chart clean
     const saving = vsrg;
     const savingHistory = history;
-    if (saving.id === null) {
-      // An editor's save: the chart as it is written says who last edited it and when
-      // (lastEditor.ts), here and in the two saves below
-      const id = await writtenAsBegun(savingHistory, async () =>
-        songsStore.addSong(saving, answer.place, await savedForm(saving))
-      );
-      saving.set({ id });
-      editing.added(saving);
-    } else if (!editing.tracks(saving.id) || !(await editing.save(saving, savingHistory))) {
-      // Taken as it is now, and written once it says who edited it: not waited for, as before.
-      void writtenAsBegun(savingHistory, async () =>
-        songsStore.updateSong(saving, await savedForm(saving))
-      );
+    try {
+      if (saving.id === null) {
+        // An editor's save: the chart as it is written says who last edited it and when
+        // (lastEditor.ts), here and in the two saves below
+        const id = await writtenAsBegun(savingHistory, async () =>
+          songsStore.addSong(saving, answer.place, await savedForm(saving))
+        );
+        saving.set({ id });
+        editing.added(saving);
+      } else if (!editing.tracks(saving.id) || !(await editing.save(saving, savingHistory))) {
+        // Taken as it is now, and written once it says who edited it.
+        await writtenAsBegun(savingHistory, async () =>
+          songsStore.updateSong(saving, await savedForm(saving))
+        );
+      }
+    } catch (error) {
+      saySongNotSaved(saving.name, error);
+      return null;
     }
     emit('vsrg.composer.saved', {
       detail: isNew ? 'new' : 'update',

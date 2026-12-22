@@ -53,6 +53,10 @@ export const i18n_en = {
     error_downloading_audio:
       'There was an error downloading the audio, maybe the song is too long?',
     song_downloaded: 'Song downloaded',
+    // Under toast:song_not_saved, when the browser did not write the song to the device, most often
+    // because the disk is full.
+    song_not_saved:
+      'Couldn\'t save "{{song_name}}" on this device. The device may be out of storage space: free some space, then try again.',
     rendering_song_audio: 'Rendering audio... {{percentage}}%',
     encoding_song_audio: 'Encoding audio file...',
     song_audio_exported: 'Audio exported',
@@ -3292,6 +3296,7 @@ export const i18n_en = {
     song_not_loaded: 'Song not loaded',
     background_song_gone: 'Background song not found',
     song_not_saved_yet: 'Song not saved yet',
+    song_not_saved: 'Song not saved',
     file_not_opened: 'File not opened',
     file_not_imported: 'File not imported',
     experimental: 'Experimental feature',

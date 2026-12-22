@@ -8,6 +8,7 @@
   import { sayWithPlace } from '$lib/music/songPlaces.svelte';
   import { t } from '$i18n/binding.svelte';
   import SavedSongRow from '$cmp/SavedSongRow.svelte';
+  import { saySongNotSaved } from '$cmp/songNotSaved';
   import IconPencil from '~icons/fa6-solid/pencil';
   import { emit } from '$lib/telemetry';
 
@@ -82,7 +83,12 @@
     clone.name = `${parsed.name} - (clone)`;
     // A copy is not the Published Song's source: it forgets what the original was published as.
     clone.library = libraryOfCopy(parsed.library);
-    const id = await songsStore.addSong(clone);
+    let id: string;
+    try {
+      id = await songsStore.addSong(clone);
+    } catch (error) {
+      return saySongNotSaved(clone.name, error);
+    }
     emit('composer.song.duplicated');
     sayWithPlace(
       t('logs:cloned_song', { song_name: data.name }),

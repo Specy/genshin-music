@@ -164,7 +164,7 @@ describe('the MIDI import lifecycle has one save boundary', () => {
   });
 
   it('waits for a recursive first save and abandons parsers whose importer closed', () => {
-    expect(functionCode('updateSong')).toContain('return updateSong(songToSave)');
+    expect(functionCode('writeSong')).toContain("return writeSong(songToSave, 'before')");
     expect(midiParser).toContain('onDestroy(() => {');
     expect(midiParser).toContain('componentAlive = false');
     expect(midiParser.indexOf('if (!componentAlive) return;')).toBeLessThan(
