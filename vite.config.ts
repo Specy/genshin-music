@@ -536,5 +536,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.test.ts'],
+    // The longest tests take 2 s alone, and passed the default 5 s when the machine was busy.
+    testTimeout: 15_000,
   },
 });
