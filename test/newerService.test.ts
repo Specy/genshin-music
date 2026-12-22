@@ -7,6 +7,10 @@ import type {Change} from '../src/lib/sync/service'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 import {syncStore} from '../src/lib/stores/SyncStore.svelte'
 import {sayOutOfDate} from '../src/lib/music/outOfDate'
+import {gzipSync} from 'node:zlib'
+import {encodeSongFile} from '../src/lib/sync/songFile'
+import {songRefusalText} from '../src/lib/music/refusals'
+import {buildComposedSong} from './builders'
 import {declared, json, PROFILE, serviceAnswering, twoDevices} from './newerService'
 
 // What an installed App makes of a service newer than itself: an answer is read by the App's own
@@ -15,6 +19,7 @@ import {declared, json, PROFILE, serviceAnswering, twoDevices} from './newerServ
 
 vi.mock('../src/lib/music/outOfDate', () => ({sayOutOfDate: vi.fn()}))
 
+const MINUTE = 60_000
 const REFUSED = {ok: false, error: {code: 'INPUT_REFUSED'}}
 
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
@@ -36,7 +41,7 @@ describe('an error this build does not know', () => {
     it('is an input refused, with words for it: a new code, a new reason, or data that does not fit', async () => {
         const answers = [
             declared('SONG_BLOCKED'),
-            declared('ACCOUNT_REFUSED', {reason: 'paused'}, 403),
+            declared('NOT_A_SONG', {reason: 'unknown-instrument'}, 422),
             declared('RATE_LIMITED', {retryAfter: 'soon'}, 429),
             // Declared by the Contract, and not for this call.
             declared('HANDLE_TAKEN'),
@@ -74,21 +79,195 @@ describe('an error this build does not know', () => {
         for (const id of ['s1', 's2']) await b.add(id)
         await b.engine.syncNow()
         newer.instead = (path, id) => path === 'songs/delete' && id === 's1' ? declared('SONG_LOCKED') : null
-        for (const id of ['s1', 's2']) {
-            await b.library.removeSong(id)
-            await b.engine.songRemoved(id)
-        }
+        for (const id of ['s1', 's2']) await b.remove(id)
         await b.add('s3')
         await b.engine.syncNow()
         expect(standIn.song('s1')?.state).toBe('synced')
         expect(standIn.song('s2')?.state).toBe('deleted')
         expect(standIn.song('s3')?.state).toBe('synced')
-        expect(b.engine.state.activity.offline).toBe(false)
+        // The pass ended well: the next save goes at once, and the deletion is not asked for again.
+        expect(b.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+        expect(b.engine.state.leaving).toBe(1)
+        await b.edit('s3', 99)
+        await b.engine.sendNow('s3')
+        expect(standIn.song('s3')?.song?.bpm).toBe(99)
+        expect(newer.calls.filter((path) => path === 'songs/delete')).toHaveLength(2)
         newer.instead = () => null
-        later(10_000)
+        later(15 * MINUTE)
         await b.engine.syncNow()
         expect(standIn.song('s1')?.state).toBe('deleted')
-        expect(b.engine.state.activity.retryAt).toBeNull()
+        expect(b.engine.state.leaving).toBe(0)
+    })
+
+    // As a deploy of the service that refuses what it should take, and is mended.
+    const refusals: [string, () => Response][] = [
+        ['a new code', () => declared('SAVING_PAUSED', undefined, 503)],
+        ['a new reason', () => declared('NOT_A_SONG', {reason: 'unknown-instrument'}, 422)],
+        ['its input', () => json(400, {json: {defined: false, code: 'BAD_REQUEST', message: 'Input validation failed'}})],
+    ]
+
+    it.each(refusals)('holds a song back no longer than about the time the refusal lasted: %s', async (_name, answer) => {
+        const {b, standIn, newer, pass} = await twoDevices()
+        await b.add('s1')
+        await b.engine.syncNow()
+        await b.edit('s1', 99)
+        newer.instead = (path) => path === 'songs/put' ? answer() : null
+        await b.engine.syncNow()
+        const puts = () => newer.calls.filter((path) => path === 'songs/put').length
+        const before = puts()
+        // Neither "Sync now" nor hiding the page sends the file again and again.
+        await b.engine.syncByHand()
+        await b.engine.sendNow()
+        expect(puts()).toBe(before)
+        expect(b.engine.state.songs.get('s1')?.status).toBe('refused')
+        await pass(60 * MINUTE)
+        expect(puts()).toBe(before + 2)
+        newer.instead = () => null
+        await pass(60 * MINUTE)
+        expect(standIn.song('s1')?.song?.bpm).toBe(99)
+        expect(b.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+    })
+
+    it('sends a song it refused again at once with the next edit, and with the next build', async () => {
+        const {b, standIn, newer, updated} = await twoDevices()
+        for (const id of ['s1', 's2']) await b.add(id)
+        newer.instead = (path) => path === 'songs/put' ? declared('SAVING_PAUSED') : null
+        await b.engine.syncNow()
+        newer.instead = () => null
+        await b.edit('s1', 99)
+        await b.engine.syncNow()
+        expect(standIn.song('s1')?.song?.bpm).toBe(99)
+        expect(standIn.song('s2')).toBeNull()
+        await updated()
+        expect(standIn.song('s2')?.state).toBe('synced')
+    })
+
+    it('sends a folder it refused again later, and with the next build, and takes one off that it would not let go', async () => {
+        const {b, standIn, newer, later, updated} = await twoDevices()
+        for (const id of ['f1', 'f2']) {
+            await b.library.writeFolder({id, name: id, sortOrder: 'alphabetical'})
+            await b.add(`in-${id}`, id, id)
+        }
+        newer.instead = (path) => path === 'folders/put' ? declared('FOLDERS_PAUSED') : null
+        await b.engine.syncNow()
+        expect(b.engine.state.refusedFolders).toEqual([{id: 'f1', name: 'f1', retried: true}, {id: 'f2', name: 'f2', retried: true}])
+        expect(b.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+        const sent = newer.calls.length
+        await b.engine.sendNow()
+        expect(newer.calls.length).toBe(sent)
+        newer.instead = (path, id) => path === 'folders/put' && id === 'f2' ? declared('FOLDERS_PAUSED') : null
+        later(15 * MINUTE)
+        await b.engine.syncNow()
+        expect([standIn.folder('f1')?.name, standIn.folder('f2')]).toEqual(['f1', null])
+        const next = await updated()
+        expect(standIn.folder('f2')?.name).toBe('f2')
+        expect(next.engine.state.refusedFolders).toEqual([])
+    })
+
+    it('to the removal of a folder holds back that removal alone', async () => {
+        const {b, standIn, newer, later} = await twoDevices()
+        await b.library.writeFolder({id: 'f1', name: 'f1', sortOrder: 'alphabetical'})
+        await b.add('s1', 's1', 'f1')
+        await b.engine.syncNow()
+        newer.instead = (path) => path === 'folders/remove' ? declared('FOLDER_LOCKED') : null
+        await b.engine.folderRemoved('f1')
+        await b.edit('s1', 99)
+        await b.library.patchSong('s1', (song) => ({...song, folderId: null}))
+        await b.library.removeFolder('f1')
+        await b.engine.syncNow()
+        expect(standIn.folder('f1')?.removed).toBe(false)
+        expect(standIn.song('s1')?.song?.bpm).toBe(99)
+        expect(b.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+        newer.instead = () => null
+        later(15 * MINUTE)
+        await b.engine.syncNow()
+        expect(standIn.folder('f1')?.removed).toBe(true)
+    })
+})
+
+describe('a song saved by a newer App in a form this build cannot read', () => {
+    const forms: [string, (song: object) => Uint8Array][] = [
+        ['a new type', (song) => gzipSync(JSON.stringify({...song, type: 'chart2'}))],
+        ['a field of another type', (song) => gzipSync(JSON.stringify({...song, bpm: [[0, 120]]}))],
+        ['another compression', (song) => new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, ...Buffer.from(JSON.stringify(song))])],
+    ]
+
+    /** A song both devices hold, which the first then saves in `form`. */
+    async function savedNewer(form: (song: object) => Uint8Array) {
+        const devices = await twoDevices()
+        const {a, b, newer} = devices
+        await a.add('s1')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.edit('s1', 222)
+        await a.engine.syncNow()
+        a.engine.stop()
+        newer.file = form
+        return devices
+    }
+
+    it.each(forms)('is not written over by an edit here, which is kept, and waits for an update that reads it: %s', async (_name, form) => {
+        const {b, standIn, newer, pass, updated} = await savedNewer(form)
+        // Sent before the change is read, and again after it: neither goes over the newer version.
+        await b.edit('s1', 77)
+        await b.engine.sendNow('s1')
+        await pass(24 * 60 * MINUTE)
+        await b.edit('s1', 78)
+        await b.engine.syncByHand()
+        expect(standIn.song('s1')).toMatchObject({version: 2, song: {bpm: 222}})
+        expect(newer.calls.filter((path) => path === 'songs/put')).toHaveLength(1)
+        expect((await b.library.song('s1'))?.bpm).toBe(78)
+        const mark = b.engine.state.songs.get('s1')
+        expect(mark).toMatchObject({status: 'refused', refusal: {code: 'VERSION_NOT_READ', version: 2}})
+        expect(mark?.refusal && songRefusalText(mark.refusal, 's1', null)).toContain('newer version of the app')
+        const next = await updated()
+        expect(next.engine.state.changedElsewhere).toEqual(['s1'])
+        expect((await next.engine.heldVersion('s1'))?.bpm).toBe(222)
+        expect((await next.library.song('s1'))?.bpm).toBe(78)
+    })
+
+    it('says so on a song with no edit here, and arrives with the update, also where the song never was', async () => {
+        const {a, b, standIn, updated} = await savedNewer(forms[0][1])
+        await a.add('s2')
+        await standIn.service.songs.put({id: 's2', startedFrom: 0, file: new File([new Uint8Array(encodeSongFile({...buildComposedSong().serialize(), id: 's2', name: 's2'}))], 's2')})
+        await b.engine.syncNow()
+        expect(b.engine.state.songs.get('s1')).toMatchObject({status: 'refused', refusal: {code: 'VERSION_NOT_READ'}})
+        expect(b.engine.state.songs.has('s2')).toBe(true)
+        expect(b.engine.state.waiting).toBe(0)
+        expect(await b.names()).toEqual(['s1'])
+        const next = await updated()
+        expect((await next.library.song('s1'))?.bpm).toBe(222)
+        expect(await next.names()).toEqual(['s1', 's2'])
+        expect(next.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+    })
+
+    it('is not deleted unseen by a deletion here, which waits with no calls made over and over, and comes back with the update', async () => {
+        const {b, standIn, newer, pass, updated} = await savedNewer(forms[0][1])
+        await b.remove('s1')
+        const before = newer.calls.length
+        await b.engine.syncNow()
+        await pass(60 * MINUTE)
+        // The version it met, then the deletion and that version again, twice in the hour.
+        expect(newer.calls.slice(before).filter((path) => path !== 'changes/read'))
+            .toEqual(['songs/get', 'songs/delete', 'songs/get', 'songs/delete', 'songs/get'])
+        expect(newer.calls.length - before).toBeLessThan(12)
+        expect(standIn.song('s1')?.state).toBe('synced')
+        expect(b.engine.state).toMatchObject({leaving: 1, activity: {offline: false}})
+        const next = await updated()
+        expect((await next.library.song('s1'))?.bpm).toBe(222)
+        expect(next.engine.state.leaving).toBe(0)
+    })
+
+    it('is sent from here once the Account holds it no more', async () => {
+        const {b, standIn, later} = await savedNewer(forms[0][1])
+        await b.edit('s1', 77)
+        await b.engine.syncNow()
+        await standIn.service.songs.makeLocal({id: 's1', startedFrom: 2})
+        later(15 * MINUTE)
+        await b.engine.syncNow()
+        await b.engine.syncNow()
+        expect(b.engine.state.songs.get('s1')?.status ?? 'local').not.toBe('refused')
+        expect((await b.library.song('s1'))?.bpm).toBe(77)
     })
 })
 

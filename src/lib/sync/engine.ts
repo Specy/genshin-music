@@ -16,6 +16,7 @@ import {
   DELETED_ELSEWHERE_KEPT,
   type AccountRecord,
   type HeldVersion,
+  type Retry,
   type Session,
   type SongPlace,
   type SongDetails,
@@ -36,6 +37,7 @@ import {
   editorSaveEffect,
   fetchedEffect,
   folderChangeEffect,
+  folderHeld,
   folderLeftEffect,
   folderNameForService,
   folderSortOrder,
@@ -46,6 +48,7 @@ import {
   mergedSave,
   movingTogether,
   newSongRecord,
+  nextTry,
   openedVersion,
   placeForNewSong,
   refusalHolds,
@@ -76,6 +79,7 @@ import {
   isServiceId,
   type Allowance,
   type Answer,
+  type AccountVersion,
   type Change,
   type DeletedSong,
   type FolderChange,
@@ -158,6 +162,13 @@ export interface SyncEngineParts {
   readonly missed?: Pick<MissedWrites, 'all' | 'forget'>;
 }
 
+export interface RefusedFolder {
+  readonly id: string;
+  readonly name: string;
+  /** Whether it is sent again by itself later, rather than only once the person changes it. */
+  readonly retried: boolean;
+}
+
 /** What an interface reads of sync. A song absent from `songs` is a Local Song. */
 export interface SyncState {
   readonly session: Session;
@@ -197,10 +208,10 @@ export interface SyncState {
   /** Songs deleted on another device while this one had an edit of them: kept here, as Local. */
   readonly keptAsLocal: readonly string[];
   /**
-   * The folders on this device the Account would not keep, set aside until they change: each by
-   * its ID and its name as the device has it. The rest of sync goes on without them.
+   * The folders on this device the Account would not keep, set aside until they change or are tried
+   * again: each by its ID and its name as the device has it. The rest of sync goes on without them.
    */
-  readonly refusedFolders: readonly { readonly id: string; readonly name: string }[];
+  readonly refusedFolders: readonly RefusedFolder[];
   /**
    * The Share Link of each Synced Song that has one [0047], by song ID, as the Account's changes
    * said it: a song absent has none. A song deleted here or moved back to this device has none from
@@ -472,6 +483,13 @@ function flushes(flush: Flush, id: string): boolean {
   return typeof flush === 'boolean' ? flush : flush.only === id;
 }
 
+/** What is noted of `record` as the service could not take what was sent for its edit `edit`. */
+function inputRefused(record: SongRecord, edit: number, now: number): SongRefusal {
+  const { refusal } = record;
+  const again = refusal?.code === 'INPUT_REFUSED' && refusal.edit === edit;
+  return { code: 'INPUT_REFUSED', edit, ...nextTry(again ? refusal : null, now) };
+}
+
 /** A pass stops at an answer that no step can go past: no answer, a refusal, a sign-in ended. */
 class PassStopped extends Error {
   constructor(readonly reason: ServiceError) {
@@ -663,16 +681,23 @@ export class SyncEngine {
   }
 
   /**
-   * Sends again every song the service did not read as a song (NOT_A_SONG), as a build that sends
-   * songs in another form asks (serviceSong.ts UPLOAD_FORM): what was refused may be taken now.
-   * The refusal goes, and the edit stays, which questions still asked compare. The number of songs.
+   * Tries again what another build may do better, as a new one asks: every song the service did not
+   * read as a song (NOT_A_SONG), and at once what was only to be tried later (Retry). The edit
+   * stays, which questions still asked compare. The number of songs and folders.
    */
-  async retryUnreadSongs(): Promise<number> {
+  async retryRefused(): Promise<number> {
+    const now: Retry = { tries: 0, until: 0 };
     const retried = await this.lock.run(async () => {
       let count = 0;
-      for (const record of await this.memory.songs()) {
-        if (record.refusal?.code !== 'NOT_A_SONG') continue;
-        await this.memory.changeSong(record.id, (stored) => stored && { ...stored, refusal: null });
+      for (const { id, refusal } of await this.memory.songs()) {
+        if (refusal === null || !(refusal.code === 'NOT_A_SONG' || 'until' in refusal)) continue;
+        const next = refusal.code === 'NOT_A_SONG' ? null : { ...refusal, ...now };
+        await this.memory.changeSong(id, (stored) => stored && { ...stored, refusal: next });
+        count += 1;
+      }
+      for (const { id, refused, retry } of await this.memory.folders()) {
+        if (!refused || retry === null) continue;
+        await this.memory.changeFolder(id, (stored) => stored && { ...stored, retry: now });
         count += 1;
       }
       return count;
@@ -1171,7 +1196,7 @@ export class SyncEngine {
   private async recordRemoved(id: string): Promise<void> {
     await this.memory.changeSong(
       id,
-      (stored) => stored && { ...stored, intent: 'deleted', other: null }
+      (stored) => stored && { ...stored, intent: 'deleted', other: null, refusal: null }
     );
     await this.memory.changeWrites(id, () => undefined);
   }
@@ -1271,7 +1296,7 @@ export class SyncEngine {
       for (const id of moving)
         await this.memory.changeSong(id, (stored) =>
           stored?.intent === 'synced' && stored.account === account
-            ? { ...stored, intent: 'local' }
+            ? { ...stored, intent: 'local', refusal: null }
             : stored
         );
       return { kind: 'recorded', profile: account, songs: moving };
@@ -1646,8 +1671,9 @@ export class SyncEngine {
         .filter((record) => record.account === profile)
         .map((record) => [record.id, record])
     );
+    const now = this.clock.now();
     for (const record of records.values())
-      if (record.pending === 'remove' || (record.pending === 'put' && !record.refused)) return true;
+      if (record.pending !== null && !folderHeld(record, now)) return true;
     const held = await this.foldersHeld(profile);
     return (await this.device.folders()).some(
       ({ id }) => id !== null && isServiceId(id) && held.has(id) && !records.has(id)
@@ -1961,6 +1987,7 @@ export class SyncEngine {
       account: profile,
       pending: null,
       refused: false,
+      retry: null,
       held: stored?.held ?? false,
     }));
   }
@@ -2046,20 +2073,37 @@ export class SyncEngine {
   private async fetchAccountVersion(profile: ProfileId, id: string): Promise<void> {
     this.called = true;
     const got = await this.service.songs.get({ id });
-    if (!got.ok) {
-      // Gone since: the change that removed it comes later in the order.
-      if (got.error.code === 'SONG_NOT_FOUND') return;
-      throw new PassStopped(got.error);
-    }
-    const song = await decodeSongFileInWorker(
-      new Uint8Array(await got.value.file.arrayBuffer()),
-      id
+    if (got.ok) return this.fetched(profile, id, got.value);
+    if (got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
+    // Gone since: the change that removed it comes later in the order, and nothing is left to read.
+    await this.memory.changeSong(id, (stored) =>
+      stored?.refusal?.code === 'VERSION_NOT_READ' ? { ...stored, refusal: null } : stored
     );
-    if (song === null) {
-      console.error('sync: the Account holds a file that is no song', id);
-      return;
-    }
-    await this.receive(profile, id, got.value.version, song, got.value.changedAt.getTime());
+  }
+
+  /**
+   * The Account's song `id`, fetched. A version whose file this build cannot read, as a newer App may
+   * save one, is noted and never sent over: it is fetched again later (rules.ts whatToSend), which a
+   * new build does at once, also for a song this device never held.
+   */
+  private async fetched(profile: ProfileId, id: string, got: AccountVersion): Promise<void> {
+    const { version, file, changedAt } = got;
+    const song = await decodeSongFileInWorker(new Uint8Array(await file.arrayBuffer()), id);
+    if (song !== null) return this.receive(profile, id, version, song, changedAt.getTime());
+    console.error('sync: the Account holds a file that this build cannot read', id);
+    const onDevice = await this.device.song(id);
+    const record = await this.memory.changeSong(id, (stored) =>
+      stored === undefined && onDevice === null
+        ? { ...newSongRecord(id, profile, 0), version, changed: false, edit: 0 }
+        : stored
+    );
+    if (record === undefined) return;
+    const before = record.refusal?.code === 'VERSION_NOT_READ' ? record.refusal : null;
+    await this.refuse(id, onDevice?.name ?? '', {
+      code: 'VERSION_NOT_READ',
+      version,
+      ...nextTry(before, this.clock.now()),
+    });
   }
 
   /**
@@ -2124,29 +2168,43 @@ export class SyncEngine {
       if (id === null || !isServiceId(id) || !held.has(id)) continue;
       await this.memory.changeFolder(id, (stored) => {
         if (stored === undefined)
-          return { id, account: profile, pending: 'put', refused: false, held: true };
+          return { id, account: profile, pending: 'put', refused: false, retry: null, held: true };
         // Emptied, then given a Synced Song again before the Account heard: it stays there.
         if (stored.pending === 'remove') return { ...stored, pending: 'put', held: true };
         return stored;
       });
     }
     for (const record of await this.memory.folders()) {
-      if (record.account !== profile || record.pending === null) continue;
+      const now = this.clock.now();
+      if (record.account !== profile || record.pending === null || folderHeld(record, now))
+        continue;
       const { id } = record;
+      // Refused as it was sent, or with an error this build does not know: tried again later.
+      const retry = nextTry(record.refused ? record.retry : null, now);
       if (record.pending === 'remove') {
         this.called = true;
         this.readAfter = true;
-        need(await this.service.folders.remove({ id }));
+        const answer = await this.service.folders.remove({ id });
+        if (!answer.ok && answer.error.code === 'INPUT_REFUSED') {
+          await this.memory.changeFolder(
+            id,
+            (stored) => stored && { ...stored, refused: true, retry }
+          );
+          continue;
+        }
+        need(answer);
         await this.memory.changeFolder(id, (stored) =>
           stored?.pending === 'remove' ? undefined : stored
         );
         continue;
       }
-      if (record.refused) continue;
       const folder = onDevice.find((candidate) => candidate.id === id);
       const name = folder === undefined ? null : folderNameForService(folder.name);
       if (folder === undefined || name === null) {
-        await this.memory.changeFolder(id, (stored) => stored && { ...stored, refused: true });
+        await this.memory.changeFolder(
+          id,
+          (stored) => stored && { ...stored, refused: true, retry: null }
+        );
         continue;
       }
       this.called = true;
@@ -2165,7 +2223,13 @@ export class SyncEngine {
         throw new PassStopped(answer.error);
       await this.memory.changeFolder(
         id,
-        (stored) => stored && { ...stored, pending: answer.ok ? null : 'put', refused: !answer.ok }
+        (stored) =>
+          stored && {
+            ...stored,
+            pending: answer.ok ? null : 'put',
+            refused: !answer.ok,
+            retry: !answer.ok && answer.error.code === 'INPUT_REFUSED' ? retry : null,
+          }
       );
     }
   }
@@ -2176,16 +2240,19 @@ export class SyncEngine {
       .filter((record) => record.account === profile)
       .sort((a, b) => Number(a.intent === 'synced') - Number(b.intent === 'synced'));
     // A deletion or a move the service refused for itself holds back that song alone, as a put does
-    // (put): the others go first, and the pass then ends as one that was refused, to try again later.
-    let refused: PassStopped | null = null;
+    // (put): it is tried again later, and the others go on.
     for (const record of records)
       try {
         await this.sendSong(profile, record.id, flushes(flush, record.id), 1);
       } catch (error) {
         if (!(error instanceof PassStopped) || error.reason.code !== 'INPUT_REFUSED') throw error;
-        refused ??= error;
+        console.error('sync: the service could not take a deletion or a move', record.id);
+        const now = this.clock.now();
+        await this.memory.changeSong(
+          record.id,
+          (stored) => stored && { ...stored, refusal: inputRefused(stored, stored.edit, now) }
+        );
       }
-    if (refused !== null) throw refused;
   }
 
   private async sendSong(
@@ -2344,7 +2411,7 @@ export class SyncEngine {
         return;
       // Refused for this song as it is now, as a file too large is: the others go on.
       case 'INPUT_REFUSED':
-        await this.refuse(id, song.name, { code: 'INPUT_REFUSED', edit: sentEdit });
+        await this.refuse(id, song.name, inputRefused(record, sentEdit, this.clock.now()));
         return;
       case 'NOT_A_SONG':
         await this.refuse(id, song.name, {
@@ -2376,16 +2443,10 @@ export class SyncEngine {
     triesLeft: number
   ): Promise<void> {
     const got = await this.service.songs.get({ id });
-    const song = got.ok
-      ? await decodeSongFileInWorker(new Uint8Array(await got.value.file.arrayBuffer()), id)
-      : null;
-    if (got.ok && song !== null) {
-      await this.receive(profile, id, got.value.version, song, got.value.changedAt.getTime());
-      return;
-    }
-    if (!got.ok && got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
+    if (got.ok) return this.fetched(profile, id, got.value);
+    if (got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
     // The Account holds no Synced Song under this ID (it was deleted, or moved back to a device,
-    // at that version) or none that can be read: the put goes again from its version.
+    // at that version): the put goes again from its version.
     await this.memory.changeSong(
       id,
       (stored) => stored && { ...stored, version: Math.max(stored.version, serverVersion) }
@@ -2476,7 +2537,7 @@ export class SyncEngine {
         if (stored === undefined) return newSongRecord(id, profile, editedAt);
         // Moved back to the device and back again before the service heard: nothing to send.
         return stored.intent === 'local' && stored.account === profile
-          ? { ...stored, intent: 'synced' }
+          ? { ...stored, intent: 'synced', refusal: null }
           : stored;
       });
       if (record?.intent === 'synced' && record.account === profile) moved.push(id);
@@ -2721,17 +2782,15 @@ export class SyncEngine {
     for (const listener of this.listeners) listener(this.current);
   }
 
-  private async refusedFolders(
-    profile: ProfileId | null
-  ): Promise<readonly { readonly id: string; readonly name: string }[]> {
+  private async refusedFolders(profile: ProfileId | null): Promise<readonly RefusedFolder[]> {
     const refused = (await this.memory.folders()).filter(
       (record) => record.account === profile && record.refused && record.pending === 'put'
     );
     if (refused.length === 0) return [];
     const onDevice = await this.device.folders();
-    return refused.flatMap(({ id }) => {
+    return refused.flatMap(({ id, retry }) => {
       const folder = onDevice.find((candidate) => candidate.id === id);
-      return folder === undefined ? [] : [{ id, name: folder.name }];
+      return folder === undefined ? [] : [{ id, name: folder.name, retried: retry !== null }];
     });
   }
 

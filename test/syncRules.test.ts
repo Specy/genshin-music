@@ -8,6 +8,7 @@ import {
     editorSaveEffect,
     fetchedEffect,
     folderChangeEffect,
+    folderHeld,
     folderLeftEffect,
     folderNameForService,
     foldersOfSyncedSongs,
@@ -15,6 +16,7 @@ import {
     mergedSave,
     movingTogether,
     newSongRecord,
+    nextTry,
     openedVersion,
     placeForNewSong,
     resolved,
@@ -35,6 +37,7 @@ import {
     parseAccountRecord,
     parseFolderRecord,
     parseSongRecord,
+    type Retry,
     type SongRecord,
     type SongWrites,
 } from '../src/lib/sync/memory'
@@ -340,8 +343,53 @@ describe('folders', () => {
 
     it('reads a folder remembered by an earlier build as one held by no Synced Song', () => {
         expect(parseFolderRecord({id: 'f', account: 'p', pending: null, refused: false}))
-            .toEqual({id: 'f', account: 'p', pending: null, refused: false, held: false})
+            .toEqual({id: 'f', account: 'p', pending: null, refused: false, retry: null, held: false})
         expect(parseFolderRecord({id: 'f', account: 'p', pending: null, refused: false, held: true})?.held).toBe(true)
+    })
+})
+
+describe('what is tried again by itself', () => {
+    const MINUTE = 60_000
+    const refused = (until: number, tries = 1) => ({code: 'INPUT_REFUSED', edit: 1, tries, until}) as const
+    const unread = (until: number) => ({code: 'VERSION_NOT_READ', version: 4, tries: 1, until}) as const
+
+    it('waits twice as long each time, from 15 minutes to a day', () => {
+        const waits: number[] = []
+        let last: Retry | null = null
+        for (let i = 0; i < 9; i++) {
+            const next = nextTry(last, 0)
+            waits.push(next.until / MINUTE)
+            last = next
+        }
+        expect(waits).toEqual([15, 30, 60, 120, 240, 480, 960, 1440, 1440])
+        expect(nextTry({tries: 5000, until: 0}, 7).until).toBe(7 + 1440 * MINUTE)
+    })
+
+    it('holds a song until its time, however it is asked, and not past the next edit', () => {
+        const waiting = record({changed: true, edit: 1, refusal: refused(100)})
+        for (const flush of [true, false]) expect(whatToSend(waiting, true, null, 99, flush)).toEqual({kind: 'later', at: 100})
+        expect(whatToSend(waiting, true, null, 100, true).kind).toBe('put')
+        expect(whatToSend({...waiting, edit: 2}, true, null, 50, true).kind).toBe('put')
+        expect(whatToSend(record({intent: 'deleted', edit: 1, refusal: refused(100)}), false, null, 99, true).kind).toBe('later')
+        expect(whatToSend(record({intent: 'deleted', edit: 1, refusal: refused(100)}), false, null, 100, true).kind).toBe('delete')
+    })
+
+    it('never sends a song over a version that did not read: it is fetched again, whatever is edited', () => {
+        for (const edit of [1, 2])
+            for (const onDevice of [true, false]) {
+                const held = record({changed: true, edit, refusal: unread(100)})
+                expect(whatToSend(held, onDevice, null, 99, true)).toEqual({kind: 'later', at: 100})
+                expect(whatToSend(held, onDevice, null, 100, true)).toEqual({kind: 'fetch'})
+            }
+    })
+
+    it('is read back as it was kept, and at once when an earlier build kept no time', () => {
+        for (const refusal of [refused(100, 3), unread(100)])
+            expect(parseSongRecord(record({refusal}))?.refusal).toEqual(refusal)
+        expect(parseSongRecord({...record(), refusal: {code: 'INPUT_REFUSED', edit: 1}})?.refusal).toEqual(refused(0, 0))
+        const folder = {id: 'f', account: 'p', pending: 'put', refused: true, retry: {tries: 2, until: 100}, held: true} as const
+        expect(parseFolderRecord(folder)).toEqual(folder)
+        expect([folderHeld(folder, 99), folderHeld(folder, 100), folderHeld({...folder, retry: null}, 100)]).toEqual([true, false, true])
     })
 })
 

@@ -15,7 +15,7 @@ import { songEditKey } from './songFile';
 
 /**
  * The form of what is sent: when it differs from the one a device last sent in, every song the
- * service refused as no song is sent once more (SyncEngine.retryUnreadSongs, from SyncStore). It
+ * service refused as no song is sent once more (SyncEngine.retryRefused, from SyncStore). It
  * names the format's versions, so that a new format retries them by itself, and a number to raise
  * whenever what this module does to a song changes. 1: songs went as stored. 2: songs go in the
  * current format. 3: songs carry Library Receipts, a Last Editor and the dates they were created

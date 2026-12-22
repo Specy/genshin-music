@@ -174,6 +174,10 @@ export type Answer<T, C extends ServiceErrorCode = never> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: Extract<ServiceError, { readonly code: C | AnyCall }> };
 
+/** A Synced Song as the Account holds it: `changedAt` is when the service wrote this version. */
+export interface AccountVersion extends SongFileAnswer {
+  readonly changedAt: Date;
+}
 export interface SongFileAnswer {
   readonly id: SongId;
   readonly version: SongVersion;
@@ -199,10 +203,7 @@ export interface MusicService {
         Signed | 'VERSION_MOVED_ON' | 'FILE_TOO_LARGE' | 'NOT_A_SONG' | 'ALLOWANCE_FULL'
       >
     >;
-    /** `changedAt` is when the service wrote this version. */
-    get(input: {
-      readonly id: SongId;
-    }): Promise<Answer<SongFileAnswer & { readonly changedAt: Date }, Signed | 'SONG_NOT_FOUND'>>;
+    get(input: { readonly id: SongId }): Promise<Answer<AccountVersion, Signed | 'SONG_NOT_FOUND'>>;
     delete(input: {
       readonly id: SongId;
       readonly startedFrom: SongVersion;

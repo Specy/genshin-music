@@ -16,6 +16,7 @@ import {
 import { missedWrites, signedOutMark } from '$lib/sync/outsideMemory';
 import { watchFirstRead } from '$lib/sync/firstReadWatch';
 import { UPLOAD_FORM } from '$lib/sync/serviceSong';
+import { BUILD_NUMBER } from '$lib/telemetry/config';
 import { sayOutOfDate } from '$lib/music/outOfDate';
 import type { MusicService } from '$lib/sync/service';
 import { broadcastTabs, sharedLock } from '$lib/sync/tabs';
@@ -52,7 +53,8 @@ class SyncStore {
     for (const folder of state.refusedFolders) {
       if (this.saidFolders.has(folder.id)) continue;
       this.saidFolders.add(folder.id);
-      logger.warn(t('toast:folder_kept_here'), t('places:folder_not_taken', { name: folder.name }));
+      const words = folder.retried ? 'places:folder_not_taken_yet' : 'places:folder_not_taken';
+      logger.warn(t('toast:folder_kept_here'), t(words, { name: folder.name }));
     }
   }
 
@@ -196,27 +198,28 @@ class SyncStore {
       engine.stop();
     };
     await engine.start(signInReturned);
-    if (this.engine === engine) await this.retryOncePerUploadForm(engine, storageId);
+    if (this.engine === engine) await this.retryOncePerBuild(engine, storageId);
   };
 
   /**
-   * Once for each form of what sync sends (UPLOAD_FORM), the songs the service did not read as a
-   * song are sent again: songs refused before this build sent them in the current format, or
-   * before a new format (ADR-0024), go up by themselves. Where the device keeps no note of it, at
+   * Once for each build, and each form of what sync sends (UPLOAD_FORM, ADR-0024), what the service
+   * refused or this device could not read is tried again (SyncEngine.retryRefused): the build may send
+   * a song as the service takes it, or read a newer App's. Where the device keeps no note of it, at
    * every start.
    */
-  private async retryOncePerUploadForm(engine: SyncEngine, storageId: string): Promise<void> {
+  private async retryOncePerBuild(engine: SyncEngine, storageId: string): Promise<void> {
     const key = `${storageId}-sync-upload-form`;
+    const form = `${UPLOAD_FORM} ${BUILD_NUMBER}`;
     let seen: string | null = null;
     try {
       seen = localStorage.getItem(key);
     } catch {
       // No storage here: sent again at every start, which is only a few calls.
     }
-    if (seen === UPLOAD_FORM) return;
-    await engine.retryUnreadSongs();
+    if (seen === form) return;
+    await engine.retryRefused();
     try {
-      localStorage.setItem(key, UPLOAD_FORM);
+      localStorage.setItem(key, form);
     } catch {
       // As above.
     }

@@ -319,11 +319,11 @@ describe('a song kept in the Account', () => {
         })
         await a.engine.syncNow()
         expect(standIn.song('old')).toBeNull()
-        expect(await a.engine.retryUnreadSongs()).toBe(1)
+        expect(await a.engine.retryRefused()).toBe(1)
         await a.engine.syncNow()
         expect(standIn.song('old')).toMatchObject({state: 'synced', song: {name: 'Refused before', version: 5}})
         expect(a.engine.state.songs.get('old')?.status).toBe('up-to-date')
-        expect(await a.engine.retryUnreadSongs()).toBe(0)
+        expect(await a.engine.retryRefused()).toBe(0)
     })
 
     it('tells of each song the service did not take, with its name and why', async () => {
@@ -2760,7 +2760,7 @@ describe('what the Account cannot take as it is', () => {
         expect(standIn.folder('blank')).toBeNull()
         expect(standIn.folder('fine')?.name).toBe('Fine')
         expect(standIn.song('s1')?.state).toBe('synced')
-        expect(a.engine.state.refusedFolders).toEqual([{id: 'blank', name: '\u{200B}\t\u{202E}'}])
+        expect(a.engine.state.refusedFolders).toEqual([{id: 'blank', name: '\u{200B}\t\u{202E}', retried: false}])
         expect(a.engine.state.activity).toMatchObject({offline: false, retryAt: null})
         // Renamed, it is sent again.
         await folderNamed(a, 'blank', 'Named now')
@@ -2792,8 +2792,8 @@ describe('what the Account cannot take as it is', () => {
         await a.engine.syncNow()
         expect(w.standIn.folder('fine')?.name).toBe('Fine')
         expect(w.standIn.song('s1')?.state).toBe('synced')
-        expect(a.engine.state.refusedFolders).toEqual([{id: 'odd', name: 'Odd'}])
-        expect(a.engine.state.songs.get('odd-song')).toEqual({status: 'refused', refusal: {code: 'INPUT_REFUSED', edit: 1}})
+        expect(a.engine.state.refusedFolders).toEqual([{id: 'odd', name: 'Odd', retried: true}])
+        expect(a.engine.state.songs.get('odd-song')).toMatchObject({status: 'refused', refusal: {code: 'INPUT_REFUSED', edit: 1}})
         expect(a.engine.state.activity).toMatchObject({offline: false, retryAt: null})
     })
 

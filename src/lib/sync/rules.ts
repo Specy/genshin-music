@@ -7,6 +7,7 @@ import type { SerializedSong } from '$core/Songs/Song.svelte';
 import type {
   CatchUp,
   HeldVersion,
+  Retry,
   SharedSong,
   SongDetails,
   SongPlace,
@@ -79,6 +80,25 @@ export const NO_ANSWER_WAITS_MS = [5_000, 15_000, 60_000, 5 * 60_000] as const;
 
 export function waitAfterNoAnswer(failures: number): number {
   return NO_ANSWER_WAITS_MS[Math.min(Math.max(failures, 1), NO_ANSWER_WAITS_MS.length) - 1];
+}
+
+/** The first wait before a refusal is tried again, and the longest (nextTry, chosen). */
+export const RETRY_FIRST_MS = 15 * 60_000;
+export const RETRY_MOST_MS = 24 * 60 * 60_000;
+
+/**
+ * When what was just refused is tried again, `before` being the wait that ended with it: each wait is
+ * twice the last, so that a refusal that ended is found out in about the time it lasted, and one that
+ * never ends costs a call a day.
+ */
+export function nextTry(before: Retry | null, now: number): Retry {
+  const tries = (before?.tries ?? 0) + 1;
+  return { tries, until: now + Math.min(RETRY_FIRST_MS * 2 ** (tries - 1), RETRY_MOST_MS) };
+}
+
+/** Whether a refused folder waits still: until its time, or for a change here when it has none. */
+export function folderHeld(record: FolderRecord, now: number): boolean {
+  return record.refused && (record.retry === null || now < record.retry.until);
 }
 
 /** Whether the Allowance has room for `more` songs new to the count; unknown counts as room. */
@@ -271,7 +291,7 @@ export type Send =
   /** Nothing ever reached the service: forget the record. */
   | { readonly kind: 'forget' };
 
-/** Whether a refusal still holds for the song as it is now. */
+/** Whether a refusal still holds for the song as it is now, until it is tried again when it is one that is. */
 export function refusalHolds(
   refusal: SongRefusal | null,
   edit: number,
@@ -285,6 +305,7 @@ export function refusalHolds(
     case 'NOT_A_SONG':
     case 'INPUT_REFUSED':
       return refusal.edit === edit;
+    case 'VERSION_NOT_READ':
     case 'ID_NOT_TAKEN':
       return true;
   }
@@ -299,7 +320,8 @@ export function refusalHolds(
  * often it is saved. `flush` sends without holding
  * back, as signing out and pressing Save do. A Synced Song missing on the device is fetched again
  * rather than deleted (chosen): a database cleared or broken on one device must never delete songs
- * everywhere.
+ * everywhere. What was refused for a while waits it out, `flush` or not; a song whose version in the
+ * Account did not read is then fetched again and never sent, so that nothing is written over it.
  */
 export function whatToSend(
   record: SongRecord,
@@ -308,6 +330,9 @@ export function whatToSend(
   now: number,
   flush: boolean
 ): Send {
+  const refusal = refusalHolds(record.refusal, record.edit, allowance) ? record.refusal : null;
+  const retried = refusal !== null && 'until' in refusal;
+  if (retried && now < refusal.until) return { kind: 'later', at: refusal.until };
   switch (record.intent) {
     case 'deleted':
       return record.version === 0
@@ -320,9 +345,10 @@ export function whatToSend(
     case 'synced':
       break;
   }
+  if (refusal?.code === 'VERSION_NOT_READ') return { kind: 'fetch' };
   if (!onDevice) return record.version === 0 ? { kind: 'forget' } : { kind: 'fetch' };
   if (record.other !== null || !record.changed) return { kind: 'none' };
-  if (refusalHolds(record.refusal, record.edit, allowance)) return { kind: 'none' };
+  if (refusal !== null && !retried) return { kind: 'none' };
   const at = Math.max(
     (record.waitingSince ?? record.editedAt) + SEND_HOLD_MS,
     record.sentAt === null ? 0 : record.sentAt + SEND_GAP_MS
@@ -811,6 +837,9 @@ export interface SongMark {
 export function songMark(record: SongRecord, allowance: Allowance | null): SongMark | null {
   if (record.intent !== 'synced') return null;
   if (record.other !== null) return { status: 'changed-elsewhere', refusal: null };
+  // Said with an edit here or without. A song that never was on this device has no mark to say it.
+  if (record.refusal?.code === 'VERSION_NOT_READ' && record.refusal.version > record.version)
+    return { status: 'refused', refusal: record.refusal };
   if (record.changed && refusalHolds(record.refusal, record.edit, allowance))
     return { status: 'refused', refusal: record.refusal };
   return { status: record.changed ? 'waiting' : 'up-to-date', refusal: null };

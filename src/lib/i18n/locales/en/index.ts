@@ -2779,6 +2779,10 @@ export const i18n_en = {
     not_taken: "Couldn't save to your account. The song stays on this device.",
     // The same, said once the person tried to move the song. song_name is the name of a song.
     not_taken_song: 'Couldn\'t save "{{song_name}}" to your account. It stays on this device.',
+    // The same, when the app doesn't know why the account did not take the song, and tries again by
+    // itself. song_name is the name of a song.
+    not_taken_yet:
+      'Couldn\'t save "{{song_name}}" to your account yet. The song stays on this device, and the app will try again later. If it keeps happening, update the app.',
     // The same, when the account takes only songs in a newer format than this version of the app
     // saves: reloading the app updates it. song_name is the name of a song.
     not_taken_app_outdated:
@@ -2786,7 +2790,11 @@ export const i18n_en = {
     // The same, for a song saved by a newer version of the app, for example on another device.
     not_taken_newer_song:
       'Couldn\'t save "{{song_name}}" to your account because a newer version of the app saved it. Reload the app to update it. The song stays on this device.',
-    // The same, for a song the account could not read as a song. "Error logs" is the page that lists
+    // The account holds changes to the song from another device, which only a newer version of the
+    // app can open. "Your copy" is the song as it is on this device. song_name is the name of a song.
+    not_taken_newer_elsewhere:
+      'A newer version of the app saved "{{song_name}}" to your account, and this version can\'t open the changes. Reload the app to update it. Your copy stays on this device.',
+    // A song that could not be saved because the account could not read it as a song. "Error logs" is the page that lists
     // the app's errors (error:error_logs).
     not_taken_unreadable:
       'Couldn\'t save "{{song_name}}" to your account because your account couldn\'t read it as a song. The song stays on this device, and the Error logs have the details.',
@@ -2794,6 +2802,9 @@ export const i18n_en = {
     // name is the folder's name.
     folder_not_taken:
       'Couldn\'t save the folder "{{name}}" to your account. It stays on this device.',
+    // The same, when the app doesn't know why, and tries again by itself.
+    folder_not_taken_yet:
+      'Couldn\'t save the folder "{{name}}" to your account yet. It stays on this device, and the app will try again later. If it keeps happening, update the app.',
     // The line at the top of the list of songs. used and allowed are numbers of songs, written with
     // the count after the words, so that no language needs a plural for it.
     all_saved: 'Songs in your account: {{used}} of {{allowed}}. All changes saved.',

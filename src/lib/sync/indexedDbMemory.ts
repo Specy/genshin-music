@@ -46,7 +46,15 @@ class ConnectionClosed extends Error {
   }
 }
 
-/** The name of a game's database of sync: one for each game, as each has its own sign-in. */
+/**
+ * The name of a game's database of sync: one for each game, as each has its own sign-in.
+ *
+ * A build takes a NEW NAME, and so reads the Account from the start, when it is the first
+ * - to know a kind of change that builds before it pass over (service.ts UnknownChange): the place
+ *   noted in this database is already past such changes, and what they were about would never arrive;
+ * - to note an intent, a refusal or a session that builds before it do not know: a tab still open on
+ *   one of them drops the record that holds it (./memory.ts), and its song is then a Local Song.
+ */
 export function syncDatabaseName(storageId: string): string {
   return `${storageId}_sync`;
 }

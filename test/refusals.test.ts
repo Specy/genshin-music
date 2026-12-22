@@ -18,7 +18,8 @@ describe('refusalKindOf', () => {
             [{code: 'NOT_A_SONG', reason: 'not-compressed', edit: 1}, 'unreadable'],
             [{code: 'NOT_A_SONG', reason: 'too-large-unpacked', edit: 1}, 'too-large'],
             [{code: 'FILE_TOO_LARGE', edit: 1}, 'too-large'],
-            [{code: 'INPUT_REFUSED', edit: 1}, 'other'],
+            [{code: 'INPUT_REFUSED', edit: 1, tries: 1, until: 5}, 'retried'],
+            [{code: 'VERSION_NOT_READ', version: 2, tries: 1, until: 5}, 'newer-elsewhere'],
             [{code: 'ID_NOT_TAKEN'}, 'other'],
         ]
         for (const [refusal, kind] of cases) expect(refusalKindOf(refusal, ALLOWANCE), JSON.stringify(refusal)).toBe(kind)
@@ -36,6 +37,10 @@ describe('songRefusalText', () => {
             'Couldn\'t save "Scream" to your account because a newer version of the app saved it. Reload the app to update it. The song stays on this device.')
         expect(text({code: 'NOT_A_SONG', reason: 'invalid', edit: 1})).toBe(
             'Couldn\'t save "Scream" to your account because your account couldn\'t read it as a song. The song stays on this device, and the Error logs have the details.')
+        expect(text({code: 'INPUT_REFUSED', edit: 1, tries: 1, until: 5})).toBe(
+            'Couldn\'t save "Scream" to your account yet. The song stays on this device, and the app will try again later. If it keeps happening, update the app.')
+        expect(text({code: 'VERSION_NOT_READ', version: 2, tries: 1, until: 5})).toBe(
+            'A newer version of the app saved "Scream" to your account, and this version can\'t open the changes. Reload the app to update it. Your copy stays on this device.')
         expect(text({code: 'ID_NOT_TAKEN'})).toBe('Couldn\'t save "Scream" to your account. It stays on this device.')
         expect(text({code: 'ALLOWANCE_FULL'})).toBe('Couldn\'t save "Scream" to your account. It stays on this device.')
     })

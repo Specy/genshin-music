@@ -17,16 +17,21 @@ import { musicText } from './messages';
  * - `app-outdated`: the Account takes a newer format than this app writes, so the app is out of
  *   date (the service accepts a format before any App writes it, ADR-0024);
  * - `newer-song`: the song was saved by a newer version of the app;
+ * - `newer-elsewhere`: a newer version of the app saved the Account's version, which this one cannot
+ *   read;
  * - `unreadable`: the Account did not read the file as a song;
- * - `other`: anything else (an ID or an input the service does not take, a full Account with no
- *   numbers yet).
+ * - `retried`: the service could not take it, for a reason this build does not know; it is tried
+ *   again, and a newer version of the app may know;
+ * - `other`: anything else (an ID the service does not take, a full Account with no numbers yet).
  */
 export type RefusalKind =
   | 'full'
   | 'too-large'
   | 'app-outdated'
   | 'newer-song'
+  | 'newer-elsewhere'
   | 'unreadable'
+  | 'retried'
   | 'other';
 
 export function refusalKindOf(refusal: SongRefusal, allowance: Allowance | null): RefusalKind {
@@ -46,8 +51,11 @@ export function refusalKindOf(refusal: SongRefusal, allowance: Allowance | null)
         default:
           return 'unreadable';
       }
-    case 'ID_NOT_TAKEN':
+    case 'VERSION_NOT_READ':
+      return 'newer-elsewhere';
     case 'INPUT_REFUSED':
+      return 'retried';
+    case 'ID_NOT_TAKEN':
       return 'other';
   }
 }
@@ -84,6 +92,10 @@ export function refusalText(
       return t('places:not_taken_newer_song', { song_name: name });
     case 'unreadable':
       return t('places:not_taken_unreadable', { song_name: name });
+    case 'newer-elsewhere':
+      return t('places:not_taken_newer_elsewhere', { song_name: name });
+    case 'retried':
+      return t('places:not_taken_yet', { song_name: name });
     case 'other':
       return null;
   }

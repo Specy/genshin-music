@@ -55,7 +55,16 @@ export interface HeldVersion {
   readonly changedAt: number | null;
 }
 
-/** Why the service will not take a song as it is now; it stays waiting. */
+/**
+ * When something the service would not take is tried again (rules.ts nextTry): `tries` have been
+ * refused in a row, and none is made before `until`, by the device's clock.
+ */
+export interface Retry {
+  readonly tries: number;
+  readonly until: number;
+}
+
+/** Why a song waits: the service will not take it as it is now, or this build cannot read the Account's. */
 export type SongRefusal =
   | { readonly code: 'ALLOWANCE_FULL' }
   /** `edit` is the edit that was refused: the next edit may be small enough. */
@@ -64,8 +73,16 @@ export type SongRefusal =
   | { readonly code: 'NOT_A_SONG'; readonly reason: SongFileRefusal; readonly edit: number }
   /** The song's ID has a shape the service does not take, which only very old songs can have. */
   | { readonly code: 'ID_NOT_TAKEN' }
-  /** The service could not take the put as it was sent (INPUT_REFUSED): the next edit may be one it takes. */
-  | { readonly code: 'INPUT_REFUSED'; readonly edit: number };
+  /**
+   * The service could not take what was sent for the song, or refused it with an error this build does
+   * not know (INPUT_REFUSED): the next edit may be one it takes, and so may the service later.
+   */
+  | ({ readonly code: 'INPUT_REFUSED'; readonly edit: number } & Retry)
+  /**
+   * The Account holds the song at `version` in a form this build cannot read, as a newer App saved it:
+   * nothing is sent over it, whatever is edited here, until a build reads it.
+   */
+  | ({ readonly code: 'VERSION_NOT_READ'; readonly version: SongVersion } & Retry);
 
 /**
  * What the device remembers beside one song it has synced, or is about to. A song with no record
@@ -139,8 +156,10 @@ export interface FolderRecord {
    * (removed here, or emptied of Synced Songs here, and then it stays on this device).
    */
   readonly pending: 'put' | 'remove' | null;
-  /** The Account had as many folders as it may when this one was sent. */
+  /** The service would not take what waits, or the folder has no name the Account can keep. */
   readonly refused: boolean;
+  /** When a refused one is sent again by itself, or null when only a change here sends it. */
+  readonly retry: Retry | null;
   /**
    * A Synced Song was in it on this device when sync last finished reading the Account's changes:
    * a folder held then and empty now was emptied on this device, which takes it off the Account
@@ -318,6 +337,9 @@ export function inMemorySyncMemory(): SyncMemory {
 // Reading back what was stored: the memory is written by this module's callers only, but a
 // stored value is checked as any value from outside is, so that a record from an older build is
 // dropped rather than misread.
+//
+// So is a record of a NEWER build, in a tab still open on this one, that holds a word this build does
+// not know: see syncDatabaseName (./indexedDbMemory.ts) before adding an intent, a refusal or a session.
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -368,12 +390,24 @@ function parseProfile(value: unknown): MusicProfile | undefined {
   return { id: value.id, displayName };
 }
 
+/** One noted by an earlier build has none, and is tried at once. */
+function parseRetry(value: Record<string, unknown>): Retry {
+  return {
+    tries: isCount(value.tries) ? value.tries : 0,
+    until: parseTime(value.until) ?? 0,
+  };
+}
+
 function parseRefusal(value: unknown): SongRefusal | null | undefined {
   if (value === null) return null;
   if (!isObject(value)) return undefined;
   if (value.code === 'ALLOWANCE_FULL' || value.code === 'ID_NOT_TAKEN') return { code: value.code };
-  if ((value.code === 'FILE_TOO_LARGE' || value.code === 'INPUT_REFUSED') && isCount(value.edit))
+  if (value.code === 'FILE_TOO_LARGE' && isCount(value.edit))
     return { code: value.code, edit: value.edit };
+  if (value.code === 'INPUT_REFUSED' && isCount(value.edit))
+    return { code: value.code, edit: value.edit, ...parseRetry(value) };
+  if (value.code === 'VERSION_NOT_READ' && isCount(value.version))
+    return { code: value.code, version: value.version, ...parseRetry(value) };
   if (value.code === 'NOT_A_SONG' && isCount(value.edit)) {
     const reason = SONG_FILE_REFUSALS.find((known) => known === value.reason);
     if (reason !== undefined) return { code: value.code, reason, edit: value.edit };
@@ -467,7 +501,9 @@ export function parseFolderRecord(value: unknown): FolderRecord | undefined {
   if (pending !== 'put' && pending !== 'remove' && pending !== null) return undefined;
   // An earlier build kept no `held`: such a folder is taken off the Account by nothing but a removal.
   const held = value.held === true;
-  return { id, account, pending, refused, held };
+  // Nor a `retry`: a refused one waits for a change here, as it did then.
+  const retry = isObject(value.retry) ? parseRetry(value.retry) : null;
+  return { id, account, pending, refused, retry, held };
 }
 
 export function parseAccountRecord(value: unknown): AccountRecord | undefined {
