@@ -63,7 +63,7 @@
     type MusicError,
   } from '$lib/music/contract';
   import { musicGameOf } from '$lib/music/accountView';
-  import { messageOf, musicText } from '$lib/music/messages';
+  import { APP_NAMES, messageOf, musicText } from '$lib/music/messages';
   import { music } from '$lib/music/switch.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { downloadsUnderWay } from '$lib/music/library/download';
@@ -75,6 +75,7 @@
   import { cachedLibraryView, rememberLibraryView } from '$lib/music/library/libraryCache';
   import { authorRoute } from '$lib/music/library/addresses';
   import {
+    emptyListKey,
     filtersChosen,
     libraryAddress,
     narrowed,
@@ -257,6 +258,8 @@
 
   /** Something typed with no word long enough to search: nothing is searched, and the page says so. */
   const tooShort = $derived(searchTooShort(typed));
+  /** The words of a list with no songs. */
+  const emptyKey = $derived(emptyListKey(shownView));
   /**
    * What the words say: the songs shown, or that none are, for one status that stays in the page.
    * The two sections show some of the first page and the newest songs besides: those are counted.
@@ -272,9 +275,7 @@
                 shownSections ? best.length + newestSongs.length : shown.songs.length
               ),
             })
-          : narrowed(shownView)
-            ? t('library:no_results')
-            : t('library:empty')
+          : t(emptyKey, { app: APP_NAMES[appGame ?? 'genshin'] })
   );
 
   /** The lists kept, shown under the line that says the service gave no answer (LibraryEarlier). */
@@ -806,31 +807,40 @@
 {/snippet}
 
 {#snippet emptyState()}
+  {@const noMatch = emptyKey === 'library:no_results'}
   <div class="library-state">
     <div class="library-state-words">
-      {#if narrowed(shownView)}
+      {#if noMatch}
         <IconSearch class="library-state-icon" aria-hidden="true" />
       {/if}
       <span>
-        {narrowed(shownView)
-          ? `${t('library:no_results')} ${t('library:try_another_search')}`
-          : t('library:empty')}
+        {t(emptyKey, { app: APP_NAMES[appGame ?? 'genshin'] })}
+        {noMatch ? t('library:try_another_search') : t('library:be_first')}
       </span>
     </div>
-    {#if narrowed(shownView)}
-      <div class="library-state-buttons">
-        {#if filtersChosen(shownView) > 0}
-          <AppButton onclick={() => void showFromGone(withoutFilters(view))}>
-            {t('library:clear_filters')}
-          </AppButton>
-        {/if}
-        {#if !shownView.allGames}
-          <AppButton cssVar="accent" onclick={() => void showFromGone({ ...view, allGames: true })}>
-            {t('library:show_all_games')}
-          </AppButton>
-        {/if}
-      </div>
-    {/if}
+    <div class="library-state-buttons">
+      {#if noMatch && filtersChosen(shownView) > 0}
+        <AppButton onclick={() => void showFromGone(withoutFilters(view))}>
+          {t('library:clear_filters')}
+        </AppButton>
+      {/if}
+      {#if !shownView.allGames}
+        <AppButton
+          cssVar={noMatch ? 'accent' : undefined}
+          onclick={() => void showFromGone({ ...view, allGames: true })}
+        >
+          {t('library:show_all_games')}
+        </AppButton>
+      {/if}
+      {#if !noMatch}
+        <AppButton
+          cssVar="accent"
+          onclick={() => void goto(resolve('/[library=library]/publish', { library: 'library' }))}
+        >
+          {t('library:publish_song')}
+        </AppButton>
+      {/if}
+    </div>
   </div>
 {/snippet}
 

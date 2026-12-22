@@ -286,6 +286,17 @@ export function narrowed(view: LibraryView): boolean {
   return view.search !== '' || filtersChosen(view) > 0;
 }
 
+/**
+ * The words for a list of `view` with no songs in it: none match, there are none for this App's
+ * game, or, with "all games" as the only thing chosen, there are none at all.
+ */
+export function emptyListKey(
+  view: LibraryView
+): 'library:no_results' | 'library:empty_for_app' | 'library:empty' {
+  if (narrowed({ ...view, allGames: false })) return 'library:no_results';
+  return view.allGames ? 'library:empty' : 'library:empty_for_app';
+}
+
 /** How many filters are chosen, each value once, and "all games", "playable" and "made from" as one each. */
 export function filtersChosen(view: LibraryView): number {
   return (

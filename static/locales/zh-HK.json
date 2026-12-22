@@ -1793,6 +1793,8 @@
     "try_another_search": "請換個搜尋字詞試試。",
     "show_all_games": "顯示所有遊戲的歌曲",
     "empty": "曲庫中仍未有歌曲。",
+    "empty_for_app": "暫時未有適用於 {{app}} 的歌曲。",
+    "be_first": "來發佈第一首吧。",
     "offline": "您目前離線。曲庫需要網絡連線。您自己的歌曲都在這部裝置上。",
     "open_player": "打開「演奏與練習」",
     "no_answer": "曲庫沒有回應。",

@@ -611,12 +611,20 @@ describe('the states of the list', () => {
         await vi.waitFor(() => expect(testPage.url.search).toBe(''))
     })
 
-    it('says that the library has no songs yet, with nothing to clear', async () => {
+    it('says that there are no songs for this App yet, and offers to publish one or to show those of all games', async () => {
         harness = await startHarness({signedIn: false})
         show(LibraryPage)
-        await vi.waitFor(() => expect(text()).toContain('No songs in the Song Library yet.'))
+        await vi.waitFor(() => expect(text(target.querySelector('.library-state-words'))).toBe(`No songs for ${APP_NAMES[GAME]} yet. Be the first to publish one.`))
         expect(target.querySelector('.library-state .library-state-icon')).toBeNull()
-        expect(target.querySelector('.library-state-buttons')).toBeNull()
+        const offered = () => [...target.querySelectorAll('.library-state-buttons button')].map(offer => text(offer))
+        expect(offered()).toEqual(['Show songs from all games', 'Publish a song'])
+        // With all games on there is nothing to search better, nor another game's songs to show.
+        button('Show songs from all games').click()
+        await vi.waitFor(() => expect(testPage.url.searchParams.get('games')).toBe('all'))
+        await vi.waitFor(() => expect(text(target.querySelector('.library-state-words'))).toBe('No songs in the Song Library yet. Be the first to publish one.'))
+        expect(offered()).toEqual(['Publish a song'])
+        button('Publish a song').click()
+        await vi.waitFor(() => expect(visits).toContain('/library/publish'))
     })
 
     it('says that it is offline, and offers the Player', async () => {
@@ -997,7 +1005,7 @@ describe('for the keyboard and screen readers', () => {
         button('Clear').click()
         await vi.waitFor(() => expect(document.activeElement).toBe(filters))
         await vi.waitFor(() => expect(target.querySelector('.library-chosen')).toBeNull())
-        expect(text(target.querySelector('.library-status'))).toBe('No songs in the Song Library yet.')
+        expect(text(target.querySelector('.library-status'))).toBe(`No songs for ${APP_NAMES[GAME]} yet.`)
     })
 })
 
@@ -1030,7 +1038,7 @@ describe('the Reader Pass, signed out', () => {
     it('is not asked for while the library shows no song, and the check runs only when a file is first read', async () => {
         harness = await startHarness({signedIn: false})
         show(LibraryPage)
-        await vi.waitFor(() => expect(text()).toContain('No songs in the Song Library yet.'))
+        await vi.waitFor(() => expect(text()).toContain(`No songs for ${APP_NAMES[GAME]} yet.`))
         await new Promise(resolve => setTimeout(resolve, 50))
         expect(passes()).toBe(0)
         expect(document.querySelector('script[src*="challenges.cloudflare.com"]')).toBeNull()

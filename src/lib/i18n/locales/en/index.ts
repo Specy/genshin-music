@@ -2357,6 +2357,11 @@ export const i18n_en = {
     try_another_search: 'Try another search.',
     show_all_games: 'Show songs from all games',
     empty: 'No songs in the Song Library yet.',
+    // app is "Genshin Music" or "Sky Music": the Song Library shows only this app's songs until the
+    // person asks for those of all games, which the button "Show songs from all games" does.
+    empty_for_app: 'No songs for {{app}} yet.',
+    // After either sentence above, where the button "Publish a song" is beside it.
+    be_first: 'Be the first to publish one.',
     offline:
       'You are offline. The Song Library needs a connection. You can still play the songs on this device.',
     open_player: 'Open Play & Practice',

@@ -1811,6 +1811,8 @@
     "try_another_search": "Prueba con otra búsqueda.",
     "show_all_games": "Mostrar canciones de todos los juegos",
     "empty": "Todavía no hay canciones en la Biblioteca de canciones.",
+    "empty_for_app": "Aún no hay canciones para {{app}}.",
+    "be_first": "Publica tú la primera.",
     "offline": "No tienes conexión. La Biblioteca de canciones necesita conexión. Todas tus canciones están en este dispositivo.",
     "open_player": "Abrir Tocar y practicar",
     "no_answer": "La Biblioteca de canciones no respondió.",

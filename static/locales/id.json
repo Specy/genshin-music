@@ -1793,6 +1793,8 @@
     "try_another_search": "Coba pencarian lain.",
     "show_all_games": "Tampilkan lagu dari semua game",
     "empty": "Belum ada lagu di Perpustakaan Lagu.",
+    "empty_for_app": "Belum ada lagu untuk {{app}}.",
+    "be_first": "Jadilah yang pertama menerbitkan lagu.",
     "offline": "Anda sedang offline. Perpustakaan Lagu memerlukan koneksi. Semua lagu Anda sendiri ada di perangkat ini.",
     "open_player": "Buka Bermain & Berlatih",
     "no_answer": "Perpustakaan Lagu tidak merespons.",

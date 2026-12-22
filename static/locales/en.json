@@ -1802,6 +1802,8 @@
     "try_another_search": "Try another search.",
     "show_all_games": "Show songs from all games",
     "empty": "No songs in the Song Library yet.",
+    "empty_for_app": "No songs for {{app}} yet.",
+    "be_first": "Be the first to publish one.",
     "offline": "You are offline. The Song Library needs a connection. You can still play the songs on this device.",
     "open_player": "Open Play & Practice",
     "no_answer": "Couldn't reach the Song Library.",

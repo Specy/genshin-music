@@ -1811,6 +1811,8 @@
     "try_another_search": "Tente outra pesquisa.",
     "show_all_games": "Mostrar músicas de todos os jogos",
     "empty": "Ainda não há músicas na Biblioteca de músicas.",
+    "empty_for_app": "Ainda não há músicas para o {{app}}.",
+    "be_first": "Publique a primeira.",
     "offline": "Você está offline. A Biblioteca de músicas precisa de conexão. Todas as suas músicas estão neste dispositivo.",
     "open_player": "Abrir Tocar e praticar",
     "no_answer": "A Biblioteca de músicas não respondeu.",

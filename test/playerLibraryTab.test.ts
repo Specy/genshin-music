@@ -53,6 +53,7 @@ import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {playerStore} from '../src/lib/stores/PlayerStore.svelte'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
 import {listenStore} from '../src/lib/stores/ListenStore.svelte'
+import {APP_NAMES} from '../src/lib/music/messages'
 import {RecordedSong} from '../src/lib/core/Songs/RecordedSong'
 import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
 import {encodeSongFile} from '../src/lib/sync/songFile'
@@ -292,7 +293,7 @@ describe("the Player's Library tab, with the switch on", () => {
         await new Promise(resolve => setTimeout(resolve, 50))
         expect(passes()).toBe(0)
         openTab()
-        await vi.waitFor(() => expect(text(tab())).toContain('No songs in the Song Library yet.'))
+        await vi.waitFor(() => expect(text(tab())).toContain(`No songs for ${APP_NAMES[GAME]} yet.`))
         await new Promise(resolve => setTimeout(resolve, 50))
         expect(passes()).toBe(0)
         expect(document.querySelector('script[src*="challenges.cloudflare.com"]')).toBeNull()

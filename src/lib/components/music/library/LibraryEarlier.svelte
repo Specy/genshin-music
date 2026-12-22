@@ -18,12 +18,15 @@
   import { seenWords, type KeptList } from '$lib/music/library/kept';
   import { earlierFor } from '$lib/music/library/earlierLists.svelte';
   import {
+    emptyListKey,
     filtersChosen,
-    narrowed,
     readLibraryAddress,
     viewKey,
     type LibraryView,
   } from '$lib/music/library/view';
+  import { musicGameOf } from '$lib/music/accountView';
+  import { APP_NAMES } from '$lib/music/messages';
+  import { game } from '$game';
   import { language, t } from '$i18n/binding.svelte';
 
   let {
@@ -108,7 +111,7 @@
     {/if}
     {#if shown.songs.length === 0}
       <p class="library-earlier-note">
-        {narrowed(view) ? t('library:no_results') : t('library:empty')}
+        {t(emptyListKey(view), { app: APP_NAMES[musicGameOf(game.id) ?? 'genshin'] })}
       </p>
     {:else}
       <ul class="library-earlier-rows" aria-label={wordsOf(shown)}>

@@ -43,12 +43,14 @@
   import { downloadAndSay, errorText, songOfFile } from '$lib/music/library/songActions';
   import {
     EMPTY_VIEW,
+    emptyListKey,
     libraryAddress,
     queryOf,
     readSearch,
     SEARCH_WORD_MIN,
     searchTooShort,
   } from '$lib/music/library/view';
+  import { APP_NAMES } from '$lib/music/messages';
   import { language, t } from '$i18n/binding.svelte';
   import { emit } from '$lib/telemetry';
   import { SearchCount } from '$lib/music/library/libraryEvents';
@@ -121,6 +123,12 @@
   );
   /** Something typed with no word long enough to search: nothing is searched, and the tab says so. */
   const tooShort = $derived(searchTooShort(typed));
+  /** With no song to show: none match the search, or there are none for this App's game. */
+  const emptyWords = $derived(
+    t(emptyListKey({ ...EMPTY_VIEW, search: shownSearch }), {
+      app: APP_NAMES[appGame ?? 'genshin'],
+    })
+  );
   /** What the words say, for one status that stays in the tab: the songs shown, or that none are. */
   const status = $derived(
     tooShort
@@ -131,9 +139,7 @@
           ? t('library:shown_count', {
               number: new Intl.NumberFormat(language()).format(shown.songs.length),
             })
-          : shownSearch === ''
-            ? t('library:empty')
-            : t('library:no_results')
+          : emptyWords
   );
 
   // On the server (Node's and the Worker's navigator have no onLine) it is online.
@@ -408,7 +414,7 @@
     {:else if shown.kind === 'ready'}
       {#if shown.songs.length === 0}
         <div class="library-tab-state">
-          {shownSearch === '' ? t('library:empty') : t('library:no_results')}
+          {emptyWords}
         </div>
       {:else}
         <ul class="library-tab-rows" aria-label={t('library:songs_label')}>

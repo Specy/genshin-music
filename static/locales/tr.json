@@ -1802,6 +1802,8 @@
     "try_another_search": "Başka bir arama deneyin.",
     "show_all_games": "Tüm oyunların şarkılarını göster",
     "empty": "Şarkı Kütüphanesinde henüz şarkı yok.",
+    "empty_for_app": "{{app}} için henüz şarkı yok.",
+    "be_first": "İlk şarkıyı siz yayınlayın.",
     "offline": "Çevrimdışısınız. Şarkı Kütüphanesi bağlantı gerektirir. Kendi şarkılarınızın hepsi bu cihazda.",
     "open_player": "Çal ve Pratik Yap sayfasını aç",
     "no_answer": "Şarkı Kütüphanesi yanıt vermedi.",

@@ -1793,6 +1793,8 @@
     "try_another_search": "请换个搜索词试试。",
     "show_all_games": "显示所有游戏的歌曲",
     "empty": "曲库中还没有歌曲。",
+    "empty_for_app": "还没有适用于 {{app}} 的歌曲。",
+    "be_first": "来发布第一首吧。",
     "offline": "您处于离线状态。曲库需要网络连接。您自己的歌曲都在这台设备上。",
     "open_player": "打开“演奏与练习”",
     "no_answer": "曲库没有响应。",

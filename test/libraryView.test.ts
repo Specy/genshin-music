@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vite-plus/test'
 import {
     EMPTY_VIEW,
+    emptyListKey,
     filtersChosen,
     libraryAddress,
     narrowed,
@@ -166,6 +167,13 @@ describe('choosing filters', () => {
         expect(withoutFilters(view)).toEqual({...EMPTY_VIEW, search: 'moon', order: 'newest'})
         expect(narrowed({...EMPTY_VIEW, order: 'newest'})).toBe(false)
         expect(narrowed({...EMPTY_VIEW, search: 'moon'})).toBe(true)
+    })
+
+    it('says why a list is empty: this App has none, none are there at all, or none match', () => {
+        expect(emptyListKey({...EMPTY_VIEW, order: 'newest'})).toBe('library:empty_for_app')
+        expect(emptyListKey({...EMPTY_VIEW, allGames: true})).toBe('library:empty')
+        expect(emptyListKey({...EMPTY_VIEW, allGames: true, playable: true})).toBe('library:no_results')
+        expect(emptyListKey({...EMPTY_VIEW, search: 'moon'})).toBe('library:no_results')
     })
 
     it('toggles a value in and out, in the Contract\'s order', () => {

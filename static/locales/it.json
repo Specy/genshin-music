@@ -1811,6 +1811,8 @@
     "try_another_search": "Prova un'altra ricerca.",
     "show_all_games": "Mostra brani di tutti i giochi",
     "empty": "Non ci sono ancora brani nella Libreria dei brani.",
+    "empty_for_app": "Non ci sono ancora brani per {{app}}.",
+    "be_first": "Pubblica tu il primo.",
     "offline": "Sei offline. La Libreria dei brani ha bisogno di una connessione. I tuoi brani sono tutti su questo dispositivo.",
     "open_player": "Apri Suona ed esercitati",
     "no_answer": "La Libreria dei brani non ha risposto.",
