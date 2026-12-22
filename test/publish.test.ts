@@ -271,26 +271,32 @@ describe('publishing a song', () => {
 
         expect(rightsCheckbox()?.checked).toBe(false)
         expect(rightsCheckbox()?.required).toBe(true)
-        expect(publishButton()?.disabled).toBe(true)
+        expect(publishButton()?.disabled).toBe(false)
         expect([...target.querySelectorAll('.publish-rights a')].map(link => link.getAttribute('href'))).toEqual([
             'https://specy.app/legal/music/terms#publishing',
             'https://specy.app/legal/copyright',
         ])
         expect(field('.publish-rights a')?.textContent?.trim()).toBe('Music Terms')
-        publishButton()?.dispatchEvent(new MouseEvent('click', {bubbles: true}))
+        // Pressed first, it sends nothing and shows the box that is left to tick.
+        expect(rightsCheckbox()?.getAttribute('aria-invalid')).toBe('false')
+        publishButton()?.click()
+        flushSync()
         expect(publish).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(rightsCheckbox())
+        expect(rightsCheckbox()?.getAttribute('aria-invalid')).toBe('true')
 
         confirmPublishingRights()
+        expect(rightsCheckbox()?.getAttribute('aria-invalid')).toBe('false')
         expect(publishButton()?.disabled).toBe(false)
         rightsCheckbox()?.click()
         flushSync()
-        expect(publishButton()?.disabled).toBe(true)
+        expect(publishButton()?.disabled).toBe(false)
         confirmPublishingRights()
         const nextId = await ownSong(longSong('Moonlit Path', 21))
         openAt(`/library/publish?song=${nextId}`)
         await vi.waitFor(() => expect(titleField()?.value).toBe('Moonlit Path'))
         expect(rightsCheckbox()?.checked).toBe(false)
-        expect(publishButton()?.disabled).toBe(true)
+        expect(publishButton()?.disabled).toBe(false)
         confirmPublishingRights()
         publishButton()?.click()
         await vi.waitFor(() => expect(publish).toHaveBeenCalledOnce())
@@ -574,7 +580,7 @@ describe('publishing a song', () => {
         await openForm(id, false)
         expect(text(field('.publish-rights'))).toContain('Only publish if you have separate rights')
         expect(text(field('.publish-rights'))).toContain('Crediting the artist alone is not enough')
-        expect(publishButton()?.disabled).toBe(true)
+        expect(publishButton()?.disabled).toBe(false)
     })
 
     it('requires a new confirmation after removing the link to a song that disappeared', async () => {
@@ -598,7 +604,7 @@ describe('publishing a song', () => {
         expect(goto).not.toHaveBeenCalled()
         expect(text(field('.publish-rights'))).toContain('Only publish if you have separate rights')
         expect(rightsCheckbox()?.checked).toBe(false)
-        expect(publishButton()?.disabled).toBe(true)
+        expect(publishButton()?.disabled).toBe(false)
         confirmPublishingRights()
         publishButton()?.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
@@ -661,7 +667,7 @@ describe('publishing a song', () => {
         await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Second Song"'))
         expect(publish).not.toHaveBeenCalled()
         expect(rightsCheckbox()?.checked).toBe(false)
-        expect(publishButton()?.disabled).toBe(true)
+        expect(publishButton()?.disabled).toBe(false)
     })
 
     it('stays busy until the person\'s song remembers what it was published as', async () => {
@@ -879,6 +885,9 @@ describe('opened with no song: the person\'s songs to pick from', () => {
         await openList()
         expect(text(field('.publish-page section'))).toContain('You have no recorded or composed songs on this device.')
         expect(field('.publish-pick-row')).toBeNull()
+        // The ways to a song: an import, whose song is then there to pick, or the Composer.
+        expect(text(field('.publish-ways a[href="/composer"]'))).toBe('Compose song')
+        expect(hasButton('Import song sheet')).toBe(true)
     })
 
     it('leaves out the songs the library has: one the person published, and a Download as it was Downloaded', async () => {
@@ -895,6 +904,7 @@ describe('opened with no song: the person\'s songs to pick from', () => {
             'All your songs on this device are already in the Song Library. To update one you published, choose Publish update in its menu.'
         )
         expect(field('.publish-pick-row')).toBeNull()
+        expect(text(field('.publish-ways a[href="/composer"]'))).toBe('Compose song')
         expect(search()).toBeNull()
         // An edited Download is the person's remix, and their own song is theirs: both are offered.
         closePage()
@@ -930,7 +940,7 @@ describe('opened with no song: the person\'s songs to pick from', () => {
         await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture"'))
         expect(titleField()?.value).toBe('Starfall Overture')
         expect(text(field('.action-bar-status'))).toBe('Starfall Overture')
-        expect(publishButton()?.disabled).toBe(true)
+        expect(publishButton()?.disabled).toBe(false)
         closePage()
 
         // Opened by the App: the form keeps the mark, so that its Cancel goes back there.
@@ -1248,7 +1258,7 @@ describe('publishing again', () => {
         expect(goto).not.toHaveBeenCalled()
         expect(text(field('.publish-rights'))).toContain('Only publish if you have separate rights')
         expect(rightsCheckbox()?.checked).toBe(false)
-        expect(publishButton()?.disabled).toBe(true)
+        expect(publishButton()?.disabled).toBe(false)
         confirmPublishingRights()
         publishButton()?.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())

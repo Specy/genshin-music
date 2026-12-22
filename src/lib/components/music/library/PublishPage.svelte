@@ -29,8 +29,11 @@
   import IconSearch from '~icons/lucide/search';
   import IconClock from '~icons/lucide/clock';
   import IconMusic from '~icons/lucide/music';
+  import IconUpload from '~icons/fa6-solid/upload';
+  import IconCompactDisc from '~icons/fa6-solid/compact-disc';
   import IconChange from '~icons/lucide/arrow-left-right';
   import AppButton from '../../inputs/AppButton.svelte';
+  import FilePicker from '../../inputs/FilePicker.svelte';
   import AppLink from '../../AppLink.svelte';
   import Chip from '../../inputs/Chip.svelte';
   import BannerArt from '../../theme/BannerArt.svelte';
@@ -43,12 +46,14 @@
   import LibraryFooter from './LibraryFooter.svelte';
   import { authorName } from './LibrarySongRow.svelte';
   import { songPageOf, songRoute } from '$lib/music/library/addresses';
+  import { fileService } from '$core/Services/FileService';
   import { songService } from '$core/Services/SongService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import { readLibraryReceipt, readSongLibrary, sourceOf } from '$core/Songs/songLibrary';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+  import { composerImporter } from '$stores/ComposerImportRoute';
   import { logger } from '$stores/LoggerStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
@@ -206,6 +211,13 @@
     void request;
     return false;
   });
+  /** Publish was pressed before the rights were confirmed: the box is marked until it is ticked. */
+  let rightsAsked: boolean = $derived.by(() => {
+    void request;
+    return false;
+  });
+  let rightsInput = $state<HTMLInputElement | null>(null);
+  let rightsPanel = $state<HTMLElement | null>(null);
   let answer = $state.raw<{ readonly request: number; readonly shown: Shown } | null>(null);
   /** The song just clicked in the picker: keeps the picker mounted until `prepare` settles so
    *  selecting a song transitions straight into the form without flashing the page skeleton. */
@@ -541,6 +553,19 @@
     await goto(resolve('/[library=library]', { library: 'library' }));
   }
 
+  /** Imports picked song files, as the Player's songs do: the list then has them. */
+  async function importSongs(files: readonly { readonly file: File }[]) {
+    try {
+      await fileService.importFiles(
+        files.map((picked) => picked.file),
+        composerImporter
+      );
+    } catch (error) {
+      console.error(error);
+      logger.error(t('logs:error_importing_file_generic'));
+    }
+  }
+
   /** Signs in from the form, keeping what was typed for the sign-in's return. */
   async function signInFromForm() {
     const typed = form;
@@ -556,7 +581,13 @@
       await signInFromForm();
       return;
     }
-    if (!rightsConfirmed) return;
+    // Said on the box itself: a grey button far under it would not say what is left to do.
+    if (!rightsConfirmed) {
+      rightsAsked = true;
+      rightsInput?.focus();
+      bringIntoView(rightsPanel);
+      return;
+    }
     const sent = form;
     refused = null;
     if (found.length > 0) {
@@ -994,10 +1025,7 @@
     </AppButton>
     <button
       class={['app-button', 'app-button-with-icon', 'publish-button']}
-      disabled={name === null ||
-        sending ||
-        !online ||
-        (account !== null && (!rightsConfirmed || found.length > 0))}
+      disabled={name === null || sending || !online || (account !== null && found.length > 0)}
       aria-busy={sending}
       onclick={() => void publish()}
     >
@@ -1011,6 +1039,28 @@
       <span class="publish-button-words">{main}</span>
     </button>
   </StickyActionBar>
+{/snippet}
+
+<!-- With no song to pick: how to get one, with the words and the buttons of the Player's songs. -->
+{#snippet waysToASong()}
+  <div class="publish-ways">
+    <FilePicker onPick={importSongs} as="file" multiple={true}>
+      <AppButton>
+        {#snippet icon()}
+          <IconUpload />
+        {/snippet}
+        {t('menu:import_song_sheet')}
+      </AppButton>
+    </FilePicker>
+    <AppLink href="/composer">
+      <AppButton cssVar="accent">
+        {#snippet icon()}
+          <IconCompactDisc />
+        {/snippet}
+        {t('menu:compose_song')}
+      </AppButton>
+    </AppLink>
+  </div>
 {/snippet}
 
 <div
@@ -1063,8 +1113,10 @@
         </div>
       {:else if ownSongs.length === 0}
         <p class="publish-quiet">{t('publish:no_songs_to_pick')}</p>
+        {@render waysToASong()}
       {:else if pickable.length === 0}
         <p class="publish-quiet">{t('publish:all_songs_in_library')}</p>
+        {@render waysToASong()}
       {:else}
         <label class="publish-search">
           <IconSearch class="publish-search-icon" aria-hidden="true" />
@@ -1527,13 +1579,24 @@
     {/if}
 
     {#if account !== null}
-      <div class="publish-rights glass">
+      {@const rightsMissing = rightsAsked && !rightsConfirmed}
+      <div
+        class={['publish-rights', 'glass', { 'publish-rights-missing': rightsMissing }]}
+        bind:this={rightsPanel}
+      >
         {#if missingOriginal && refused?.at !== 'credit'}
           <p class="publish-problem">{t('music:remix_not_found')}</p>
         {/if}
         <p>{t('publish:rights_help')}</p>
         <label class="publish-rights-confirmation">
-          <input type="checkbox" required disabled={sending} bind:checked={rightsConfirmed} />
+          <input
+            type="checkbox"
+            required
+            aria-invalid={rightsMissing}
+            disabled={sending}
+            bind:checked={rightsConfirmed}
+            bind:this={rightsInput}
+          />
           <span>{t('publish:rights_confirmation')}</span>
         </label>
         <div class="publish-rights-links">
@@ -1594,10 +1657,24 @@
     line-height: 1.35;
   }
 
+  .publish-ways {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.875rem;
+  }
+
   .publish-rights {
     padding: 0.875rem 1rem;
     border-radius: var(--radius-panel);
     line-height: 1.4;
+  }
+
+  /* As a field's own problem is marked. */
+  .publish-rights-missing {
+    outline: 1px solid var(--red);
+    background-color: color-mix(in srgb, var(--red) 12%, var(--glass-fill));
   }
 
   .publish-rights-confirmation {
