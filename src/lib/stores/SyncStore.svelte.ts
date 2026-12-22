@@ -16,6 +16,7 @@ import {
 import { missedWrites, signedOutMark } from '$lib/sync/outsideMemory';
 import { watchFirstRead } from '$lib/sync/firstReadWatch';
 import { UPLOAD_FORM } from '$lib/sync/serviceSong';
+import { sayOutOfDate } from '$lib/music/outOfDate';
 import type { MusicService } from '$lib/sync/service';
 import { broadcastTabs, sharedLock } from '$lib/sync/tabs';
 import { heardSession, music, startMusic } from '$lib/music/switch.svelte';
@@ -177,6 +178,9 @@ class SyncStore {
       music.sessionRead = engine.stateRead;
       music.changedElsewhere = changedElsewhereOf(state, music.changedElsewhere);
       this.sayRefusedFolders(state);
+      // Only to someone who syncs: the App asks who is signed in by itself, which for someone signed
+      // out asks nothing they want. What they do ask for says it as it is asked (clientService.ts).
+      if (state.activity.outOfDate && state.session.kind !== 'signed-out') sayOutOfDate();
       firstRead.heard();
     });
     const stopListening = listenToLibrary(engine);

@@ -1407,7 +1407,7 @@
     "rate_limited": "Demasiadas solicitudes en poco tiempo. Inténtalo de nuevo {{wait}}.",
     "no_answer": "No hubo respuesta. Comprueba tu conexión e inténtalo de nuevo.",
     "input_refused": "La Biblioteca de canciones no pudo aceptar esto. Revisa lo que escribiste e inténtalo de nuevo. Si sigue pasando, actualiza la app.",
-    "app_out_of_date": "Esta versión de la app está desactualizada y ya no puede conectarse con tu cuenta. Tus canciones se quedan en este dispositivo. Actualiza la app para volver a sincronizar.",
+    "app_out_of_date": "Esta versión de la app está desactualizada. Las cuentas, la sincronización y otras funciones en línea ya no funcionan en ella. Tus canciones se quedan en este dispositivo. Actualiza la app para volver a usar estas funciones.",
     "file_too_large": "\"{{song_name}}\" es demasiado grande para guardarla en tu cuenta. Se queda en este dispositivo.",
     "file_too_large_to_publish": "Esta canción es demasiado grande para publicarla.",
     "allowance_full": "Tu cuenta está llena ({{used}} de {{allowed}}, contando las canciones de Genshin Music y de Sky Music). Mueve o elimina una canción en cualquiera de las dos aplicaciones para hacer espacio.",

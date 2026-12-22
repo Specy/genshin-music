@@ -5,6 +5,7 @@ import {musicContract, musicPublicContract} from '@specy/specy-client/music'
 import {catchUpAfter} from '../src/lib/sync/rules'
 import type {Change} from '../src/lib/sync/service'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
+import {syncStore} from '../src/lib/stores/SyncStore.svelte'
 import {sayOutOfDate} from '../src/lib/music/outOfDate'
 import {declared, json, PROFILE, serviceAnswering, twoDevices} from './newerService'
 
@@ -122,21 +123,30 @@ describe('a sync change this build does not know', () => {
 
 describe('the service no longer serving this build', () => {
     const TOO_OLD = {ok: false, error: {code: 'APP_OUT_OF_DATE'}}
-    // As a service would answer it for every call, and as one whose Contract declares it would.
+    // As a service would answer it for every call, as one whose Contract declares it would, and as
+    // something in front of the service would, which knows nothing of the form of its answers.
     const forms = [
         () => json(426, {json: {defined: false, code: 'APP_OUT_OF_DATE', message: 'APP_OUT_OF_DATE'}}),
         () => declared('APP_OUT_OF_DATE', undefined, 426),
+        () => json(426, {code: 'APP_OUT_OF_DATE'}),
+        () => new Response(null, {status: 426}),
+        () => new Response('<h1>Upgrade Required</h1>', {status: 426, headers: {'content-type': 'text/html'}}),
+        () => declared('ACCOUNT_REFUSED', {reason: 'closed'}, 426),
     ]
 
-    it.each(forms)('is told apart from every other answer, whatever was asked', async (form) => {
+    it.each(forms)('is told by the status of the answer, whatever its body and whatever was asked', async (form) => {
         const service = serviceAnswering(form)
         vi.mocked(sayOutOfDate).mockClear()
         expect(await service.profile.get()).toEqual(TOO_OLD)
         expect(sayOutOfDate).toHaveBeenCalledOnce()
-        expect(await service.signIn.current()).toEqual(TOO_OLD)
         expect(await service.signIn.start({returnTo: 'https://app.example/'})).toEqual(TOO_OLD)
         expect(await service.public.songs.get({id: 'song00000000000001'})).toEqual(TOO_OLD)
         expect(await service.accountData?.download()).toEqual(TOO_OLD)
+        expect(sayOutOfDate).toHaveBeenCalledTimes(4)
+        // What the App asks by itself, signed in or not, asks nothing of the person.
+        expect(await service.signIn.current()).toEqual(TOO_OLD)
+        expect(await service.public.songs.versions({ids: ['song00000000000001']})).toEqual(TOO_OLD)
+        expect(sayOutOfDate).toHaveBeenCalledTimes(4)
         const message = messageOf({code: 'APP_OUT_OF_DATE'})
         expect(message && musicText(message)).toContain('out of date')
     })
@@ -157,6 +167,27 @@ describe('the service no longer serving this build', () => {
         expect(newer.calls.length).toBe(before + 1)
         expect(await b.names()).toEqual(['s1'])
         expect(b.engine.state.songs.get('s1')?.status).toBe('waiting')
+    })
+
+    it('is said at the start to someone signed in, and not to someone who is signed out and asked nothing', async () => {
+        const {standIn} = await twoDevices()
+        const {service} = standIn
+        const tooOld = {...service, signIn: {...service.signIn, current: serviceAnswering(forms[0]).signIn.current}}
+        const storage = `out-of-date-${Math.random()}`
+        vi.mocked(sayOutOfDate).mockClear()
+        try {
+            await syncStore.start(tooOld, storage)
+            expect(syncStore.state.activity.outOfDate).toBe(true)
+            expect(sayOutOfDate).not.toHaveBeenCalled()
+            syncStore.stop()
+            await syncStore.start(service, storage)
+            expect(syncStore.state.session.kind).toBe('signed-in')
+            syncStore.stop()
+            await syncStore.start(tooOld, storage)
+            expect(sayOutOfDate).toHaveBeenCalled()
+        } finally {
+            syncStore.stop()
+        }
     })
 
     it('stops sync from the first call of all, who is signed in', async () => {

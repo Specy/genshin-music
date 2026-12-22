@@ -1401,7 +1401,7 @@
     "rate_limited": "Too many requests. Try again {{wait}}.",
     "no_answer": "Couldn't reach the service. Check your connection and try again.",
     "input_refused": "Couldn't send this. Check what you entered and try again. If it keeps happening, update the app.",
-    "app_out_of_date": "This version of the app is out of date and can no longer reach your account. Your songs stay on this device. Update the app to sync again.",
+    "app_out_of_date": "This version of the app is out of date. Accounts, sync and other online features no longer work in it. Your songs stay on this device. Update the app to use these features again.",
     "file_too_large": "\"{{song_name}}\" is too large to keep in your account. It stays on this device.",
     "file_too_large_to_publish": "This song is too large to publish.",
     "allowance_full": "Account full ({{used}} of {{allowed}} songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.",

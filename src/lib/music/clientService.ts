@@ -14,8 +14,8 @@
  *
  * The service may be newer than this build. What it answers is read by this build's Contract
  * (readAnswer), and an error this build does not know is INPUT_REFUSED, whose words end with
- * "update the app". APP_OUT_OF_DATE, before all of these, is the service saying that it no longer
- * serves this build (./outOfDate.ts).
+ * "update the app". An answer with the status 426, before all of these and whatever its body, is
+ * the service saying that it no longer serves this build (APP_OUT_OF_DATE, ./outOfDate.ts).
  */
 import { createMusicClient, isDefinedError, safe } from '@specy/specy-client/music/client';
 import { startSignIn } from '@specy/specy-client/sign-in';
@@ -83,13 +83,21 @@ async function declaredError<T, E>(
   return isDeclared<E>(thrown, error) ? error : null;
 }
 
+/**
+ * Whether a call was answered with the status 426 (Upgrade Required): by the service, or by anything
+ * in front of it, which need not know the form of its answers. The client keeps the response on the
+ * error of an answer it cannot read, and as the cause of one it can.
+ */
+function isOutOfDate(thrown: unknown): boolean {
+  if (!isRecord(thrown)) return false;
+  const { response } = thrown;
+  return isRecord(response) ? response['status'] === 426 : isOutOfDate(thrown['cause']);
+}
+
 /** What a call that ended with no answer of its Contract is to the App: `thrown` as its own error. */
 function ownError(thrown: unknown): AppOwnError {
+  if (isOutOfDate(thrown)) return { code: APP_OUT_OF_DATE };
   const code = isRecord(thrown) ? thrown['code'] : null;
-  if (code === APP_OUT_OF_DATE) {
-    sayOutOfDate();
-    return { code: APP_OUT_OF_DATE };
-  }
   // oRPC's BAD_REQUEST, which no procedure declares, or an error this build does not know.
   if (code === 'BAD_REQUEST' || isDefinedError(thrown)) return { code: 'INPUT_REFUSED' };
   return { code: 'NO_ANSWER' };
@@ -97,7 +105,10 @@ function ownError(thrown: unknown): AppOwnError {
 
 /**
  * A call's answer as the App's interface gives it, read by its procedure's Contract (readAnswer).
- * `stream`: the answer is the data download's records, which are written as they come.
+ * `stream`: the answer is the data download's records, which are written as they come. `unasked`: the
+ * App makes the call by itself, for people who are signed out too, so that it does not say that this
+ * build is out of date to someone who asked the service nothing (sync says it to who is signed in,
+ * SyncStore).
  *
  * `start` makes the call here, so that the request ID the client gives it as it starts (the
  * Contract's calls, never the public reads) is known to be this call's: a failure that goes to the
@@ -106,7 +117,7 @@ function ownError(thrown: unknown): AppOwnError {
 async function settle<T, E>(
   start: () => Call<T, E>,
   procedure: ContractProcedure<NoInfer<T>>,
-  stream = false
+  { stream = false, unasked = false } = {}
 ): Promise<Settled<T, E>> {
   const before = requestIds.last();
   const call = start();
@@ -123,9 +134,10 @@ async function settle<T, E>(
     return failed({ code: 'NO_ANSWER' });
   }
   const thrown: unknown = result.error;
-  const declared = await declaredError<T, E>(thrown, procedure);
+  const declared = isOutOfDate(thrown) ? null : await declaredError<T, E>(thrown, procedure);
   if (declared !== null) return failed(declared);
   const own = ownError(thrown);
+  if (own.code === APP_OUT_OF_DATE && !unasked) sayOutOfDate();
   if (own.code === 'NO_ANSWER' || isDefinedError(thrown))
     console.error('music: the service gave no answer', withRequestId(thrown, requestId));
   return failed(own);
@@ -178,7 +190,7 @@ export function openClientService(
         const result = await settle(
           () => client.accountData.download(),
           musicContract.accountData.download,
-          true
+          { stream: true }
         );
         if (!result.ok) return result;
         try {
@@ -211,13 +223,17 @@ export function openClientService(
               ok: false,
               error: { code: 'RATE_LIMITED', retryAfterSeconds: started.retryAfterSeconds },
             };
-          case 'no-answer':
+          case 'no-answer': {
             console.error('music: the sign-in did not start', started.error);
-            return { ok: false, error: ownError(started.error) };
+            const error = ownError(started.error);
+            if (error.code === APP_OUT_OF_DATE) sayOutOfDate();
+            return { ok: false, error };
+          }
         }
       },
-      current: () => settle(() => client.signIn.current(), musicContract.signIn.current),
-      end: () => settle(() => client.signIn.end(), musicContract.signIn.end),
+      current: () =>
+        settle(() => client.signIn.current(), musicContract.signIn.current, { unasked: true }),
+      end: () => settle(() => client.signIn.end(), musicContract.signIn.end, { unasked: true }),
     },
     songs: {
       put: (input) => settle(() => client.songs.put(input), musicContract.songs.put),
@@ -311,12 +327,14 @@ export function openClientService(
         versions: (input) =>
           settle(
             () => client.public.songs.versions({ ids: listOf(input.ids) }),
-            musicPublicContract.songs.versions
+            musicPublicContract.songs.versions,
+            { unasked: true }
           ),
         receipts: (input) =>
           settle(
             () => client.public.songs.receipts({ songs: listOf(input.songs) }),
-            musicPublicContract.songs.receipts
+            musicPublicContract.songs.receipts,
+            { unasked: true }
           ),
       },
       authors: {
