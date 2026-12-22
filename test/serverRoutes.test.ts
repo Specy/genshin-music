@@ -56,6 +56,8 @@ describe('the routes rendered on the server', () => {
         // The experiment's Workers are always built with its music service (scripts/experiment.js).
         const deployed = Object.keys(environments).filter(name => !name.includes('local') && !name.endsWith('-off') && !name.endsWith('-experiment'))
         expect(deployed.sort()).toEqual(['genshin', 'genshin-beta', 'single-domain-beta', 'sky', 'sky-beta'])
+        // Production's names are not those of the Pages projects before them; Beta's Workers keep theirs.
+        expect(deployed.map(name => environments[name].name)).toEqual(['genshin-music', 'beta-genshin-music-nightly', 'music-apps-beta', 'sky-music', 'beta-sky-music-nightly'])
         for (const name of deployed) {
             // The bucket of link previews' pictures goes with the music service: with none, no picture is asked for.
             const {services, r2_buckets: buckets, ...rest} = environments[name]

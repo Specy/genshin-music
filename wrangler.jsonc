@@ -51,15 +51,17 @@
   "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews-local" }],
   "services": [{ "binding": "MUSIC", "service": "specy-music", "entrypoint": "AppPages" }],
   "env": {
+    // Production's two Workers. The Cloudflare Pages projects that served the Apps before them are
+    // called genshin-music-nightly and sky-music-nightly, and stay as the way back.
     "genshin": {
-      "name": "genshin-music-nightly",
+      "name": "genshin-music",
       "main": "build/workers/genshinMusic/cloudflare/_worker.js",
       "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
       "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews" }],
       "services": [{ "binding": "MUSIC", "service": "specy-music", "entrypoint": "AppPages" }],
     },
     "sky": {
-      "name": "sky-music-nightly",
+      "name": "sky-music",
       "main": "build/workers/skyMusic/cloudflare/_worker.js",
       "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
       "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews" }],
@@ -156,12 +158,12 @@
     },
     // The same Workers for a build with no music service: no MUSIC binding.
     "genshin-off": {
-      "name": "genshin-music-nightly",
+      "name": "genshin-music",
       "main": "build/workers/genshinMusic/cloudflare/_worker.js",
       "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
     },
     "sky-off": {
-      "name": "sky-music-nightly",
+      "name": "sky-music",
       "main": "build/workers/skyMusic/cloudflare/_worker.js",
       "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
     },
