@@ -1,14 +1,24 @@
 import { on } from 'svelte/events';
 import { browserDevice } from '$lib/sync/browserDevice';
 import { browserPage } from '$lib/sync/browserPage';
-import { SIGNED_OUT_STATE, SyncEngine, type SyncState } from '$lib/sync/engine';
+import {
+  SIGNED_OUT_STATE,
+  SyncEngine,
+  type PageVisibility,
+  type SyncState,
+} from '$lib/sync/engine';
 import { listenToLibrary } from '$lib/sync/hooks';
-import { indexedDbSyncMemory, syncDatabaseName } from '$lib/sync/indexedDbMemory';
+import {
+  indexedDbSyncMemory,
+  syncDatabaseName,
+  type WatchedMemory,
+} from '$lib/sync/indexedDbMemory';
+import { missedWrites, signedOutMark } from '$lib/sync/outsideMemory';
 import { watchFirstRead } from '$lib/sync/firstReadWatch';
 import { UPLOAD_FORM } from '$lib/sync/serviceSong';
 import type { MusicService } from '$lib/sync/service';
 import { broadcastTabs, sharedLock } from '$lib/sync/tabs';
-import { heardSession, music } from '$lib/music/switch.svelte';
+import { heardSession, music, startMusic } from '$lib/music/switch.svelte';
 import { hearTabs } from '$lib/music/library/publishedChanges.svelte';
 import { changedElsewhereOf } from '$lib/music/songGuard';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -62,6 +72,38 @@ class SyncStore {
     }
   };
 
+  /** The memory the last start gave up on, until another start. */
+  private givenUp: WatchedMemory | null = null;
+
+  /**
+   * The start gives up on `memory`, which does not answer: it fails (startMusic), so that the App goes
+   * on without sync rather than wait, and says so with "Try again" in the account's place. Once the
+   * database answers after all, and `page` is shown, it is tried again by itself: a phone that was
+   * only slow is then as if nothing had happened.
+   */
+  private giveUp(memory: WatchedMemory, page: PageVisibility): void {
+    this.givenUp = memory;
+    const again = () => {
+      // Not once the App was closed, or the person tried again meanwhile.
+      if (this.givenUp !== memory || !music.failed) return;
+      logsStore.capture(syncLine('SyncStart', 'sync: the memory of sync answers after all.'), {
+        source: 'sync',
+        report: false,
+      });
+      startMusic().catch((error: unknown) => console.error('music: the start again', error));
+    };
+    void memory.giveUp().then(() => {
+      if (page.visible()) return again();
+      const stop = page.onChange(() => {
+        if (page.visible()) {
+          stop();
+          again();
+        }
+        return Promise.resolve();
+      });
+    });
+  }
+
   /**
    * Starts sync against `service` in this tab, for the App's database named `storageId`: the
    * game's, or the demo's apart from it (src/lib/music/demoChoice.ts).
@@ -69,7 +111,13 @@ class SyncStore {
   /** `signInReturned`: the App opened at the return of a sign-in, which the engine asks about. */
   start = async (service: MusicService, storageId: string, signInReturned = false) => {
     this.stop();
+    this.givenUp = null;
     const page = browserPage();
+    const signedOut = signedOutMark(storageId);
+    // Someone comes back from signing in: no tab takes the device for signed out from here on, until
+    // one reads that it is.
+    if (signInReturned) signedOut.set(false);
+    music.signedOutBefore = signedOut.holds();
     // Not `${storageId}-sync`, the channel of the builds before 2026-12-15. A copy of the App still
     // on one of them, hidden and stopped by the browser, starts reads of the memory on each message
     // it gets and can never end them, which holds every other copy's (src/lib/sync/tabs.ts). On
@@ -101,6 +149,7 @@ class SyncStore {
           ),
           { source: 'sync', report: false }
         ),
+      missed: missedWrites(storageId),
     });
     // A start that does not read the device's memory says what it waits on, on the Error logs
     // page: the stall leaves "Loading…" and waiting editors, and no other word of it
@@ -114,10 +163,15 @@ class SyncStore {
         // The mark first: the report made of the line carries it in its trail.
         if (stalled) mark('sync.start.slow');
         logsStore.capture(syncLine('SyncStart', message), { source: 'sync', report: stalled });
+        // Nobody was signed in when a tab last read who is, asked now as another tab may have read
+        // since: the songs are on this device alone, and the App need not wait to write them. With
+        // someone signed in it waits on (docs/bugs-backlog.md).
+        if (stalled && signedOut.holds()) this.giveUp(memory, page);
       },
     });
     const unsubscribe = engine.subscribe((state) => {
       this.state = state;
+      if (engine.stateRead) signedOut.set(state.session.kind === 'signed-out');
       music.signedIn = state.session.kind === 'signed-in';
       heardSession(state.session);
       music.sessionRead = engine.stateRead;

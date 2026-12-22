@@ -99,6 +99,17 @@ function until(ready: () => boolean): Promise<void> {
   });
 }
 
+/**
+ * How long an open waits for sync to say who is signed in, on a device where nobody was when sync
+ * last read it: the song is on the device alone then, and opens from it.
+ */
+export const OPEN_WAIT_MS = 4000;
+
+/** Resolves once `ready` holds, or after `ms`. */
+function within(ms: number, ready: () => boolean): Promise<void> {
+  return Promise.race([until(ready), new Promise<void>((resolve) => setTimeout(resolve, ms))]);
+}
+
 /** A mark no write is given (SyncEngine's newMark has no "?"): any noted write is newer. */
 export const UNKNOWN_MARK = '?';
 
@@ -190,11 +201,14 @@ export class EditorSession {
 
   /**
    * Reads the stored song `id` to open it, with the version it opens, which the editor holds once
-   * it shows the song (hold); null when the device has no such song, or nobody is signed in.
+   * it shows the song (hold); null when the device has no such song, or nobody is signed in, or
+   * sync does not say in time on a device where nobody was (OPEN_WAIT_MS). The editor then opens the
+   * device's own copy, and should someone be signed in after all, that copy is given its version
+   * later, only while the device holds the very song the editor read (settle).
    */
   async open(id: string): Promise<OpenedSong | null> {
     if (!music.on) return null;
-    await until(sessionKnown);
+    await (music.signedOutBefore ? within(OPEN_WAIT_MS, sessionKnown) : until(sessionKnown));
     if (!music.on || !music.signedIn) return null;
     const part = await import('./editorSync.svelte');
     return part.openSong(id);
@@ -222,8 +236,8 @@ export class EditorSession {
     this.#shows(song.id);
     const { id } = song;
     if (!music.on || id === null) return;
-    if (music.sessionRead && !music.signedIn) this.read = song.serialize();
-    else void this.settle(id, true);
+    if (!music.signedIn) this.read = song.serialize();
+    if (music.signedIn || !sessionKnown()) void this.settle(id, true);
   }
 
   /**
@@ -315,7 +329,7 @@ export class EditorSession {
     await this.parts.stamp?.(song, serialized);
     const kept = await keptIfGone(song, serialized);
     if (kept === null) {
-      if (music.sessionRead && !music.signedIn) this.read = serialized;
+      if (!music.signedIn) this.read = serialized;
       return false;
     }
     this.added(song);

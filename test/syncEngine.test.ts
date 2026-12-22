@@ -8,6 +8,7 @@ import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
 import {MemoryReplaced} from '../src/lib/sync/replaced'
+import {missedWrites} from '../src/lib/sync/outsideMemory'
 import {SaveTurns} from '../src/lib/music/saveTurns'
 import {sameSong} from '../src/lib/sync/songFile'
 import {CHANGES_KEPT_DAYS, type MusicService} from '../src/lib/sync/service'
@@ -51,7 +52,7 @@ function world() {
     let now = 1_700_000_000_000
     const clock: SyncClock = {now: () => now, after: () => () => {}}
     const standIn = musicServiceStandIn(clock)
-    function device(options: {memory?: SyncMemory, service?: MusicService, refused?: SyncEngineParts['refused']} = {}) {
+    function device(options: {memory?: SyncMemory, service?: MusicService, refused?: SyncEngineParts['refused'], missed?: SyncEngineParts['missed']} = {}) {
         const memory = options.memory ?? inMemorySyncMemory()
         const library = inMemoryDevice()
         const lock = countedLock()
@@ -59,7 +60,7 @@ function world() {
         const tabs = inMemoryTabs()
         const tab = () => new SyncEngine({
             service: options.service ?? standIn.service, memory, device: library, lock, songLock, clock, tabs: tabs.channel(),
-            refused: options.refused,
+            refused: options.refused, missed: options.missed,
         })
         const engine = tab()
         return {
@@ -123,6 +124,76 @@ describe('the stand-in', () => {
         expect(await put(new File(['{}'], 's1.json.gz'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-compressed'}})
         expect(await put(new File([gzipSync(strToU8('{no'))], 's1.json.gz'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-json'}})
         expect(standIn.song('s1')).toBeNull()
+    })
+})
+
+describe('songs written while sync did not listen, as when its start failed', () => {
+    /** Two devices holding one song of the Account, the first of which then runs with no sync. */
+    async function apart() {
+        localStorage.clear()
+        const missed = missedWrites('missed-writes-test')
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const a = w.device({missed})
+        const b = w.device()
+        await a.engine.start()
+        await a.add('s1', 'Together', 'account')
+        await a.engine.syncNow()
+        await b.engine.start()
+        await b.engine.syncNow()
+        expect(await b.name('s1')).toBe('Together')
+        a.engine.stop()
+        /** The App's write with nothing listening (syncHooks.written). */
+        const writeAlone = async (name: string) => {
+            const song = await a.library.song('s1')
+            if (song === null) throw new Error('no song')
+            missed.note('s1', 'content')
+            await a.library.writeSong({...song, name})
+        }
+        return {...w, a, b, missed, writeAlone}
+    }
+
+    it('go to the Account from the next start', async () => {
+        const {a, b, missed, writeAlone} = await apart()
+        await writeAlone('Edited alone')
+        const next = a.tab()
+        await next.start()
+        expect(next.state.songs.get('s1')?.status).toBe('waiting')
+        expect(missed.all().size).toBe(0)
+        await next.syncNow()
+        await b.engine.syncNow()
+        expect(await b.name('s1')).toBe('Edited alone')
+    })
+
+    it('are never written over by a version another device sent meanwhile: the person picks', async () => {
+        const {a, b, writeAlone} = await apart()
+        await writeAlone('Edited alone')
+        await b.edit('s1', 'Edited on the other')
+        await b.engine.syncNow()
+        const next = a.tab()
+        await next.start()
+        await next.syncNow()
+        expect(await a.name('s1')).toBe('Edited alone')
+        expect(next.state.changedElsewhere).toEqual(['s1'])
+        expect((await next.heldVersion('s1'))?.name).toBe('Edited on the other')
+    })
+
+    it('are noted before an editor is told that sync runs, so that a song it opens then is saved into, not kept apart', async () => {
+        const {a, writeAlone} = await apart()
+        await writeAlone('Edited alone')
+        const next = a.tab()
+        const opening = new Promise<Awaited<ReturnType<SyncEngine['openSong']>>>(resolve => {
+            const stop = next.subscribe(() => {
+                if (!next.stateRead) return
+                queueMicrotask(() => stop())
+                resolve(next.openSong('s1'))
+            })
+        })
+        await next.start()
+        const opened = await opening
+        if (opened === null) throw new Error('no song')
+        const saved = await next.saveEdited({...opened.song, name: 'Edited again'}, opened.opened, copyName)
+        expect(saved.kind).toBe('saved')
     })
 })
 

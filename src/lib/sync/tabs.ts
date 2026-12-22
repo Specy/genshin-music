@@ -57,7 +57,7 @@ function publishedOf(message: unknown): string | null {
  * Android stops a hidden page (freezes it) and still runs its handler for each message; a read of
  * IndexedDB started there gets no answer and is never let go, and the next write to that store,
  * with every read after it, then waits in every other copy of the App until the stopped page is
- * closed (docs/bugs-backlog.md, "The Composer waits forever when the account start stalls").
+ * closed (docs/bugs-backlog.md, the Composer that waits forever).
  */
 function keptWhileHidden<T>(page: PageVisibility, heard: (told: T) => void) {
   const kept = new Set<T>();

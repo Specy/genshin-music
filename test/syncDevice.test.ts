@@ -12,8 +12,9 @@ import {SONG_FILE_MAX_BYTES} from '../src/lib/sync/service'
 import {MUSIC_SERVICE_ORIGIN, isMusicServiceAddress} from '../src/lib/sync/config'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
 import {FIRST_READ_SLOW_MS, FIRST_READ_STUCK_MS, watchFirstRead} from '../src/lib/sync/firstReadWatch'
+import {missedWrites} from '../src/lib/sync/outsideMemory'
 import {newSongRecord} from '../src/lib/sync/rules'
-import {listenToLibrary, syncHooks, type SyncListener} from '../src/lib/sync/hooks'
+import {listenToLibrary, noteMissedWrites, syncHooks, type SyncListener} from '../src/lib/sync/hooks'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {folderStore} from '../src/lib/stores/FoldersStore.svelte'
 import {browserDevice} from '../src/lib/sync/browserDevice'
@@ -22,7 +23,7 @@ import {inMemorySyncMemory} from '../src/lib/sync/memory'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {broadcastTabs, inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
 import {inMemoryDevice} from '../src/lib/sync/device'
-import {MemoryReplaced} from '../src/lib/sync/replaced'
+import {MemoryGivenUp, MemoryReplaced} from '../src/lib/sync/replaced'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
 import {Folder} from '../src/lib/core/Folder'
 import {_folderService} from '../src/lib/core/Services/FolderService'
@@ -431,6 +432,34 @@ describe('the device\'s memory of sync in IndexedDB', () => {
         expect(memory.waiting(started + 80_000)).toEqual(['open, held by another connection 80 s'])
     })
 
+    it('given up on, fails what waited and every later call, writes nothing late, and says once the database answers', async () => {
+        const name = `sync-memory-${Math.random()}`
+        const other = indexedDbSyncMemory(name)
+        await other.changeDevice(stored => ({...stored, endOwed: true}))
+        // Another connection keeps the device's record in a write that does not end.
+        const db = await new Promise<IDBDatabase>(resolve => {
+            const request = indexedDB.open(name)
+            request.onsuccess = () => resolve(request.result)
+        })
+        const holding = db.transaction('device', 'readwrite').objectStore('device')
+        let held = true
+        const again = () => { if (held) holding.get('nothing').onsuccess = again }
+        again()
+        const memory = indexedDbSyncMemory(name)
+        const changing = memory.changeDevice(stored => ({...stored, endOwed: false}))
+        const refused = expect(changing).rejects.toBeInstanceOf(MemoryGivenUp)
+        await vi.waitFor(() => expect(memory.waiting()).toEqual(['write device 0 s']))
+        const answered = vi.fn()
+        const answers = memory.giveUp().then(answered)
+        await refused
+        await expect(memory.device()).rejects.toBeInstanceOf(MemoryGivenUp)
+        expect(answered).not.toHaveBeenCalled()
+        held = false
+        await answers
+        expect((await other.device()).endOwed).toBe(true)
+        db.close()
+    })
+
     it('opens the database again when the browser closed the connection it held, and keeps reading and writing', async () => {
         // The connections the memory opens, so that the test can close them as a browser does.
         const connections: IDBDatabase[] = []
@@ -674,6 +703,39 @@ describe('what the stores tell sync', () => {
         stop()
         const id = await songsStore.addSong(buildComposedSong())
         expect(listener.songAdded).not.toHaveBeenCalled()
+        await songService.removeSong(id)
+    })
+})
+
+describe('the songs written while sync does not listen', () => {
+    beforeEach(() => localStorage.clear())
+    afterEach(() => noteMissedWrites(null))
+
+    it('are noted by ID where sync is meant to run, an edit over a rename, until sync noted them', async () => {
+        const missed = missedWrites('missed-writes-test')
+        noteMissedWrites(missed)
+        const song = buildComposedSong()
+        song.id = await songsStore.addSong(song)
+        const other = await songsStore.addSong(buildComposedSong())
+        expect(missed.all().size).toBe(0)
+        await songsStore.renameSong(song.id, 'Renamed')
+        await songsStore.renameSong(other, 'Renamed too')
+        expect([...missed.all()]).toEqual([[song.id, 'details'], [other, 'details']])
+        await songsStore.updateSong(song)
+        await songsStore.renameSong(song.id, 'Renamed again')
+        expect([...missed.all()]).toEqual([[song.id, 'content'], [other, 'details']])
+        missed.forget(song.id)
+        missed.forget(other)
+        expect(Object.keys(localStorage).filter(key => key.includes('missed'))).toEqual([])
+        await songService.removeSong(song.id)
+        await songService.removeSong(other)
+    })
+
+    it('are written, and not noted, where sync never runs', async () => {
+        const id = await songsStore.addSong(buildComposedSong())
+        await songsStore.renameSong(id, 'Renamed')
+        expect((await songService.getSongById(id))?.name).toBe('Renamed')
+        expect(Object.keys(localStorage).filter(key => key.includes('missed'))).toEqual([])
         await songService.removeSong(id)
     })
 })

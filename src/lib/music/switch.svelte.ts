@@ -7,9 +7,12 @@
  * importing this file costs no more than the answer:
  * what runs when it is on (./start.ts) is loaded behind a dynamic import.
  */
+import { APP_NAME } from '$core/legacyConfig';
 import { MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
+import { noteMissedWrites } from '$lib/sync/hooks';
+import { missedWrites } from '$lib/sync/outsideMemory';
 import type { MusicAppService } from './service';
-import { demoChosen } from './demoChoice';
+import { demoChosen, storageNameOf } from './demoChoice';
 
 export type MusicSource = 'service' | 'demo' | null;
 
@@ -98,6 +101,11 @@ class MusicSwitch {
    */
   sessionRead = $state(false);
   /**
+   * Whether nobody was signed in when sync last read who is, before this start (SyncStore says): an
+   * editor then waits only a moment for this start to read it.
+   */
+  signedOutBefore = false;
+  /**
    * Counts the changes of who is signed in on this device, by any way and heard from any tab, as
    * sync last said (heardSession): an answer asked for in one session is dropped in another, and a
    * question about a person's songs closes when it ends.
@@ -149,11 +157,13 @@ let stopRunning: (() => void) | null = null;
 /**
  * Starts accounts and sync when the switch is on, and answers whether it did: called when the App
  * opens. With the switch off it returns before anything is loaded, read or fetched; stopped before
- * it is done, it starts nothing more.
+ * it is done, it starts nothing more. From the first start on, a song written while sync does not
+ * listen is noted for the start that comes (outsideMemory.ts, missedWrites).
  */
 export async function startMusic(inputs: SwitchInputs = BROWSER): Promise<boolean> {
   const source = musicSourceOf(inputs);
   if (source === null) return false;
+  noteMissedWrites(missedWrites(storageNameOf(APP_NAME)));
   stopMusic();
   music.settled = false;
   const run = runs;

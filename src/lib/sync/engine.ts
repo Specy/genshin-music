@@ -92,6 +92,7 @@ import { songAsSent } from './serviceSong';
 import { serializedCopy } from '$core/Songs/songLibrary';
 import { inTabLock, type SyncLock, type TabChannel } from './tabs';
 import { MemoryReplaced } from './replaced';
+import type { MissedWrites } from './outsideMemory';
 import { span } from '$lib/telemetry';
 
 export interface SyncClock {
@@ -152,6 +153,8 @@ export interface SyncEngineParts {
     song: { readonly id: string; readonly name: string },
     refusal: SongRefusal
   ) => void;
+  /** The songs written on this device while sync did not listen: none, when left out. */
+  readonly missed?: Pick<MissedWrites, 'all' | 'forget'>;
 }
 
 /** What an interface reads of sync. A song absent from `songs` is a Local Song. */
@@ -474,6 +477,7 @@ export class SyncEngine {
   private readonly tabs: TabChannel | undefined;
   private readonly page: PageVisibility;
   private readonly refused: SyncEngineParts['refused'];
+  private readonly missed: SyncEngineParts['missed'];
   private current: SyncState = SIGNED_OUT_STATE;
   private readonly listeners = new Set<(state: SyncState) => void>();
   private cancelTimer: (() => void) | null = null;
@@ -519,6 +523,7 @@ export class SyncEngine {
     this.tabs = parts.tabs;
     this.page = parts.page ?? ALWAYS_SHOWN;
     this.refused = parts.refused;
+    this.missed = parts.missed;
   }
 
   get state(): SyncState {
@@ -533,7 +538,8 @@ export class SyncEngine {
   }
 
   /**
-   * Starts: hears the other tabs, follows the page, asks the service who is signed in, and syncs.
+   * Starts: hears the other tabs, follows the page, notes what was written without it, asks the
+   * service who is signed in, and syncs.
    * A device that knows nobody is signed in does not ask at each opening of the App, which was a
    * call to the service's Worker from every signed-out visitor at every page loaded: only when
    * `signInReturned` (the App opened at the return of a sign-in) or when it last heard so more than
@@ -543,14 +549,33 @@ export class SyncEngine {
     this.stopped = false;
     this.stopListening =
       this.tabs?.listen(() => {
-        void this.refreshState().then(() => this.device.refreshed());
+        this.refreshState().then(
+          () => this.device.refreshed(),
+          (error: unknown) => console.error('sync', error)
+        );
       }) ?? null;
     this.stopWatchingPage = this.page.onChange(() => this.pageChanged());
+    await this.noteMissed();
     await this.refreshState();
     // A return whose check does not come leaves the next start to ask again.
     if (signInReturned) await this.forgetSignedOutSeen();
     if (signInReturned || !(await this.knownSignedOut(SIGNED_OUT_CHECK_EVERY_MS)))
       await this.refreshSignIn();
+  }
+
+  /**
+   * Notes each write of a song made on this device while sync did not listen, as songWritten would
+   * have: an edit of a Synced Song waits to be sent, and meets a version that another device sent
+   * meanwhile as any edit does. Before the state is first read, so that no editor opens a song at a
+   * version that this then changes, and under no lock, which another tab could hold a start by.
+   */
+  private async noteMissed(): Promise<void> {
+    if (this.missed === undefined) return;
+    for (const [id, what] of this.missed.all()) {
+      await this.noteWrite(id, what === 'content', null);
+      await this.recordSaved(id);
+      this.missed.forget(id);
+    }
   }
 
   /**
@@ -1760,9 +1785,10 @@ export class SyncEngine {
   }
 
   /**
-   * Under the song lock, before the song is written: notes a write of the song `id` on the device,
-   * whoever makes it. `content`: whether more than its name and folder may change; `account`: when
-   * it is sync's, of a version taken from the Account, that version's name and folder.
+   * Under the song lock, before the song is written (noteMissed's was written before, with no lock):
+   * notes a write of the song `id` on the device, whoever makes it. `content`: whether more than its
+   * name and folder may change; `account`: when it is sync's, of a version taken from the Account,
+   * that version's name and folder.
    */
   private noteWrite(
     id: string,

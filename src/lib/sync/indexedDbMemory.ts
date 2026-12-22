@@ -16,7 +16,7 @@ import {
   type RecordChange,
   type SyncMemory,
 } from './memory';
-import { MemoryReplaced } from './replaced';
+import { MemoryGivenUp, MemoryReplaced } from './replaced';
 
 /**
  * The database's version. Every store is made in one step, at the first version a build for people
@@ -59,6 +59,21 @@ export interface WatchedMemory {
    * say what it waits on (./firstReadWatch.ts). `now` is the time to count from, Date.now's.
    */
   waiting(now?: number): string[];
+  /**
+   * Waits for the database no longer: what was asked of it, and every call from now on, fails with
+   * MemoryGivenUp, and a write not begun yet is not made. Resolves once the database has answered
+   * after all, for a new memory to be made.
+   */
+  giveUp(): Promise<void>;
+}
+
+/** Something asked of the database that has no answer yet. */
+interface Asked {
+  readonly what: string;
+  /** When it was asked. */
+  readonly since: number;
+  readonly answer: Promise<unknown>;
+  readonly fail: (reason: Error) => void;
 }
 
 export function indexedDbSyncMemory(
@@ -69,18 +84,21 @@ export function indexedDbSyncMemory(
   /** The connection `opened` gave, once it has: the one a close by the browser lets go of. */
   let connection: IDBDatabase | null = null;
   let replaced = false;
-  /** What was asked of the database and is not answered yet, with when it was asked (waiting). */
-  const asked = new Set<{ readonly what: string; readonly since: number }>();
+  let givenUp = false;
+  /** What was asked of the database and is not answered yet (waiting, giveUp). */
+  const asked = new Set<Asked>();
   /** Whether the open under way was told that another connection holds the database. */
   let held = false;
 
   /** `ask`, noted as `what` until the database answers it, well or not. */
   function noted<T>(what: string, ask: Promise<T>): Promise<T> {
-    const entry = { what, since: Date.now() };
-    asked.add(entry);
-    const answered = () => void asked.delete(entry);
-    ask.then(answered, answered);
-    return ask;
+    return new Promise((resolve, reject) => {
+      const entry: Asked = { what, since: Date.now(), answer: ask, fail: reject };
+      asked.add(entry);
+      const answered = () => void asked.delete(entry);
+      ask.then(answered, answered);
+      ask.then(resolve, reject);
+    });
   }
 
   function replace(): MemoryReplaced {
@@ -91,6 +109,7 @@ export function indexedDbSyncMemory(
 
   function open(): Promise<IDBDatabase> {
     if (replaced) return Promise.reject(replace());
+    if (givenUp) return Promise.reject(new MemoryGivenUp());
     opened ??= noted(
       'open',
       new Promise<IDBDatabase>((resolve, reject) => {
@@ -222,6 +241,7 @@ export function indexedDbSyncMemory(
           let next: T | undefined;
           const request = objects.get(key);
           request.onsuccess = () => {
+            if (givenUp) return changing.abort();
             next = changeOf(parse(request.result));
             if (next === undefined) objects.delete(key);
             else if (store === 'device') objects.put(next, key);
@@ -264,5 +284,12 @@ export function indexedDbSyncMemory(
         const step = what === 'open' && held ? 'open, held by another connection' : what;
         return `${step} ${Math.max(0, Math.round((now - since) / 1000))} s`;
       }),
+    async giveUp() {
+      givenUp = true;
+      const unanswered = [...asked];
+      for (const { fail } of unanswered) fail(new MemoryGivenUp());
+      await Promise.allSettled(unanswered.map(({ answer }) => answer));
+      connection?.close();
+    },
   };
 }

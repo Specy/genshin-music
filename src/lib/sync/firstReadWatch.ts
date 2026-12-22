@@ -2,11 +2,11 @@
  * Says what a start of sync waits on when it has not read the device's memory of sync after a
  * while. That read is the first thing a start does, of this device alone, and takes a moment; a
  * start whose read neither answers nor fails leaves the account row on "Loading…" and every editor
- * waiting to open or save a song (docs/bugs-backlog.md), and nothing else says why. It was seen on
+ * waiting to save a song (docs/bugs-backlog.md), and nothing else says why. It was seen on
  * a phone and not made to happen again, so the App says it itself the next time: what the memory
  * asked of the database and has no answer to, which of sync's locks are held (the start holds none
- * yet, so one held is another copy of the App at work), and whether the page is shown. Only said:
- * the start waits on as it did.
+ * yet, so one held is another copy of the App at work), and whether the page is shown. Only said
+ * here: whether the start waits on is SyncStore's to decide, which hears it.
  */
 
 /** A read that takes this long is no longer only slow. */

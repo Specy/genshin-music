@@ -1,9 +1,13 @@
 /**
  * What the app tells sync when a person changes a song or a folder. Inert until sync starts:
- * with no service configured, nothing listens and every song stays as it is.
+ * with no service configured, nothing listens and every song stays as it is. A write is never held by
+ * a sync that cannot answer: once a start gives up on its memory (MemoryGivenUp), the writes that
+ * waited for it are made as with nothing listening.
  */
 import type { AddedPlace, AddedSong, SongSeen } from './engine';
 import type { SongPlace } from './memory';
+import type { MissedWrites, Written } from './outsideMemory';
+import { MemoryGivenUp } from './replaced';
 
 export interface SyncListener {
   /** Answers where the song went, or null when nobody is signed in. */
@@ -49,6 +53,51 @@ export function listenToLibrary(next: SyncListener): () => void {
   return () => {
     if (listener === next) listener = null;
   };
+}
+
+let missed: Pick<MissedWrites, 'note'> | null = null;
+
+/**
+ * Keeps in `next` each write of a song made while nothing listens, for the start of sync that comes:
+ * called where sync is meant to run (src/lib/music/switch.svelte.ts). Null keeps none.
+ */
+export function noteMissedWrites(next: Pick<MissedWrites, 'note'> | null): void {
+  missed = next;
+}
+
+/** Runs `write`, a write of the song `id`, with sync not listening. */
+async function writeUnheard(
+  id: string,
+  write: () => Promise<unknown>,
+  what: Written
+): Promise<void> {
+  // Before the song, as sync's own mark of a write is.
+  missed?.note(id, what);
+  await write();
+}
+
+/**
+ * Runs `through`, a change that sync makes with `write` as one of its steps, and answers what it
+ * does; or, once sync gave up on its memory, `alone`, with `write` run as `unheard` runs it unless it
+ * had run already.
+ */
+async function unlessGivenUp<T>(
+  write: () => Promise<unknown>,
+  through: (write: () => Promise<unknown>) => Promise<T>,
+  unheard: (write: () => Promise<unknown>) => Promise<unknown>,
+  alone: T
+): Promise<T> {
+  let begun = false;
+  try {
+    return await through(() => {
+      begun = true;
+      return write();
+    });
+  } catch (error) {
+    if (!(error instanceof MemoryGivenUp)) throw error;
+    if (!begun) await unheard(write);
+    return alone;
+  }
 }
 
 function tell(task: (to: SyncListener) => Promise<void>): void {
@@ -98,16 +147,16 @@ export const syncHooks = {
    * sync's own writes of songs wait for, so that neither writes over the other unseen. With
    * nothing listening, it is only `write`, as before sync.
    */
-  written: async (
-    id: string,
-    write: () => Promise<unknown>,
-    what: 'content' | 'details'
-  ): Promise<void> => {
-    if (listener === null) {
-      await write();
-      return;
-    }
-    await listener.songWritten(id, write, what === 'content');
+  written: async (id: string, write: () => Promise<unknown>, what: Written): Promise<void> => {
+    const to = listener;
+    const unheard = (writing: () => Promise<unknown>) => writeUnheard(id, writing, what);
+    if (to === null) return unheard(write);
+    await unlessGivenUp(
+      write,
+      (writing) => to.songWritten(id, writing, what === 'content'),
+      unheard,
+      undefined
+    );
   },
   /**
    * Runs `write`, the App's write of what the song `id` remembers of the Song Library (publishing
@@ -117,11 +166,13 @@ export const syncHooks = {
    * person picks a version (src/lib/music/songGuard.ts). With nothing listening, it is only `write`.
    */
   remembering: async (id: string, write: () => Promise<unknown>): Promise<boolean> => {
-    if (listener === null) {
-      await write();
+    const to = listener;
+    const unheard = (writing: () => Promise<unknown>) => writeUnheard(id, writing, 'details');
+    if (to === null) {
+      await unheard(write);
       return true;
     }
-    return listener.songRemembering(id, write);
+    return unlessGivenUp(write, (writing) => to.songRemembering(id, writing), unheard, true);
   },
   /**
    * The song `id` as it is now, before the person is asked about a change to it (removing,
@@ -146,14 +197,23 @@ export const syncHooks = {
     id: string,
     seen: SongSeen | null,
     write: () => Promise<unknown>,
-    what: 'content' | 'details' = 'content'
+    what: Written = 'content'
   ): Promise<{ readonly written: boolean; readonly seen: SongSeen | null }> => {
-    if (listener === null || seen === null) {
-      await write();
+    const to = listener;
+    const unheard = (writing: () => Promise<unknown>) => writeUnheard(id, writing, what);
+    if (to === null || seen === null) {
+      await unheard(write);
       return { written: true, seen: null };
     }
-    const now = await listener.replaceUnchanged(id, seen, write, what === 'content');
-    return { written: now !== null, seen: now };
+    return unlessGivenUp(
+      write,
+      async (writing) => {
+        const now = await to.replaceUnchanged(id, seen, writing, what === 'content');
+        return { written: now !== null, seen: now };
+      },
+      unheard,
+      { written: true, seen: null }
+    );
   },
   /**
    * Runs `remove`, the person's deletion of the song `id`, and tells sync, as one step with its
@@ -165,22 +225,34 @@ export const syncHooks = {
     seen: SongSeen | null,
     remove: () => Promise<unknown>
   ): Promise<'removed' | 'changed'> => {
-    if (listener === null) {
+    const to = listener;
+    if (to === null) {
       await remove();
       return 'removed';
     }
-    return listener.songRemoving(id, remove, seen ?? undefined);
+    return unlessGivenUp<'removed' | 'changed'>(
+      remove,
+      (removing) => to.songRemoving(id, removing, seen ?? undefined),
+      (removing) => removing(),
+      'removed'
+    );
   },
   /**
    * Runs `clear`, the person's deletion of every song on the device, as one step with sync's writes
    * of songs, and tells sync. With nothing listening, it is only `clear`, as before sync.
    */
   clearing: async (clear: () => Promise<unknown>): Promise<void> => {
-    if (listener === null) {
+    const to = listener;
+    if (to === null) {
       await clear();
       return;
     }
-    await listener.songsCleared(clear);
+    await unlessGivenUp(
+      clear,
+      (clearing) => to.songsCleared(clearing),
+      (clearing) => clearing(),
+      undefined
+    );
   },
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),
   folderRemoved: (id: string) => tell((to) => to.folderRemoved(id)),
