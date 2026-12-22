@@ -51,12 +51,13 @@ describe('the demo', () => {
         expect(engine.state.songs.get(demoId)?.status).toBe('up-to-date')
         signedIn.stopMusic()
 
-        // A reload: the demo forgot what its Account held. Signing out takes the demo's song off
-        // the demo's library, as a real sign-out takes an Account's songs off a device.
+        // A reload: the demo forgot what its Account held, as a service put back to an earlier time
+        // does. Its song, which the Account no longer names, stays in the demo's library as a song
+        // only on this device, and a sign-out leaves it there.
         const reloaded = await pageLoad('/')
         expect(await reloaded.startMusic()).toBe(true)
         expect(await reloaded.accountStore.signOut()).toEqual({kind: 'signed-out', kept: []})
-        expect(await reloaded.songService.getSongById(demoId)).toBeNull()
+        expect((await reloaded.songService.getSongs()).map(song => song.id)).toEqual([demoId])
         reloaded.stopMusic()
 
         // The demo turned off: the real library is as it was, and real sync never ran.
