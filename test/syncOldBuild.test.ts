@@ -199,6 +199,20 @@ describe('a song edited by a build that tells sync nothing while something here 
         expect(standIn.song('one')?.song?.bpm).toBe(77)
     })
 
+    it('keeps an editor\'s save in the song when that build only opened and saved it, or renamed it', async () => {
+        for (const change of [{}, {name: 'Renamed there'}]) {
+            const {a} = await world()
+            const opened = await a.engine.openSong('one')
+            if (opened === null) throw new Error('no song')
+            const first = await a.engine.saveEdited({...opened.song, bpm: 98}, opened.opened, copyName)
+            await a.oldBuildSaves('one', change)
+            const saved = await a.engine.saveEdited({...opened.song, bpm: 99}, first.opened, copyName)
+            expect(saved.kind).toBe('saved')
+            expect((await a.library.songs()).map(song => song.bpm)).toEqual([99])
+            expect((await a.song('one')).name).toBe(change.name ?? opened.song.name)
+        }
+    })
+
     it('does not hold the edit beside an editor\'s save as if it were the Account\'s version', async () => {
         const {a, b} = await world()
         const opened = await a.engine.openSong('one')

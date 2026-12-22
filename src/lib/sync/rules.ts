@@ -31,7 +31,7 @@ import {
   type SongChange,
   type SongVersion,
 } from './service';
-import { sameContent, sameSong } from './songFile';
+import { sameContent, sameSong, songEditKey } from './songFile';
 import { readSongLibrary } from '$core/Songs/songLibrary';
 
 /**
@@ -533,8 +533,8 @@ export function openedVersion(
 
 /**
  * Whether the song's content was written since an editor opened it at `opened`, by anyone: its
- * mark moved, or the device holds (`deviceSong`) another content than the editor opened, written by
- * what notes no mark.
+ * mark moved, or the device holds (`deviceSong`) another content than the editor opened, edited by a
+ * build that notes no mark (songEditKey: a song it only opened and saved is not edited).
  */
 export function contentSince(
   opened: OpenedVersion,
@@ -543,7 +543,8 @@ export function contentSince(
 ): boolean {
   if ((writes?.content ?? null) !== opened.content) return true;
   if (deviceSong === null) return false;
-  return opened.base === null || !sameContent(opened.base, deviceSong);
+  const edit = (song: SerializedSong) => songEditKey({ ...song, name: '', folderId: null });
+  return opened.base === null || edit(opened.base) !== edit(deviceSong);
 }
 
 /**
