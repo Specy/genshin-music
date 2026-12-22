@@ -1,5 +1,6 @@
 import {
   createEvents,
+  EVENTS_PATH,
   type EventContext,
   type Events,
   type EventsOptions,
@@ -20,6 +21,8 @@ export interface CollectorSinkOptions {
   readonly context: () => EventContext;
   /** The device ID, only once the person agreed (./consent.svelte.ts). */
   readonly device: () => string | null;
+  /** Whether Usage Events may be sent now (./usageCounts.svelte.ts). */
+  readonly counting: () => boolean;
   /** Replaces the browser's fetch and its page events, for tests. */
   readonly testing?: Pick<
     EventsOptions<EventName, MarkName>,
@@ -32,27 +35,37 @@ export interface CollectorSinkOptions {
  * (one request per 30 s at most while the page is shown, the rest at once as it hides), holds the
  * visit's ID in memory, numbers the events, keeps the trail for reports (the events, the App's marks
  * and its own of the page and the network, each with how long before) and backs off when refused.
- * It sends for everyone: the visit is not personal data under specy-services' amended ADR 0012; the
- * device ID only goes once the person agreed. Silent on every failure.
+ * It sends for everyone who has not turned the usage counts off: the visit is not personal data under
+ * specy-services' amended ADR 0012; the device ID only goes once the person agreed. Silent on every
+ * failure.
+ *
+ * With the usage counts off, an event is only a step of the trail, and the events that waited are
+ * dropped as they would leave. Reports go on, so the client's own switch, which stops them too, is
+ * not used.
  */
 export function collectorSink(options: CollectorSinkOptions): {
   sink: TelemetrySink;
   reporter: Reporter;
 } {
-  const events: Events<EventName, MarkName> = createEvents({
+  const { fetch: send = (url: string, init: RequestInit) => fetch(url, init), ...testing } =
+    options.testing ?? {};
+  const events: Events<EventName, MarkName | EventName> = createEvents({
     collector: options.collector,
     build: options.build,
     names: EVENT_NAMES,
-    marks: MARK_NAMES,
+    marks: [...MARK_NAMES, ...EVENT_NAMES],
     screen: options.screen,
     context: options.context,
     device: options.device,
-    ...options.testing,
+    ...testing,
+    fetch: (url, init) =>
+      url.endsWith(EVENTS_PATH) && !options.counting() ? Promise.resolve(null) : send(url, init),
   });
   return {
     sink: {
       send({ name, ...extra }) {
-        events.count(name, extra);
+        if (options.counting()) events.count(name, extra);
+        else events.mark(name);
       },
       mark(name, detail) {
         events.mark(name, detail);

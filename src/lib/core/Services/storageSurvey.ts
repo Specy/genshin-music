@@ -11,10 +11,11 @@
 //   up quietly on any error. A run that fails is tried again at a later start, up to
 //   SURVEY_TRIES_MAX starts in all, so a library that always fails cannot rerun forever.
 // - It sends through `emit()`, so it follows the person's telemetry answer as every Usage Event
-//   does: the Collector takes events from everyone (they carry the visit, not the person) and the
-//   device ID only goes with consent (ADR-0022, $lib/telemetry/consent.svelte.ts). It needs nothing
-//   more than that. A build with no Collector has nowhere to send it to: then it does not run, and
-//   waits for a start that has one.
+//   does: the Collector takes events from everyone who has not turned the usage counts off (they
+//   carry the visit, not the person) and the device ID only goes with consent (ADR-0022,
+//   $lib/telemetry/consent.svelte.ts). It needs nothing more than that. With the counts off, or in a
+//   build with no Collector, there is nowhere to send it to: then it does not run, and waits for a
+//   start that has one.
 //
 // It lives outside ./Database because it reads songs with `parseSong`, which knows the game.
 import {APP_NAME} from "$core/legacyConfig"
@@ -23,6 +24,7 @@ import {storageNameOf} from "$lib/music/demoChoice"
 import {gamesMeta} from "$lib/games/registry"
 import {emit, eventWord, type EventExtra, type EventName} from "$lib/telemetry"
 import {COLLECTOR_ORIGIN} from "$lib/telemetry/config"
+import {usageCounts} from "$lib/telemetry/usageCounts.svelte"
 import {ComposedSong} from "../Songs/ComposedSong.svelte"
 import {RecordedSong} from "../Songs/RecordedSong"
 import {VsrgSong} from "../Songs/VsrgSong.svelte"
@@ -365,7 +367,7 @@ export type RunSurveyOptions = SurveyOptions & {
     context: SurveyContext
     /** Where the flag is kept; null when the browser refuses storage, and then it never runs. */
     storage: SurveyStorage | null
-    /** Whether there is a Collector to send to now. */
+    /** Whether there is a Collector to send to now, and the usage counts are on. */
     canSend: () => boolean
     send: (name: EventName, extra: EventExtra) => void
 }
@@ -548,7 +550,7 @@ export function scheduleStorageSurvey(): () => void {
                     parse: song => songService.parseSong(song),
                 },
                 storage,
-                canSend: () => COLLECTOR_ORIGIN !== "",
+                canSend: () => COLLECTOR_ORIGIN !== "" && usageCounts.allowed(),
                 send: emit,
                 pause,
             }), () => {})

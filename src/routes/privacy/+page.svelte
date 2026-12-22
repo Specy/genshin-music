@@ -15,8 +15,10 @@
   import { ACCOUNTS_ORIGIN } from '$lib/sync/config';
   import { documentTitle } from '$lib/seo';
   import { ANSWER_KEPT_MONTHS } from '$lib/telemetry/answerExpiry';
+  import { usageCounts } from '$lib/telemetry/usageCounts.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import RememberDeviceSwitch from './RememberDeviceSwitch.svelte';
+  import UsageCountsSwitch from './UsageCountsSwitch.svelte';
 
   const appName = game.meta.title;
   const accountsAvailable = $derived(music.on || musicComing());
@@ -43,26 +45,10 @@
       {@render contact()}. <a href="#delete-data">How to delete your data</a>
     </p>
 
-    <h2>Remember this device</h2>
-    <p>
-      This is off by default. If you turn it on, the app adds a random ID to usage events so we can
-      count return visits from this browser. Turning it off deletes the ID from this browser. After {ANSWER_KEPT_MONTHS}
-      months, the app turns it off automatically.
-    </p>
-    <label class="choice" for="remember-device">
-      <span>Remember this device</span>
-      <RememberDeviceSwitch />
-    </label>
-
     <h2>What the app sends automatically</h2>
     <p>
       The app may send us usage events and error reports even if you’re signed out or have optional
       analytics turned off. We store them with Cloudflare.
-    </p>
-    <p>
-      Usage events tell us which screens you open and what you do, like playing a song. A random ID
-      groups events from one visit. We keep individual events for up to three months, and may keep
-      anonymous summary totals longer.
     </p>
     <p>
       To fix problems, we receive error messages, recent actions and browser details. We keep
@@ -71,6 +57,38 @@
       last report.
       <AppLink href={`${LEGAL_MUSIC_PRIVACY}#diagnostics`}>What error reports include</AppLink>
     </p>
+
+    <h2>Send usage counts</h2>
+    <p>
+      Usage events tell us which screens you open and what you do, like playing a song. A random ID
+      groups events from one visit. We keep individual events for up to three months, and may keep
+      anonymous summary totals longer.
+    </p>
+    <p>
+      This is on by default. Turn it off to stop sending usage events from this browser. The app
+      still sends error reports so we can fix problems.
+    </p>
+    <label class="choice" for="usage-counts">
+      <span>Send usage counts</span>
+      <UsageCountsSwitch />
+    </label>
+    {#if usageCounts.unsaved}
+      <p role="status">
+        Your browser couldn’t save this choice. It applies until you close or reload this page.
+      </p>
+    {/if}
+
+    <h2>Remember this device</h2>
+    <p>
+      This is off by default. If you turn it on, the app adds a random ID to usage events so we can
+      count return visits from this browser. Turning it off deletes the ID from this browser. After {ANSWER_KEPT_MONTHS}
+      months, the app turns it off automatically. It works only while Send usage counts is on. If you
+      turn off Send usage counts, the app turns this off too.
+    </p>
+    <label class="choice" for="remember-device">
+      <span>Remember this device</span>
+      <RememberDeviceSwitch />
+    </label>
 
     <h2>Feedback and help</h2>
     <p>

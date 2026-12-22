@@ -10,6 +10,7 @@ import { telemetryConsent } from './consent.svelte';
 import { readContext } from './context';
 import { devSink } from './devSink';
 import { currentScreen, ScreenFollower, setCurrentScreen } from './screen';
+import { usageCounts } from './usageCounts.svelte';
 import { watchWebVitals } from './webVitals';
 import { appStartKind, followRestores } from '$lib/appStart';
 
@@ -27,6 +28,10 @@ export function screenNavigated(routeId: string | null, path: string): void {
 /** Starts telemetry in the browser; gives back what stops it. */
 export function startTelemetry(): () => void {
   const stopConsent = telemetryConsent.watch();
+  // Turned off in another tab: what waits here is dropped.
+  const stopCounts = usageCounts.watch((on) => {
+    if (!on) flush();
+  });
   // Measured from now; emitted once, as the page first hides (./webVitals.ts).
   const vitals = watchWebVitals(emit);
 
@@ -55,6 +60,7 @@ export function startTelemetry(): () => void {
       screen: currentScreen,
       context: readContext,
       device: () => telemetryConsent.device(),
+      counting: () => usageCounts.allowed(),
     });
     sinks.push(collector.sink);
     reporter = collector.reporter;
@@ -76,6 +82,7 @@ export function startTelemetry(): () => void {
   return () => {
     stopRestores();
     stopConsent();
+    stopCounts();
     document.removeEventListener('visibilitychange', onHidden);
     document.removeEventListener('visibilitychange', onShown);
     window.removeEventListener('pagehide', onPageHide);

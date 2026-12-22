@@ -8,10 +8,11 @@
  * - `mark(name, detail?)` notes a step for the trail an Error Report carries (./catalog/marks.ts):
  *   something that helps read a failure. Nothing is counted or sent for it.
  * - `setConsent(state)` keeps the person's answer, which decides the device ID (./consent.svelte.ts).
+ * - `setUsageCounts(on)` keeps whether this browser sends Usage Events at all (./usageCounts.svelte.ts).
  *
  * Where events go is decided once, as the App's shell starts (./start.ts adds the sinks): the
- * Collector for everyone when an address is configured, and the console in development. A caller
- * never knows which.
+ * Collector when an address is configured, for everyone who has not turned the usage counts off,
+ * and the console in development. A caller never knows which.
  *
  * What is counted by itself (each documented where it lives):
  * - surfaces and tabs: ./surfaces.ts, through closesOnBack.svelte.ts (every surface named by its
@@ -29,6 +30,7 @@ import type { EventName } from './catalog';
 import type { MarkName } from './catalog/marks';
 import { telemetryConsent, type Consent } from './consent.svelte';
 import type { EventExtra, TelemetryEvent, TelemetrySink } from './sink';
+import { usageCounts } from './usageCounts.svelte';
 
 export type { EventName } from './catalog';
 export type { MarkName } from './catalog/marks';
@@ -117,7 +119,18 @@ export function setConsent(next: Consent): void {
   each((sink) => sink.consent?.(next));
 }
 
-/** Sends what the sinks hold now: the page is about to hide or close. */
+/**
+ * Keeps whether this browser sends Usage Events. Off, what waits is dropped (a flush with the counts
+ * off sends nothing, ./collectorSink.ts), and the device ID, which only goes with them, is deleted.
+ */
+export function setUsageCounts(on: boolean): void {
+  usageCounts.set(on);
+  if (on) return;
+  flush();
+  if (telemetryConsent.state === 'granted') setConsent('denied');
+}
+
+/** Sends what the sinks hold now, or drops it where the usage counts are off. */
 export function flush(): void {
   each((sink) => sink.flush?.());
 }

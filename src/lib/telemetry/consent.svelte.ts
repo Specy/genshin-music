@@ -13,13 +13,16 @@
  * - `unknown`: not asked yet, or asked too long ago. Nothing is kept.
  *
  * What everyone sends, whatever the answer, is the visit: an ID held in memory only, by the
- * Collector's client.
+ * Collector's client. It goes with the Usage Events, which have a switch of their own
+ * (./usageCounts.svelte.ts); turning them off turns this answer to `denied`, as the device ID has
+ * no other use.
  *
  * Kept in localStorage under the game's storage prefix, as every other preference. Every read and
  * write is guarded: an unconfirmed grant never sends a device ID.
  */
 import { GAME_IDENTITY } from '$game/identity';
 import { answerExpiresAt } from './answerExpiry';
+import { followStoredChoice } from './storedChoice';
 
 export { ANSWER_KEPT_MONTHS, answerExpiresAt } from './answerExpiry';
 
@@ -132,24 +135,9 @@ class TelemetryConsent {
     return this.#stored?.state === 'granted' ? this.#stored.device : null;
   }
 
-  /** Read the latest answer even when a queued storage event carries an older one. */
+  /** Follows the answer given in another tab. */
   watch(): () => void {
-    const refresh = () => this.load();
-    const changed = (event: StorageEvent) => {
-      if (event.key === CONSENT_KEY || event.key === null) refresh();
-    };
-    const shown = () => {
-      if (document.visibilityState === 'visible') refresh();
-    };
-    refresh();
-    window.addEventListener('storage', changed);
-    window.addEventListener('pageshow', refresh);
-    document.addEventListener('visibilitychange', shown);
-    return () => {
-      window.removeEventListener('storage', changed);
-      window.removeEventListener('pageshow', refresh);
-      document.removeEventListener('visibilitychange', shown);
-    };
+    return followStoredChoice(CONSENT_KEY, () => this.load());
   }
 }
 

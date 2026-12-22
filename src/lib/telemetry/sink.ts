@@ -29,7 +29,7 @@ export interface TelemetrySink {
   mark?(name: MarkName, detail?: string): void;
   /** The person's answer about telemetry, once as the sink is added and again whenever it changes. */
   consent?(consent: Consent): void;
-  /** Sends what waits now: the page is about to hide or close. */
+  /** Sends what waits now, as the page is about to hide or close; with the usage counts off, drops it. */
   flush?(): void;
   /** The sink is removed. */
   stop?(): void;

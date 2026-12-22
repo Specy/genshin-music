@@ -26,10 +26,12 @@ it('keeps the deletion instructions, Music policies and device choice available 
         music.service = musicAppStandIn({clock: Date, game: 'genshin'}).service
         flushSync()
         expect(target.querySelector('.privacy-notice a[href="/account#account-data"]')).not.toBeNull()
-        const checkboxes = target.querySelectorAll<HTMLInputElement>('.choice input[type="checkbox"]')
-        expect(checkboxes).toHaveLength(1)
-        const device = checkboxes[0]
-        if (!device) throw new Error('Missing remember-device choice')
+        const choices = [...target.querySelectorAll<HTMLLabelElement>('.choice')]
+        // The Hub's Music Privacy Policy names both switches by these labels.
+        expect(choices.map(choice => choice.textContent?.trim())).toEqual(['Send usage counts', 'Remember this device'])
+        const [counts, device] = choices.map(choice => choice.control)
+        if (!(counts instanceof HTMLInputElement) || !(device instanceof HTMLInputElement)) throw new Error('Missing choice')
+        expect(counts.checked).toBe(true)
         expect(device.checked).toBe(false)
         device.click()
         flushSync()

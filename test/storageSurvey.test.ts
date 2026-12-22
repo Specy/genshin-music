@@ -415,6 +415,7 @@ describe('the events', () => {
             screen: () => 'home',
             context: () => ({game: 'genshin'}),
             device: () => null,
+            counting: () => true,
             testing: {
                 fetch: async (_url, init) => {
                     posts.push(JSON.parse(String(init.body)))
