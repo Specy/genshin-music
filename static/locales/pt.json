@@ -304,7 +304,7 @@
     "memory_persisted": "Armazenamento persistente",
     "memory_not_persisted": "Armazenamento não persistente",
     "memory_persisted_description": " Seus dados estão persistidos no navegador, o navegador não deve excluí-los automaticamente.\n                            Sempre certifique-se de fazer backup às vezes, especialmente quando não for usar o aplicativo\n                            por um longo tempo",
-    "memory_not_persisted_description": "O navegador não permitiu armazenar dados de forma persistente, pode acontecer de você perder\n                            dados\n                            quando o cache é limpo automaticamente. Para obter armazenamento persistente, adicione o aplicativo à tela\n                            inicial.\n                            Se ainda não funcionar, faça backup frequentemente",
+    "memory_not_persisted_description": "O navegador pode apagar suas músicas quando o espaço estiver acabando. Adicione o aplicativo à tela inicial ou faça um backup.",
     "props": {
       "composer_bpm": "Tempo (BPM)",
       "composer_bpm_description": "Batidas por minuto, a velocidade da música. Normalmente, o BPM dentro do aplicativo deve ser 4 vezes o BPM da música que você está tentando compor",
@@ -2336,7 +2336,7 @@
     "preset_name_taken": "Nome de predefinição já usado",
     "backup_reminder": "Hora de fazer backup",
     "storage_persisted": "Armazenamento persistente ativado",
-    "storage_not_persisted": "Armazenamento persistente não ativado",
+    "storage_not_persisted": "Proteja suas músicas",
     "folder_imported": "Pasta importada",
     "folder_not_imported": "Pasta não importada",
     "theme_imported": "Tema importado",

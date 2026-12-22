@@ -296,7 +296,7 @@
     "memory_persisted": "Penyimpanan dipertahankan",
     "memory_not_persisted": "Penyimpanan tidak dipertahankan",
     "memory_persisted_description": " Data Anda akan tersimpan di browser, browser tidak akan secara otomatis menghapusnya.\n                            Selalu pastikan untuk mengunduh cadangan sesekali, terutama ketika Anda tidak akan menggunakan aplikasi\n                            untuk waktu yang lama",
-    "memory_not_persisted_description": "Browser tidak memungkinkan untuk menyimpan data secara persisten, mungkin saja Anda akan kehilangan\n                            data\n                            ketika cache dihapus secara otomatis. Untuk mendapatkan penyimpanan yang persisten, tambahkan aplikasi ke halaman\n                            beranda.\n                            Jika masih tidak berhasil, pastikan Anda melakukan pencadangan sesering mungkin",
+    "memory_not_persisted_description": "Browser Anda dapat menghapus lagu saat ruang penyimpanan hampir habis. Tambahkan aplikasi ke layar utama atau buat cadangan.",
     "select_language": "Pilih Bahasa",
     "props": {
       "composer_bpm": "Tempo (BPM)",
@@ -2274,7 +2274,7 @@
     "preset_name_taken": "Nama preset sudah dipakai",
     "backup_reminder": "Saatnya mencadangkan",
     "storage_persisted": "Penyimpanan persisten aktif",
-    "storage_not_persisted": "Penyimpanan persisten belum diatur",
+    "storage_not_persisted": "Jaga lagu Anda tetap aman",
     "folder_imported": "Folder diimpor",
     "folder_not_imported": "Folder gagal diimpor",
     "theme_imported": "Tema diimpor",

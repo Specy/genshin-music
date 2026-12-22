@@ -32,6 +32,7 @@
   import { whenStorageNotKept } from '$core/Services/Database/keepStorage';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { isLandscapeOnlyPath } from './landscapeOnlyRoutes';
+  import { REMINDER_EVERY_MS, rememberStorageNotKept, sayStorageNotKept } from './storageNotice';
   import { sayUpdated } from './updateNotice';
   import { browserFullscreen } from './browserFullscreen.svelte';
   import IconExpand from '~icons/fa6-solid/expand';
@@ -52,6 +53,8 @@
   // and it shows only upright, which is almost always a phone or a tablet, so the phone's picture
   // and words are the ones to draw first. A tall desktop window swaps to its own once mounted.
   let isOnMobile = $state(true);
+  /** Whether this start reminds to back up: one reminder about the songs at a start is enough. */
+  let backupDue = false;
   // The rotate screen's install button points at the add-to-home-screen guide where the browser
   // has no install prompt to offer (PwaStore's wantsInstallGuide). Browser only, so set on mount.
   let showInstallGuide = $state(false);
@@ -150,22 +153,15 @@
     homeStore.setState({
       hasPersistentStorage: Boolean(navigator.storage && navigator.storage.persist),
     });
-    // Said once per page load, when asking to keep the storage was refused and there are songs.
-    whenStorageNotKept(() =>
-      logger.warn(
-        t('toast:storage_not_persisted'),
-        t('settings:memory_not_persisted_description').replace(/\s+/g, ' ').trim()
-      )
-    );
+    // Asking to keep the storage was refused and there are songs: said at a later start (checkUpdate).
+    whenStorageNotKept(rememberStorageNotKept);
     isOnMobile = 'ontouchstart' in window || isMobile();
     showInstallGuide = wantsInstallGuide();
     offerLandscape = browserFullscreen.available();
     linkServices();
-    const shouldShowBackupWarning = settingsService.shouldShowBackupWarning(
-      1000 * 60 * 60 * 24 * 7 * 3
-    ); //3 weeks
+    backupDue = settingsService.shouldShowBackupWarning(REMINDER_EVERY_MS);
     // Not for a person whose songs are all in their account, once the switch says who that is.
-    if (shouldShowBackupWarning)
+    if (backupDue)
       remindToBackUp(() => {
         logger.warn(t('toast:backup_reminder'), t('logs:suggest_backup'));
         settingsService.setLastBackupWarningTime(Date.now());
@@ -258,6 +254,8 @@
         sayUpdated(APP_VERSION);
         localStorage.setItem(APP_NAME + '_repeat_update_notice', 'false');
         localStorage.setItem(APP_NAME + '_Version', APP_VERSION);
+      } else if (!backupDue) {
+        await sayStorageNotKept();
       }
     }
 

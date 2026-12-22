@@ -296,7 +296,7 @@
     "memory_persisted": "存储被持久化",
     "memory_not_persisted": "存储未持久化",
     "memory_persisted_description": "您的数据保留在浏览器中，浏览器不应自动清除它。始终确保时常下载备份，尤其是当您长时间不使用该应用程序的情况下。",
-    "memory_not_persisted_description": "浏览器不允许持久存储数据，当缓存自动清除时，可能会丢失数据。要获得持久存储，请将应用程序添加到主屏幕。如果仍然不起作用，请确保经常进行备份。",
+    "memory_not_persisted_description": "存储空间不足时，浏览器可能会删除您的歌曲。请将应用添加到主屏幕，或进行备份。",
     "select_language": "语言选择",
     "props": {
       "composer_bpm": "速度（BPM）",
@@ -2274,7 +2274,7 @@
     "preset_name_taken": "预设名称已被使用",
     "backup_reminder": "该备份了",
     "storage_persisted": "持久存储已开启",
-    "storage_not_persisted": "持久存储未设置",
+    "storage_not_persisted": "保护好您的歌曲",
     "folder_imported": "文件夹已导入",
     "folder_not_imported": "文件夹未导入",
     "theme_imported": "主题已导入",

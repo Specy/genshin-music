@@ -304,7 +304,7 @@
     "memory_persisted": "El almacenamiento es persistente",
     "memory_not_persisted": "El almacenamiento no es persistente",
     "memory_persisted_description": "Tus datos se conservan en el navegador y no deberían borrarse automáticamente. Aun así, descarga una copia de seguridad de vez en cuando, sobre todo si no vas a usar la aplicación durante mucho tiempo.",
-    "memory_not_persisted_description": "El navegador no ha permitido almacenar los datos de forma persistente, por lo que podrías perderlos cuando se borre la caché automáticamente. Para conseguir almacenamiento persistente, añade la aplicación a la pantalla de inicio. Si aun así no funciona, haz copias de seguridad con frecuencia.",
+    "memory_not_persisted_description": "El navegador podría borrar tus canciones si queda poco espacio. Añade la aplicación a la pantalla de inicio o haz una copia de seguridad.",
     "props": {
       "composer_bpm": "Tempo (BPM)",
       "composer_bpm_description": "Pulsaciones por minuto, es decir, la velocidad de la canción. Normalmente, los BPM de la aplicación deben ser cuatro veces los de la canción que intentas componer.",
@@ -2336,7 +2336,7 @@
     "preset_name_taken": "Nombre de configuración en uso",
     "backup_reminder": "Hora de una copia de seguridad",
     "storage_persisted": "Almacenamiento persistente activado",
-    "storage_not_persisted": "Almacenamiento persistente no activado",
+    "storage_not_persisted": "Protege tus canciones",
     "folder_imported": "Carpeta importada",
     "folder_not_imported": "Carpeta no importada",
     "theme_imported": "Tema importado",

@@ -308,7 +308,7 @@
     "memory_persisted": "Данные в постоянном хранилище",
     "memory_not_persisted": "Данные не в постоянном хранилище",
     "memory_persisted_description": " Your data is persisted in the browser, the browser should not automatically clear it.\n                            Always make sure to download a backup sometimes, especially when you will not use the app\n                            for a long time",
-    "memory_not_persisted_description": "The browser didn't allow to store data persistently, it might happen that you will lose\n                            data\n                            when cache is automatically cleared. To get persistent storage, add the app to the home\n                            screen.\n                            If that still doesn't work, make sure you do a backup often",
+    "memory_not_persisted_description": "Браузер может удалить ваши мелодии, когда места станет мало. Добавьте приложение на главный экран или сделайте резервную копию.",
     "props": {
       "composer_bpm": "Темп (BPM)",
       "composer_bpm_description": "Удары в минуту — это скорость песни. Обычно BPM в приложении должен быть в 4 раза больше BPM песни, которую вы пытаетесь создаете",
@@ -2367,7 +2367,7 @@
     "preset_name_taken": "Имя пресета уже занято",
     "backup_reminder": "Сделайте резервную копию",
     "storage_persisted": "Хранилище стало постоянным",
-    "storage_not_persisted": "Хранилище не постоянное",
+    "storage_not_persisted": "Сохраните свои мелодии",
     "folder_imported": "Папка импортирована",
     "folder_not_imported": "Папка не импортирована",
     "theme_imported": "Тема импортирована",

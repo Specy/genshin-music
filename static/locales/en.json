@@ -300,7 +300,7 @@
     "memory_persisted": "Storage is persisted",
     "memory_not_persisted": "Storage is not persisted",
     "memory_persisted_description": " Your data is persisted in the browser, the browser should not automatically clear it.\n                            Always make sure to download a backup sometimes, especially when you will not use the app\n                            for a long time",
-    "memory_not_persisted_description": "The browser didn't allow to store data persistently, it might happen that you will lose\n                            data when cache is automatically cleared. To get persistent storage, add the app to the home\n                            screen. If that still doesn't work, make sure you do a backup often",
+    "memory_not_persisted_description": "Your browser may delete your songs when space runs low. Add the app to your home screen or make a backup.",
     "props": {
       "composer_bpm": "Tempo (BPM)",
       "composer_bpm_description": "Beats per minute, the speed of the song. Usually the BPM inside the app should be 4 times the BPM of the song you are trying to compose",
@@ -2305,7 +2305,7 @@
     "preset_name_taken": "Preset name already used",
     "backup_reminder": "Time for a backup",
     "storage_persisted": "Persistent storage on",
-    "storage_not_persisted": "Persistent storage not set up",
+    "storage_not_persisted": "Keep your songs safe",
     "folder_imported": "Folder imported",
     "folder_not_imported": "Folder not imported",
     "theme_imported": "Theme imported",

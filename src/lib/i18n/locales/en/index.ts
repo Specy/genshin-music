@@ -439,9 +439,8 @@ export const i18n_en = {
     memory_persisted_description: ` Your data is persisted in the browser, the browser should not automatically clear it.
                             Always make sure to download a backup sometimes, especially when you will not use the app
                             for a long time`,
-    memory_not_persisted_description: `The browser didn't allow to store data persistently, it might happen that you will lose
-                            data when cache is automatically cleared. To get persistent storage, add the app to the home
-                            screen. If that still doesn't work, make sure you do a backup often`,
+    memory_not_persisted_description:
+      'Your browser may delete your songs when space runs low. Add the app to your home screen or make a backup.',
     props: {
       composer_bpm: 'Tempo (BPM)',
       composer_bpm_description:
@@ -3275,7 +3274,8 @@ export const i18n_en = {
     preset_name_taken: 'Preset name already used',
     backup_reminder: 'Time for a backup',
     storage_persisted: 'Persistent storage on',
-    storage_not_persisted: 'Persistent storage not set up',
+    // Over the text of memory_not_persisted_description: the browser would not promise to keep the songs.
+    storage_not_persisted: 'Keep your songs safe',
     folder_imported: 'Folder imported',
     folder_not_imported: 'Folder not imported',
     theme_imported: 'Theme imported',

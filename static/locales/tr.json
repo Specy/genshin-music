@@ -300,7 +300,7 @@
     "memory_persisted": "Depolama kalıcı hale getirildi",
     "memory_not_persisted": "Depolama kalıcı hale getirilemedi",
     "memory_persisted_description": "Verileriniz tarayıcıda kalıcı olarak saklanır, tarayıcı verilerinizi otomatik olarak silmez. \n  Uygulamayı uzun süre kullanmayacaksanız, ara sıra yedekleri indirmeyi unutmayın.",
-    "memory_not_persisted_description": "Tarayıcı kalıcı depolamaya izin vermedi. \n  Önbellek otomatik olarak temizlendiğinde verilerinizi kaybedebilirsiniz.\n  Kalıcı depolama için uygulamayı ana ekrana ekleyin.\n  Bu hâlâ işe yaramazsa, sık sık yedekleme yaptığınızdan emin olun.",
+    "memory_not_persisted_description": "Yer azaldığında tarayıcınız şarkılarınızı silebilir. Uygulamayı ana ekrana ekleyin veya yedek alın.",
     "props": {
       "composer_bpm": "Tempo (BPM)",
       "composer_bpm_description": "Dakikadaki vuruş sayısı (BPM), şarkının hızını belirtir. Genellikle uygulamadaki BPM, bestelemek istediğiniz şarkının BPM'inin 4 katı olmalıdır.",
@@ -2305,7 +2305,7 @@
     "preset_name_taken": "Şablon adı zaten kullanılıyor",
     "backup_reminder": "Yedekleme zamanı",
     "storage_persisted": "Kalıcı depolama açık",
-    "storage_not_persisted": "Kalıcı depolama ayarlanmadı",
+    "storage_not_persisted": "Şarkılarınızı koruyun",
     "folder_imported": "Klasör içe aktarıldı",
     "folder_not_imported": "Klasör içe aktarılamadı",
     "theme_imported": "Tema içe aktarıldı",

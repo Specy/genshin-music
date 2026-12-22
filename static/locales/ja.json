@@ -296,7 +296,7 @@
     "memory_persisted": "ストレージは永続化されています",
     "memory_not_persisted": "ストレージは永続化されていません",
     "memory_persisted_description": "データはブラウザに保持され、自動的に消去されることはありません。アプリを長期間使用しない場合は、定期的にバックアップをダウンロードすることを常にお勧めします。",
-    "memory_not_persisted_description": "ブラウザが永続ストレージを許可していません。キャッシュが自動的にクリアされるとデータが失われる可能性があります。永続ストレージを取得するには、アプリをホーム画面に追加してください。それでも機能しない場合は、頻繁にバックアップを取るようにしてください。",
+    "memory_not_persisted_description": "端末の空き容量が少なくなると、ブラウザが曲を削除することがあります。アプリをホーム画面に追加するか、バックアップを取ってください。",
     "select_language": "言語を選択",
     "props": {
       "composer_bpm": "テンポ（BPM）",
@@ -2274,7 +2274,7 @@
     "preset_name_taken": "プリセット名が重複しています",
     "backup_reminder": "バックアップの時期です",
     "storage_persisted": "永続ストレージが有効です",
-    "storage_not_persisted": "永続ストレージは未設定です",
+    "storage_not_persisted": "曲を失わないために",
     "folder_imported": "フォルダをインポートしました",
     "folder_not_imported": "フォルダのインポートに失敗",
     "theme_imported": "テーマをインポートしました",
