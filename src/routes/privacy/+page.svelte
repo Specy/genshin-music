@@ -47,8 +47,8 @@
 
     <h2>What the app sends automatically</h2>
     <p>
-      The app may send us usage events and error reports even if you’re signed out or Remember this
-      device is off. We store them with Cloudflare.
+      The app may send us usage events and error reports even if you’re signed out or “Remember this
+      device” is off. We store them with Cloudflare.
     </p>
     <p>
       To fix problems, we receive error messages, recent actions and browser details. We keep
@@ -82,8 +82,8 @@
     <p>
       This is off by default. If you turn it on, the app adds a random ID to usage events so we can
       count return visits from this browser. Turning it off deletes the ID from this browser. After {ANSWER_KEPT_MONTHS}
-      months, the app turns it off automatically. It works only while Send usage counts is on. If you
-      turn off Send usage counts, the app turns this off too.
+      months, the app turns it off automatically. This setting only works when “Send usage counts” is on.
+      Turning off “Send usage counts” also turns off “Remember this device”.
     </p>
     <p>Turn it on only if you are 16 or over, or if a parent or guardian agrees.</p>
     <label class="choice" for="remember-device">

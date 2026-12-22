@@ -272,7 +272,7 @@ describe('the songs of an account the app can no longer ask about', () => {
             // Not "they stay in your account and come back": nothing says so any more.
             expect(asyncPromptStore.confirmState.deferred).toBeNull()
             expect(question().question).toBe(
-                'The app can\'t check that your account still has these songs:\n\n• Starfall Overture\n\nIf your account was deleted, these may be the only copies left. Keep them on this device?'
+                'The app can\'t check whether these songs are still in your account:\n\n• Starfall Overture\n\nIf your account was deleted, these may be the only copies left. Keep them on this device?'
             )
             expect(question().options.map(option => option.text)).toEqual(['Keep on this device', 'Remove songs', 'Cancel'])
             expect(question().focus).toBe(0)
@@ -290,7 +290,7 @@ describe('the songs of an account the app can no longer ask about', () => {
         standIn.signInAs({id: 'profile-ben-00000001', displayName: 'Ben'})
         await engine.refreshSignIn()
         await vi.waitFor(() => expect(dialogs.shown).toEqual([
-            'These songs are from the account that was signed in on this device before:\n\n• Starfall Overture\n\nIf that account was deleted, these may be the only copies left. Keep them on this device?',
+            'These songs are from the account used on this device before you signed in:\n\n• Starfall Overture\n\nIf that account was deleted, these may be the only copies left. Keep them on this device?',
         ]))
         expect(await device.song('mine')).not.toBeNull()
     })
@@ -314,7 +314,7 @@ describe('the account settings and restoring', () => {
         const [song] = (await harness.engine.recentlyDeleted()) ?? []
         harness.standIn.setAllowed(0)
         expect(await restoreSong(song)).toBe('failed')
-        expect(toasts()).toEqual(['Account full (0 of 0 songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.'])
+        expect(toasts()).toEqual(['Your account is full. Songs from Genshin Music and Sky Music count toward the same limit (0 of 0). In either app, you can delete a song from your account or keep it only on this device.'])
         harness.standIn.setAllowed(100)
         harness.standIn.setOffline(true)
         expect(await restoreSong(song)).toBe('failed')

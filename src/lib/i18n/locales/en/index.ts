@@ -56,7 +56,7 @@ export const i18n_en = {
     // Under toast:song_not_saved, when the browser did not write the song to the device, most often
     // because the disk is full.
     song_not_saved:
-      'Couldn\'t save "{{song_name}}" on this device. The device may be out of storage space: free some space, then try again.',
+      'Couldn\'t save "{{song_name}}" on this device. Storage may be full. Clear some space and try again.',
     rendering_song_audio: 'Rendering audio... {{percentage}}%',
     encoding_song_audio: 'Encoding audio file...',
     song_audio_exported: 'Audio exported',
@@ -769,7 +769,7 @@ export const i18n_en = {
     open_title: 'Open the old site',
     // The old site opens the new app by itself for a browser that has nothing saved there.
     open_description:
-      'Use the browser or installed app where you saved your songs. If the old site takes you to the new app, nothing is saved in that browser.',
+      'Use the browser or installed app where you saved your songs. If the old site opens the new app automatically, that browser has no saved data for the old site.',
     open_button: 'Go to the old site',
     download_title: 'Download a backup',
     // button is the name of the old site's button, backup:download_all_backup.
@@ -927,9 +927,9 @@ export const i18n_en = {
   error: {
     confirm_delete_all_songs: 'Are you sure you want to delete ALL SONGS?',
     settings_reset_notice: 'Settings have been reset',
-    error_page_description: `If you unexpectedly see this page it means an error has occurred.
-            Here you can download or delete your songs, if one caused an error, delete it.
-            If you need help, join our discord server and send the log file below.`,
+    error_page_description: `If this page opened unexpectedly, something went wrong.
+            You can download or delete your songs here. If a song caused the error, delete that song.
+            If you need help, download the log file below. Join our Discord server and send us the file.`,
     reset_settings: 'Reset settings',
     delete_all_songs: 'Delete all songs',
     error_logs: 'Error logs',
@@ -1730,7 +1730,7 @@ export const i18n_en = {
     // used and allowed are numbers of songs kept in the account, from both apps together: the songs
     // that fill it can all be in the other one.
     allowance_full:
-      'Account full ({{used}} of {{allowed}} songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.',
+      'Your account is full. Songs from Genshin Music and Sky Music count toward the same limit ({{used}} of {{allowed}}). In either app, you can delete a song from your account or keep it only on this device.',
     folder_limit_reached: 'Your account has reached its limit of {{max}} folders.',
     not_a_song: 'This song could not be read, so it cannot be published.',
     old_version: 'This song uses an older file format. Open the song, save it and try again.',
@@ -1901,11 +1901,11 @@ export const i18n_en = {
     // cannot ask the account what it has. songs is a list of song names, one per line. The answers are
     // keep_on_device, remove_them and Cancel.
     unsure_songs_question:
-      "The app can't check that your account still has these songs:\n\n{{songs}}\n\nIf your account was deleted, these may be the only copies left. Keep them on this device?",
+      "The app can't check whether these songs are still in your account:\n\n{{songs}}\n\nIf your account was deleted, these may be the only copies left. Keep them on this device?",
     // Asked after someone signs in with another account than the one before, which did not sign out.
     // songs as above. The answers are keep_on_device and remove_them; closing it keeps the songs.
     left_songs_question:
-      'These songs are from the account that was signed in on this device before:\n\n{{songs}}\n\nIf that account was deleted, these may be the only copies left. Keep them on this device?',
+      'These songs are from the account used on this device before you signed in:\n\n{{songs}}\n\nIf that account was deleted, these may be the only copies left. Keep them on this device?',
     // Under the answer remove_them of the two questions above.
     remove_unsure_text: "If the account was deleted, you can't get them back.",
     signed_out: 'Signed out.',
@@ -2803,7 +2803,7 @@ export const i18n_en = {
     // The account holds changes to the song from another device, which only a newer version of the
     // app can open. "Your copy" is the song as it is on this device. song_name is the name of a song.
     not_taken_newer_elsewhere:
-      'A newer version of the app saved "{{song_name}}" to your account, and this version can\'t open the changes. Reload the app to update it. Your copy stays on this device.',
+      'A newer version of the app saved "{{song_name}}" to your account. This version can\'t open the updated song. Reload the app to update it. Your copy stays on this device.',
     // A song that could not be saved because the account could not read it as a song. "Error logs" is the page that lists
     // the app's errors (error:error_logs).
     not_taken_unreadable:

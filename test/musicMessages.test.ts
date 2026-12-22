@@ -80,7 +80,7 @@ describe('the music messages', () => {
         expect(messageOf({code: 'TEXT_REFUSED', fields: ['name']}, {profile: true})).toEqual({key: 'profile_text_refused'})
         expect(messageOf({code: 'TEXT_CHECK_UNAVAILABLE'}, {profile: true})).toEqual({key: 'profile_check_unavailable'})
         expect(musicText({key: 'allowance_full', values: {used: 50, allowed: 50}}))
-            .toBe('Account full (50 of 50 songs, counting both Genshin Music and Sky Music). Delete a song from your account or keep one only on this device, in either app.')
+            .toBe('Your account is full. Songs from Genshin Music and Sky Music count toward the same limit (50 of 50). In either app, you can delete a song from your account or keep it only on this device.')
         expect(musicText(messageOf({code: 'WRONG_GAME', game: 'sky'}) ?? {key: 'no_answer'}))
             .toBe('This song is for Sky Music. Publish it from Sky Music.')
         expect(musicText(messageOf({code: 'HANDLE_CHANGED_RECENTLY', changeAfter: new Date(Date.UTC(2026, 11, 12, 12))}, {locale: 'en-GB'}) ?? {key: 'no_answer'}))

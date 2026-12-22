@@ -40,7 +40,7 @@ describe('songRefusalText', () => {
         expect(text({code: 'INPUT_REFUSED', edit: 1, tries: 1, until: 5})).toBe(
             'Couldn\'t save "Scream" to your account yet. The song stays on this device, and the app will try again later. If it keeps happening, update the app.')
         expect(text({code: 'VERSION_NOT_READ', version: 2, tries: 1, until: 5})).toBe(
-            'A newer version of the app saved "Scream" to your account, and this version can\'t open the changes. Reload the app to update it. Your copy stays on this device.')
+            'A newer version of the app saved "Scream" to your account. This version can\'t open the updated song. Reload the app to update it. Your copy stays on this device.')
         expect(text({code: 'ID_NOT_TAKEN'})).toBe('Couldn\'t save "Scream" to your account. It stays on this device.')
         expect(text({code: 'ALLOWANCE_FULL'})).toBe('Couldn\'t save "Scream" to your account. It stays on this device.')
     })
