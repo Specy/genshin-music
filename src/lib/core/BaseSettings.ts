@@ -581,8 +581,8 @@ export const VsrgPlayerSettings = {
     data: {
         //how fast the notes fall, as the rhythm games say it: 1x is the old 2000ms "approaching time"
         //(VSRG_BASE_APPROACH_MS), 2x half of it. A new key rather than a retyped `approachTime`
-        //(ADR-0019): a stored approach time is dropped and the speed starts at 1x, since a time in
-        //ms is no speed and no option here would hold it
+        //(ADR-0019): a stored approach time is dropped, and the option nearest to it is the speed the
+        //person starts at (SettingsService, withScrollSpeed)
         scrollSpeed: {
             name: "vsrg_player_scroll_speed",
             tooltip: "vsrg_player_scroll_speed_description",

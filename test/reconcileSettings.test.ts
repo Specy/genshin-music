@@ -322,3 +322,40 @@ describe('SettingsService drops a stored maxFps and keeps every other VSRG setti
         localStorage.removeItem(key)
     })
 })
+
+describe('the VSRG Player\'s approach time, from before its scroll speed', () => {
+    const key = `${APP_NAME}_VsrgPlayer_Settings`
+    beforeEach(() => localStorage.removeItem(key))
+    afterEach(() => localStorage.removeItem(key))
+
+    /** What a build from before the scroll speed stored, with the approach time at `value`. */
+    function stored(value: unknown, more: Record<string, unknown> = {}) {
+        const {scrollSpeed: _scrollSpeed, ...rest} = JSON.parse(JSON.stringify(VsrgPlayerSettings.data))
+        const approachTime = {
+            name: 'vsrg_player_approach_time', tooltip: 'vsrg_player_approach_time_description', type: 'number',
+            songSetting: true, increment: 100, threshold: [1, 5000], value, category: 'player_settings',
+        }
+        const offset = {...rest.offset, value: 12}
+        localStorage.setItem(key, JSON.stringify({other: VsrgPlayerSettings.other, data: {approachTime, ...rest, offset, ...more}}))
+    }
+
+    it.each([[2000, 1], [1000, 2], [1667, 1.25], [1500, 1.25], [700, 3], [1, 4], [5000, 0.5]])('%s ms is the nearest speed, %s', (ms, speed) => {
+        stored(ms)
+        const settings = settingsService.getVsrgPlayerSettings()
+        expect(settings.scrollSpeed.value).toBe(speed)
+        expect(settings.offset.value).toBe(12)
+        expect(settings).not.toHaveProperty('approachTime')
+        //written back, so that the next load finds the speed itself
+        expect(JSON.parse(localStorage.getItem(key) ?? 'null').data).toEqual(JSON.parse(JSON.stringify(settings)))
+        expect(settingsService.getVsrgPlayerSettings().scrollSpeed.value).toBe(speed)
+    })
+
+    it('is not read where a speed is stored, or where it is no time', () => {
+        stored(1000, {scrollSpeed: {...VsrgPlayerSettings.data.scrollSpeed, value: 3}})
+        expect(settingsService.getVsrgPlayerSettings().scrollSpeed.value).toBe(3)
+        for (const value of [0, -5, null, 'fast']) {
+            stored(value)
+            expect(settingsService.getVsrgPlayerSettings().scrollSpeed.value).toBe(1)
+        }
+    })
+})

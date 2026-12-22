@@ -18,6 +18,24 @@ import {
 import {MIDIShortcut} from "$core/utils/Utilities"
 import {reconcileSettings} from "./reconcileSettings"
 import {SettingChanges, type SettingsPage} from "./settingChanges"
+import {VSRG_BASE_APPROACH_MS} from "$core/sharedConfig"
+
+/**
+ * The VSRG Player's stored settings with the speed the notes fall at (`scrollSpeed`) made from the
+ * approach time that a build from before that setting kept in its place: the option nearest to it.
+ * Settings that have a speed already, or no approach time, are as they were.
+ */
+function withScrollSpeed(stored: unknown): unknown {
+    if (typeof stored !== 'object' || stored === null || 'scrollSpeed' in stored) return stored
+    if (!('approachTime' in stored) || typeof stored.approachTime !== 'object' || stored.approachTime === null) return stored
+    if (!('value' in stored.approachTime)) return stored
+    const {value: approachMs} = stored.approachTime
+    if (typeof approachMs !== 'number' || !(approachMs > 0)) return stored
+    const {scrollSpeed} = VsrgPlayerSettings.data
+    const speed = VSRG_BASE_APPROACH_MS / approachMs
+    const nearest = scrollSpeed.options.reduce((best, option) => Math.abs(option - speed) < Math.abs(best - speed) ? option : best)
+    return {...stored, scrollSpeed: {...scrollSpeed, value: nearest}}
+}
 
 
 class SettingsService {
@@ -83,8 +101,9 @@ class SettingsService {
      * what still fits is kept, the rest is the default. `hadUpdate` asks the caller to write the
      * result back - whenever it differs from what was stored, or the version moved - so the next
      * load reads it as-is. Nothing stored (or unreadable) is the defaults, with nothing to write.
+     * `carry` makes a setting's value from one the code no longer has, before that one is dropped.
      */
-    private getLatestSettings<T extends object>(baseSettings: BaseSettings<T>, keyName: string) {
+    private getLatestSettings<T extends object>(baseSettings: BaseSettings<T>, keyName: string, carry = (stored: unknown) => stored) {
         let stored: unknown = null
         try {
             stored = JSON.parse(localStorage?.getItem(keyName) || 'null')
@@ -95,7 +114,7 @@ class SettingsService {
             return {data: reconcileSettings(baseSettings.data, undefined), hadUpdate: false}
         }
         const {data: storedData, other} = stored as Partial<BaseSettings<unknown>>
-        const data = reconcileSettings(baseSettings.data, storedData)
+        const data = reconcileSettings(baseSettings.data, carry(storedData))
         const hadUpdate = other?.settingVersion !== baseSettings.other.settingVersion
             || JSON.stringify(data) !== JSON.stringify(storedData)
         return {data, hadUpdate}
@@ -150,7 +169,7 @@ class SettingsService {
     }
 
     getVsrgPlayerSettings(): VsrgPlayerSettingsDataType {
-        const {data, hadUpdate} = this.getLatestSettings(VsrgPlayerSettings, APP_NAME + "_VsrgPlayer_Settings")
+        const {data, hadUpdate} = this.getLatestSettings(VsrgPlayerSettings, APP_NAME + "_VsrgPlayer_Settings", withScrollSpeed)
         if (hadUpdate) {
             this.write(APP_NAME + "_VsrgPlayer_Settings", VsrgPlayerSettings.other, data)
         }

@@ -12,7 +12,7 @@ We decided (2026-10-04): **on every load the stored blob is reconciled against t
 
 The result is written back whenever it differs from what was stored, or the version moved, so the next load finds it already reconciled. Nothing stored means fresh defaults and no write. The result is always a fresh copy, never the module-level defaults object, which callers go on to mutate.
 
-**What a change to a setting needs now: nothing beyond the change.** Adding, removing, retyping or re-optioning a setting carries every user over with their other choices intact. `settingVersion` gates nothing any more. It is still written, and bumping it only forces a write-back. To move existing users onto a new default for a setting whose old values still validate, because the setting's meaning changed, **rename its key**: the old key is dropped and the new one starts at its default.
+**What a change to a setting needs now: nothing beyond the change.** Adding, removing, retyping or re-optioning a setting carries every user over with their other choices intact. `settingVersion` gates nothing any more. It is still written, and bumping it only forces a write-back. To move existing users onto a new default for a setting whose old values still validate, because the setting's meaning changed, **rename its key**: the old key is dropped and the new one starts at its default. Where the old value can be said in the new setting's terms, the load makes the new value from it before it is dropped, as the VSRG Player's scroll speed is made from the approach time that was there before it (`SettingsService`, `withScrollSpeed`; 2026-12-22).
 
 Considered and rejected:
 
