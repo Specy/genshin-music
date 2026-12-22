@@ -80,9 +80,14 @@ export type SongRefusal =
   | ({ readonly code: 'INPUT_REFUSED'; readonly edit: number } & Retry)
   /**
    * The Account holds the song at `version` in a form this build cannot read, as a newer App saved it:
-   * nothing is sent over it, whatever is edited here, until a build reads it.
+   * nothing is sent over it, whatever is edited here, until a build reads it. `refused`: the service
+   * would not give it, with an error this build does not know, so what it holds is not known.
    */
-  | ({ readonly code: 'VERSION_NOT_READ'; readonly version: SongVersion } & Retry);
+  | ({
+      readonly code: 'VERSION_NOT_READ';
+      readonly version: SongVersion;
+      readonly refused?: true;
+    } & Retry);
 
 /**
  * What the device remembers beside one song it has synced, or is about to. A song with no record
@@ -407,7 +412,12 @@ function parseRefusal(value: unknown): SongRefusal | null | undefined {
   if (value.code === 'INPUT_REFUSED' && isCount(value.edit))
     return { code: value.code, edit: value.edit, ...parseRetry(value) };
   if (value.code === 'VERSION_NOT_READ' && isCount(value.version))
-    return { code: value.code, version: value.version, ...parseRetry(value) };
+    return {
+      code: value.code,
+      version: value.version,
+      ...(value.refused === true && { refused: true }),
+      ...parseRetry(value),
+    };
   if (value.code === 'NOT_A_SONG' && isCount(value.edit)) {
     const reason = SONG_FILE_REFUSALS.find((known) => known === value.reason);
     if (reason !== undefined) return { code: value.code, reason, edit: value.edit };

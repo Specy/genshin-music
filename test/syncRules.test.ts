@@ -407,7 +407,7 @@ describe('what is tried again by itself', () => {
     })
 
     it('is read back as it was kept, and at once when an earlier build kept no time', () => {
-        for (const refusal of [refused(100, 3), unread(100)])
+        for (const refusal of [refused(100, 3), unread(100), {...unread(100), refused: true} as const])
             expect(parseSongRecord(record({refusal}))?.refusal).toEqual(refusal)
         expect(parseSongRecord({...record(), refusal: {code: 'INPUT_REFUSED', edit: 1}})?.refusal).toEqual(refused(0, 0))
         const folder = {id: 'f', account: 'p', pending: 'put', refused: true, retry: {tries: 2, until: 100}, held: true} as const

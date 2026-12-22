@@ -52,7 +52,7 @@ export function refusalKindOf(refusal: SongRefusal, allowance: Allowance | null)
           return 'unreadable';
       }
     case 'VERSION_NOT_READ':
-      return 'newer-elsewhere';
+      return refusal.refused ? 'retried' : 'newer-elsewhere';
     case 'INPUT_REFUSED':
       return 'retried';
     case 'ID_NOT_TAKEN':

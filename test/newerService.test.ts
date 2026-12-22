@@ -99,6 +99,72 @@ describe('an error this build does not know', () => {
         expect(b.engine.state.leaving).toBe(0)
     })
 
+    describe('to getting a song', () => {
+        // As the service answers for a file it has lost, by a code later than this build.
+        const missing = () => declared('SONG_FILE_MISSING', undefined, 500)
+
+        it('holds back that song alone, asked for less and less often, until it is given', async () => {
+            const {a, b, standIn, newer, pass} = await twoDevices()
+            await b.add('mine')
+            await b.engine.syncNow()
+            for (const id of ['s1', 's2']) await a.add(id)
+            await a.engine.syncNow()
+            newer.instead = (path, id) => path === 'songs/get' && id === 's1' ? missing() : null
+            await b.engine.syncNow()
+            await b.edit('mine', 99)
+            await b.add('new')
+            await pass(24 * 60 * MINUTE)
+            expect(await b.names()).toEqual(['mine', 'new', 's2'])
+            expect(standIn.song('mine')?.song?.bpm).toBe(99)
+            expect(standIn.song('new')?.state).toBe('synced')
+            expect(b.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+            // Once for each song, then the first again after 15 minutes, 30, an hour and so on.
+            expect(newer.calls.filter((path) => path === 'songs/get')).toHaveLength(8)
+            newer.instead = () => null
+            await pass(24 * 60 * MINUTE)
+            expect(await b.names()).toEqual(['mine', 'new', 's1', 's2'])
+        })
+
+        it('neither writes over the version it would not give nor lets the Account go of it', async () => {
+            const {a, b, standIn, newer, pass} = await twoDevices()
+            await a.add('s1')
+            await a.engine.syncNow()
+            await b.engine.syncNow()
+            await a.edit('s1', 200)
+            await a.engine.syncNow()
+            newer.instead = (path) => path === 'songs/get' ? missing() : null
+            await b.edit('s1', 77)
+            await b.engine.sendNow('s1')
+            await pass(60 * MINUTE)
+            const mark = b.engine.state.songs.get('s1')
+            expect(mark).toMatchObject({status: 'refused', refusal: {code: 'VERSION_NOT_READ', version: 2, refused: true}})
+            expect(mark?.refusal && songRefusalText(mark.refusal, 's1', null)).toContain('will try again later')
+            expect(await b.engine.moveToDevice(['s1'])).toMatchObject({kind: 'moved', done: [], waiting: [], refused: []})
+            expect(standIn.song('s1')).toMatchObject({state: 'synced', version: 2, song: {bpm: 200}})
+            newer.instead = () => null
+            await pass(24 * 60 * MINUTE)
+            expect(b.engine.state.changedElsewhere).toEqual(['s1'])
+            expect([(await b.library.song('s1'))?.bpm, (await b.engine.heldVersion('s1'))?.bpm]).toEqual([77, 200])
+        })
+
+        it('leaves a Local Song under the same ID waiting for a pick, and in no Account it left', async () => {
+            const {a, b, standIn, newer, pass} = await twoDevices()
+            await a.add('s1')
+            await a.engine.syncNow()
+            await b.library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 's1', bpm: 77, folderId: null})
+            newer.instead = (path) => path === 'songs/get' ? missing() : null
+            await b.engine.syncNow()
+            expect(b.engine.state.songs.get('s1')?.status).toBe('refused')
+            await a.remove('s1')
+            await a.engine.syncNow()
+            newer.instead = () => null
+            await pass(60 * MINUTE)
+            expect(b.engine.state.songs.has('s1')).toBe(false)
+            expect((await b.library.song('s1'))?.bpm).toBe(77)
+            expect(standIn.song('s1')?.state).toBe('deleted')
+        })
+    })
+
     // As a deploy of the service that refuses what it should take, and is mended.
     const refusals: [string, () => Response][] = [
         ['a new code', () => declared('SAVING_PAUSED', undefined, 503)],

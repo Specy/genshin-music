@@ -1842,7 +1842,7 @@ export class SyncEngine {
       if (decided.kind !== 'fetch') await this.takeSongEffect(id, decided);
       return decided;
     });
-    if (effect?.kind === 'fetch') await this.fetchAccountVersion(profile, id);
+    if (effect?.kind === 'fetch') await this.fetchAccountVersion(profile, id, change.version);
   }
 
   /**
@@ -2088,12 +2088,30 @@ export class SyncEngine {
         );
   }
 
-  /** Fetches the Account's version of a song and does with it what fetchedEffect says. */
-  private async fetchAccountVersion(profile: ProfileId, id: string): Promise<void> {
+  /**
+   * The Account's song `id`, which holds `version` as far as is known: fetched, and taken as
+   * fetchedEffect says. An error this build does not know holds back that song alone, as one whose
+   * file does not read (notRead). Answers whether the Account holds the song.
+   */
+  private async fetchHeld(profile: ProfileId, id: string, version: SongVersion): Promise<boolean> {
     this.called = true;
     const got = await this.service.songs.get({ id });
-    if (got.ok) return this.fetched(profile, id, got.value);
-    if (got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
+    if (got.ok) await this.fetched(profile, id, got.value);
+    else if (got.error.code === 'INPUT_REFUSED') {
+      console.error('sync: the service would not give a song', id);
+      await this.notRead(profile, id, version, true);
+    } else if (got.error.code === 'SONG_NOT_FOUND') return false;
+    else throw new PassStopped(got.error);
+    return true;
+  }
+
+  /** Fetches the Account's version of a song, and forgets what waited for it once there is none. */
+  private async fetchAccountVersion(
+    profile: ProfileId,
+    id: string,
+    version: SongVersion
+  ): Promise<void> {
+    if (await this.fetchHeld(profile, id, version)) return;
     // Gone since: the change that removed it comes later in the order, and nothing is left to read, to
     // let go, or to delete, nor to bring back to a device without the song.
     await this.songLock.run(async () => {
@@ -2116,10 +2134,21 @@ export class SyncEngine {
     const song = await decodeSongFileInWorker(new Uint8Array(await file.arrayBuffer()), id);
     if (song !== null) return this.receive(profile, id, version, song, changedAt.getTime());
     console.error('sync: the Account holds a file that this build cannot read', id);
+    return this.notRead(profile, id, version, false);
+  }
+
+  /** Notes that the Account's `version` of the song `id` did not come (fetched), or was `refused`. */
+  private async notRead(
+    profile: ProfileId,
+    id: string,
+    version: SongVersion,
+    refused: boolean
+  ): Promise<void> {
     const onDevice = await this.device.song(id);
     const record = await this.memory.changeSong(id, (stored) => {
-      if (stored === undefined && onDevice === null)
-        return { ...newSongRecord(id, profile, 0), version, changed: false, edit: 0 };
+      // A Local Song under the same ID waits beside the Account's, as once both are read (fetchedEffect).
+      if (stored === undefined)
+        return { ...newSongRecord(id, profile, 0), version, changed: onDevice !== null };
       return stored?.intent === 'local' ? { ...stored, intent: 'synced' } : stored;
     });
     if (record === undefined) return;
@@ -2127,6 +2156,7 @@ export class SyncEngine {
     await this.refuse(id, onDevice?.name ?? '', {
       code: 'VERSION_NOT_READ',
       version,
+      ...(refused && { refused }),
       ...nextTry(before, this.clock.now()),
     });
   }
@@ -2298,9 +2328,12 @@ export class SyncEngine {
       case 'forget':
         await this.memory.changeSong(id, (stored) => (stored?.version === 0 ? undefined : stored));
         return;
-      case 'fetch':
-        await this.fetchAccountVersion(profile, id);
+      case 'fetch': {
+        const { refusal, version } = record;
+        const held = refusal?.code === 'VERSION_NOT_READ' ? refusal.version : version;
+        await this.fetchAccountVersion(profile, id, held);
         return;
+      }
       case 'delete': {
         this.called = true;
         const answer = await this.service.songs.delete({ id, startedFrom: send.startedFrom });
@@ -2316,7 +2349,7 @@ export class SyncEngine {
         // have before sending (ADR-0025): a song deleted or moved elsewhere is forgotten there.
         if (answer.error.code === 'VERSION_MOVED_ON') {
           this.readAfter = true;
-          return this.fetchAccountVersion(profile, id);
+          return this.fetchAccountVersion(profile, id, answer.error.version);
         }
         throw new PassStopped(answer.error);
       }
@@ -2340,7 +2373,7 @@ export class SyncEngine {
         // read stays in the Account: neither moves.
         if (answer.error.code === 'VERSION_MOVED_ON') {
           this.readAfter = true;
-          await this.fetchAccountVersion(profile, id);
+          await this.fetchAccountVersion(profile, id, answer.error.version);
           if (triesLeft > 0) await this.sendSong(profile, id, flush, triesLeft - 1);
           return;
         }
@@ -2470,9 +2503,7 @@ export class SyncEngine {
     serverVersion: SongVersion,
     triesLeft: number
   ): Promise<void> {
-    const got = await this.service.songs.get({ id });
-    if (got.ok) return this.fetched(profile, id, got.value);
-    if (got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
+    if (await this.fetchHeld(profile, id, serverVersion)) return;
     // The Account holds no Synced Song under this ID (it was deleted, or moved back to a device,
     // at that version): the put goes again from its version, also when that is an earlier one than
     // the device agreed on, or none, as the service forgets a song in time.
@@ -2532,7 +2563,8 @@ export class SyncEngine {
         if (!own) done.push(id);
         else if (record.intent === 'local') waiting.push(id);
         else if (record.other !== null) conflicted.push(id);
-        else if (record.refusal !== null) refused.push({ id, refusal: record.refusal });
+        else if (record.refusal?.code === 'VERSION_NOT_READ' && !record.refusal.refused)
+          refused.push({ id, refusal: record.refusal });
         continue;
       }
       if (!own || record.intent !== 'synced') continue;
