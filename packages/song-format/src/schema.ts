@@ -24,7 +24,14 @@ import {
 export const SONG_KINDS = ['composed', 'recorded', 'vsrg'] as const;
 export type SongKind = (typeof SONG_KINDS)[number];
 
-/** The version each kind is written in today. Older versions are for the app's own reader. */
+/**
+ * The version each kind is written in today. Older versions are for the app's own reader.
+ *
+ * A new field worth keeping raises the version of its kind, however small it is. An app writes a song
+ * it edits or renames whole, in the format it knows: at the same version, an app from before the field
+ * drops it without a word, and sync then takes it from every device. A song of a newer version that
+ * app leaves as it is.
+ */
 export const CURRENT_VERSIONS = {
   composed: 5,
   recorded: 4,
