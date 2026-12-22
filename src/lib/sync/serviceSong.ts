@@ -9,7 +9,9 @@ import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
 import { RecordedSong } from '$core/Songs/RecordedSong';
 import { VsrgSong } from '$core/Songs/VsrgSong.svelte';
+import { digestOf } from '$core/utils/digest';
 import { songNameForService } from './rules';
+import { songEditKey } from './songFile';
 
 /**
  * The form of what is sent: when it differs from the one a device last sent in, every song the
@@ -18,6 +20,7 @@ import { songNameForService } from './rules';
  * whenever what this module does to a song changes. 1: songs went as stored. 2: songs go in the
  * current format. 3: songs carry Library Receipts, a Last Editor and the dates they were created
  * and last changed (ADR 0027), which a service from before refuses as fields it does not know.
+ * It also names the form of songDigest, which reads songs through this module.
  */
 export const UPLOAD_FORM = [
   3,
@@ -45,4 +48,19 @@ export function inCurrentFormat(stored: SerializedSong): SerializedSong {
 export function songAsSent(stored: SerializedSong): SerializedSong {
   const song = inCurrentFormat(stored);
   return { ...song, name: songNameForService(song.name) };
+}
+
+/**
+ * A digest of the song `stored` that changes when a person edits it, also in a build from before
+ * accounts (songEditKey), and not when the same song is only kept in another format: what the device
+ * notes of a song as it agrees on it with the service (SongRecord.digest). Digests of another
+ * UPLOAD_FORM are of songs read in another way, and say nothing about this one (comparableDigest).
+ */
+export async function songDigest(stored: SerializedSong): Promise<string> {
+  return `${UPLOAD_FORM}:${await digestOf(songEditKey(inCurrentFormat(stored)))}`;
+}
+
+/** Whether `digest`, noted earlier, can be compared with one made now. */
+export function comparableDigest(digest: string | null): boolean {
+  return digest !== null && digest.startsWith(`${UPLOAD_FORM}:`);
 }

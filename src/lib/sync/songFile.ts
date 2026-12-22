@@ -100,6 +100,31 @@ export function songImportKey(song: SerializedSong): string {
   });
 }
 
+/**
+ * What an edit made by a build from before accounts (5.x and older) changes of a song, as one string:
+ * the whole song, its name and folder included, without its ID and the fields such a build does not
+ * know. It leaves those out of any song it saves, so a song it opened and saved again is not edited
+ * for that: what the song remembers of the Song Library, its Last Editor, its two dates and its
+ * Tracks' colours. `song` is in the current format (serviceSong.ts inCurrentFormat).
+ */
+export function songEditKey(song: SerializedSong): string {
+  return canonicalJson({
+    ...song,
+    id: null,
+    library: undefined,
+    editedBy: undefined,
+    createdAt: undefined,
+    updatedAt: undefined,
+    ...('tracks' in song && Array.isArray(song.tracks) && { tracks: song.tracks.map(uncolored) }),
+  });
+}
+
+/** A song's Track without its Track Colour, which only a colour someone picked is stored as. */
+function uncolored(track: unknown): unknown {
+  if (!isObject(track) || !isObject(track.instrument)) return track;
+  return { ...track, instrument: { ...track.instrument, color: undefined } };
+}
+
 /** Whether two songs hold the same thing beside their ID, name, folder and Song Library details. */
 export function sameContent(a: SerializedSong, b: SerializedSong): boolean {
   return songContentKey(a) === songContentKey(b);

@@ -25,3 +25,13 @@ Considered and rejected:
 
 - After a successful put, a device can keep an older-format copy while the Account and other devices hold the current one. They are the same song. The copies converge the next time either side writes.
 - Backups (the backup page, the folder download) still write songs as stored. Those are the person's own files, which the app converts again on import.
+
+## Later: the same form tells an edit made around sync (2026-12-22)
+
+The App from before accounts writes the same songs and tells sync nothing: in a tab still open on it, or on every device if the App ever goes back to it for a while. A Synced Song edited there stayed marked as up to date, so the edit was never sent, and a sign-out or a newer version from the Account removed it.
+
+So each song's record in sync's memory holds a digest of the song last agreed on with the service (`songDigest`, `SongRecord.digest`), and the engine compares the stored song with it (`SyncEngine.noticed`) as the App starts, before it takes a version or a deletion from the Account, and before a sign-out. A song that differs has an edit of this device's own, and goes the way of any other edit: sent, or held beside the Account's version, or kept on the device.
+
+- The digest is of the song **in the current format**, so a song kept in an older one is no edit.
+- It leaves out what the build from before accounts does not know, and so drops from any song it saves: the Song Library details, the Last Editor, the two dates and the Tracks' colours (`songEditKey`). A song only opened and saved there is no edit, and the Account's copy, which still has them, is not replaced. A song that was really edited there goes up without them.
+- It names the `UPLOAD_FORM` it was made in. A digest of another form, or none (a record from an earlier Beta build), cannot be compared: the song is taken as it is for the one agreed on, and watched from then on. So a new form sends nothing by itself, and an edit made around sync just before one is missed. **The number is raised for what changes the digest too.**

@@ -132,6 +132,7 @@ export function newSongRecord(id: string, account: ProfileId, editedAt: number):
     versionChangedAt: null,
     waitingSince: null,
     sentAt: null,
+    digest: null,
   };
 }
 
@@ -220,13 +221,17 @@ export function fetchedEffect(
   return record.changed || record.other !== null ? { kind: 'hold' } : { kind: 'take' };
 }
 
-/** The record once the device agrees with the Account's `version`, holding the same song. */
+/**
+ * The record once the device agrees with the Account's `version`, holding the same song, whose
+ * digest is `digest`.
+ */
 export function agreed(
   record: SongRecord | undefined,
   account: ProfileId,
   id: string,
   version: SongVersion,
-  seenEdit: number
+  seenEdit: number,
+  digest: string
 ): SongRecord {
   const base = record ?? { ...newSongRecord(id, account, 0), edit: 0 };
   return {
@@ -238,6 +243,7 @@ export function agreed(
     changed: base.edit !== seenEdit,
     other: null,
     refusal: null,
+    digest,
   };
 }
 
@@ -325,12 +331,13 @@ export function whatToSend(
   return { kind: 'put', startedFrom: record.version, edit: record.edit };
 }
 
-/** The record once a put from `sentEdit` was written as `version`, at `now`. */
+/** The record once a put from `sentEdit`, of a song whose digest is `digest`, was written as `version`, at `now`. */
 export function afterPut(
   record: SongRecord,
   version: SongVersion,
   sentEdit: number,
-  now: number
+  now: number,
+  digest: string
 ): SongRecord {
   return {
     ...record,
@@ -342,6 +349,7 @@ export function afterPut(
     waitingSince: record.edit !== sentEdit ? now : null,
     refusal: null,
     sentAt: now,
+    digest,
   };
 }
 
@@ -372,12 +380,14 @@ function keepsLocalDetails(other: HeldVersion): boolean {
  * Account's, or both, agrees with the Account's, which sync has written over the device's song,
  * the device's own going to a copy with keepBoth, and sends only the name and folder this device
  * gave the song since (takenVersion), when it gave any. The held version is only ever a version
- * the Account holds, so nothing else of this device's own is in it to send.
+ * the Account holds, so nothing else of this device's own is in it to send. `digest` is its digest,
+ * the song agreed on from then.
  */
 export function resolved(
   record: SongRecord,
   other: HeldVersion,
-  choice: ConflictChoice
+  choice: ConflictChoice,
+  digest: string
 ): SongRecord {
   // A pick to send goes at once: neither the hold nor the gap since the last put holds it back.
   if (choice === 'device')
@@ -392,6 +402,7 @@ export function resolved(
       sentAt: null,
       other: null,
       refusal: null,
+      digest,
     };
   const local = keepsLocalDetails(other);
   return {
@@ -405,6 +416,7 @@ export function resolved(
     sentAt: local ? null : record.sentAt,
     other: null,
     refusal: null,
+    digest,
   };
 }
 

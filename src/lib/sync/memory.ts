@@ -100,6 +100,12 @@ export interface SongRecord {
   readonly waitingSince: number | null;
   /** When this device last put the song, by its clock: null when never, or before this was kept. */
   readonly sentAt: number | null;
+  /**
+   * The digest of the song the device last agreed on with the service (serviceSong.ts songDigest),
+   * which tells an edit made around sync, by a build that does not tell it (SyncEngine.noticed).
+   * null when none is known: never agreed, or a record from before this was kept.
+   */
+  readonly digest: string | null;
 }
 
 /**
@@ -434,6 +440,8 @@ export function parseSongRecord(value: unknown): SongRecord | undefined {
     // Nor these: the hold runs from the last edit, and nothing waits on an earlier put.
     waitingSince: parseTime(value.waitingSince),
     sentAt: parseTime(value.sentAt),
+    // Nor this: the song as it is at the next look is taken for the one agreed on.
+    digest: typeof value.digest === 'string' ? value.digest : null,
   };
 }
 

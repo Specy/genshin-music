@@ -88,7 +88,7 @@ import {
 } from './service';
 import { sameContent, sameSong } from './songFile';
 import { decodeSongFileInWorker, encodeSongFileInWorker } from './songFileWorker';
-import { songAsSent } from './serviceSong';
+import { comparableDigest, songAsSent, songDigest } from './serviceSong';
 import { serializedCopy } from '$core/Songs/songLibrary';
 import { inTabLock, type SyncLock, type TabChannel } from './tabs';
 import { MemoryReplaced } from './replaced';
@@ -561,6 +561,8 @@ export class SyncEngine {
     if (signInReturned) await this.forgetSignedOutSeen();
     if (signInReturned || !(await this.knownSignedOut(SIGNED_OUT_CHECK_EVERY_MS)))
       await this.refreshSignIn();
+    // Last, as reading every Synced Song takes a moment and nothing above writes over one unseen.
+    if (await this.noticeAll()) await this.publish();
   }
 
   /**
@@ -1271,8 +1273,9 @@ export class SyncEngine {
             await this.device.writeSong(taken);
             replaced = true;
           }
+          const digest = await songDigest(record.other.song);
           await this.memory.changeSong(id, (stored) =>
-            stored?.other == null ? stored : resolved(stored, stored.other, choice)
+            stored?.other == null ? stored : resolved(stored, stored.other, choice, digest)
           );
         } catch (error) {
           if (copy !== null || replaced) this.device.refreshed();
@@ -1334,6 +1337,7 @@ export class SyncEngine {
     if (session.kind === 'signed-out') return { kind: 'not-signed-in' };
     const leaving = session.profile.id;
     if (account !== undefined && account !== leaving) return { kind: 'account-changed' };
+    await this.noticeAll();
     await this.pass(true, 'always');
     const waiting = (await this.memory.songs()).filter(
       (record) => record.account === leaving && contentWaiting(record)
@@ -1694,7 +1698,7 @@ export class SyncEngine {
     if (catchUp === null) return;
     for (const id of catchUp.songs)
       await this.songLock.run(async () => {
-        const record = await this.memory.song(id);
+        const record = await this.noticed(id);
         if (record !== undefined && record.account === profile)
           await this.takeSongEffect(id, unnamedSongEffect(record));
       });
@@ -1728,7 +1732,7 @@ export class SyncEngine {
     // Decided and done as one with the record as it is then, so that an edit saved meanwhile is
     // never removed with the song: it turns the removal into keeping the song as a Local Song.
     const effect = await this.songLock.run(async () => {
-      const record = await this.memory.song(id);
+      const record = await this.noticed(id);
       if (record !== undefined && record.account !== profile) return null;
       const decided = songChangeEffect(record, change);
       if (decided.kind !== 'fetch') await this.takeSongEffect(id, decided);
@@ -1778,6 +1782,49 @@ export class SyncEngine {
         await this.memory.changeWrites(id, () => undefined);
         return;
     }
+  }
+
+  /**
+   * Under the song lock: the record of the song `id`, an edit made around sync counted first. A
+   * build from before accounts writes a Synced Song and tells sync nothing: in a tab still open on
+   * it, or once the App went back to it for a while. Its edit shows as a song other than the one last
+   * agreed on (SongRecord.digest), and is then this device's own edit, sent, held beside the
+   * Account's version or kept at a sign-out as any other. So every step that may write over the song
+   * or remove it reads its record here. A song with no digest to compare is taken as it is for the
+   * one agreed on, as it was before digests: a record from an earlier build is no edit.
+   */
+  private async noticed(id: string): Promise<SongRecord | undefined> {
+    const record = await this.memory.song(id);
+    if (record === undefined || record.version === 0 || anythingWaiting(record)) return record;
+    const song = await this.device.song(id);
+    if (song === null) return record;
+    const digest = await songDigest(song);
+    if (digest === record.digest) return record;
+    const edited = comparableDigest(record.digest);
+    const now = this.clock.now();
+    return this.memory.changeSong(id, (stored) => {
+      // Only while the record is the one compared: a put may end meanwhile, in this tab or another.
+      if (stored?.version !== record.version || anythingWaiting(stored)) return stored;
+      return edited ? savedEdit(stored, now) : { ...stored, digest };
+    });
+  }
+
+  /**
+   * Counts the edits made around sync (noticed) of every song: as the App starts, so that they are
+   * sent, and before a sign-out, which removes the songs the Account holds. A song that cannot be
+   * looked at here is looked at again before anything is done to it. Whether it found any.
+   */
+  private async noticeAll(): Promise<boolean> {
+    let found = false;
+    try {
+      for (const { id, edit } of await this.memory.songs()) {
+        const record = await this.songLock.run(() => this.noticed(id));
+        found ||= record !== undefined && record.edit !== edit;
+      }
+    } catch (error) {
+      console.error('sync: the songs were not compared', error);
+    }
+    return found;
   }
 
   /** A mark of a write of a song (SongWrites), unlike any other. */
@@ -1873,6 +1920,8 @@ export class SyncEngine {
       const inIt = (await this.device.infos()).filter((song) => song.folderId === id);
       const kept = folderLeftEffect(inIt, synced) === 'keep';
       const leaving = kept ? inIt.filter((song) => song.id !== null && synced.has(song.id)) : inIt;
+      // An edit made around sync first: from here on the song is another than the one agreed on.
+      for (const { id: song } of leaving) await this.noticed(song);
       // The marks first, then the songs, as everywhere (saveEdited).
       for (const song of leaving) if (song.id !== null) await this.noteWrite(song.id, false, null);
       if (!kept) await this.device.removeFolder(id);
@@ -1881,6 +1930,11 @@ export class SyncEngine {
           await this.device.patchSong(song.id, (now) =>
             now.folderId === id ? { ...now, folderId: null } : undefined
           );
+      // Out of the folder because the Account is: no edit of this device's, so agreed on anew.
+      for (const { id: song } of leaving) {
+        await this.memory.changeSong(song, (stored) => stored && { ...stored, digest: null });
+        await this.noticed(song);
+      }
     });
     await this.memory.changeFolder(id, () => undefined);
   }
@@ -1962,7 +2016,7 @@ export class SyncEngine {
     changedAt: number | null
   ): Promise<void> {
     return this.songLock.run(async () => {
-      const record = await this.memory.song(id);
+      const record = await this.noticed(id);
       const seenEdit = record?.edit ?? 0;
       const deviceSong = await this.device.song(id);
       const asSent = deviceSong === null ? null : songAsSent(deviceSong);
@@ -1970,8 +2024,9 @@ export class SyncEngine {
       const hold = (stored: SongRecord | undefined) =>
         holding(stored, profile, id, { version, song, changedAt, local: null });
       if (effect.kind === 'adopt') {
+        const digest = await songDigest(deviceSong ?? song);
         await this.memory.changeSong(id, (stored) => ({
-          ...agreed(stored, profile, id, version, seenEdit),
+          ...agreed(stored, profile, id, version, seenEdit, digest),
           versionChangedAt: changedAt,
         }));
         return;
@@ -1987,9 +2042,13 @@ export class SyncEngine {
       await this.noteWrite(id, before === null || !sameContent(before, song), detailsOf(song));
       await this.device.writeSong(song);
       this.touched = true;
+      const digest = await songDigest(song);
       await this.memory.changeSong(id, (stored) =>
         (stored?.edit ?? 0) === seenEdit
-          ? { ...agreed(stored, profile, id, version, seenEdit), versionChangedAt: changedAt }
+          ? {
+              ...agreed(stored, profile, id, version, seenEdit, digest),
+              versionChangedAt: changedAt,
+            }
           : hold(stored)
       );
     });
@@ -2195,10 +2254,11 @@ export class SyncEngine {
       // A new song counts against the Allowance; an edit of a song the Account held changes
       // nothing a read would bring back but this device's own put (ADR-0025).
       if (startedFrom === 0) this.readAfter = true;
+      const digest = await songDigest(song);
       const now = this.clock.now();
       await this.memory.changeSong(
         id,
-        (stored) => stored && afterPut(stored, version, sentEdit, now)
+        (stored) => stored && afterPut(stored, version, sentEdit, now, digest)
       );
       return;
     }
@@ -2416,6 +2476,8 @@ export class SyncEngine {
   ): Promise<string[]> {
     // As one step with the App's writes of songs: an edit saved meanwhile is in the plan.
     const { records, plan, folders } = await this.songLock.run(async () => {
+      for (const { id, account } of await this.memory.songs())
+        if (account === profile) await this.noticed(id);
       const records = (await this.memory.songs()).filter((record) => record.account === profile);
       const plan = signOutPlan(records, removable);
       for (const id of plan.remove) {

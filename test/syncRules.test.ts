@@ -180,8 +180,8 @@ describe('what the device sends', () => {
     })
 
     it('keeps an edit made while a put was on its way', () => {
-        expect(afterPut(record({changed: true, edit: 5}), 4, 4, now)).toMatchObject({version: 4, changed: true})
-        expect(afterPut(record({changed: true, edit: 4}), 4, 4, now)).toMatchObject({version: 4, changed: false})
+        expect(afterPut(record({changed: true, edit: 5}), 4, 4, now, 'digest')).toMatchObject({version: 4, changed: true})
+        expect(afterPut(record({changed: true, edit: 4}), 4, 4, now, 'digest')).toMatchObject({version: 4, changed: false})
     })
 
     it('holds the first change after a quiet spell 10 seconds from that change, however many saves follow', () => {
@@ -194,7 +194,7 @@ describe('what the device sends', () => {
     })
 
     it('sends a song being edited at most every 5 minutes after its last put, unless asked to send now', () => {
-        const sent = afterPut(record({changed: true, edit: 4}), 4, 4, now)
+        const sent = afterPut(record({changed: true, edit: 4}), 4, 4, now, 'digest')
         expect(sent).toMatchObject({changed: false, sentAt: now, waitingSince: null})
         const edited = savedEdit(sent, now + 12_000)
         expect(whatToSend(edited, true, null, now + 60_000, false)).toEqual({kind: 'later', at: now + SEND_GAP_MS})
@@ -207,7 +207,7 @@ describe('what the device sends', () => {
     })
 
     it('starts the gap again from a put that an edit came during', () => {
-        const during = afterPut(record({changed: true, edit: 6}), 4, 5, now)
+        const during = afterPut(record({changed: true, edit: 6}), 4, 5, now, 'digest')
         expect(during).toMatchObject({changed: true, sentAt: now, waitingSince: now})
         expect(whatToSend(during, true, null, now + SEND_HOLD_MS, false)).toEqual({kind: 'later', at: now + SEND_GAP_MS})
     })
@@ -219,7 +219,7 @@ describe('what the device sends', () => {
 
     it('sends a pick of this device\'s version at once, whenever the song was last sent', () => {
         const other = {version: 6, song: song(), changedAt: null, local: null}
-        const picked = resolved(record({changed: true, other, sentAt: now, waitingSince: now}), other, 'device')
+        const picked = resolved(record({changed: true, other, sentAt: now, waitingSince: now}), other, 'device', 'digest')
         expect(whatToSend(picked, true, null, now + 1, false)).toEqual({kind: 'put', startedFrom: 6, edit: 5})
     })
 })
@@ -239,13 +239,13 @@ describe('the three answers to "changed on another device"', () => {
     const conflicted = record({changed: true, other})
 
     it('keeping this device\'s replaces the Account\'s, sent from its version at once', () => {
-        expect(resolved(conflicted, other, 'device'))
+        expect(resolved(conflicted, other, 'device', 'digest'))
             .toMatchObject({version: 7, versionChangedAt: 123, changed: true, other: null, editedAt: 0})
     })
 
     it('keeping the Account\'s, or both, agrees with the Account\'s version, which holds nothing of this device\'s own', () => {
         for (const choice of ['account', 'both'] as const)
-            expect(resolved(conflicted, other, choice)).toMatchObject({version: 7, versionChangedAt: 123, changed: false, other: null})
+            expect(resolved(conflicted, other, choice, 'digest')).toMatchObject({version: 7, versionChangedAt: 123, changed: false, other: null})
     })
 
     it('keeping the Account\'s keeps the name and folder this device gave the song since, and sends them', () => {
@@ -253,7 +253,7 @@ describe('the three answers to "changed on another device"', () => {
         expect(takenVersion('s1', local)).toMatchObject({id: 's1', name: 'theirs', folderId: null})
         expect(takenVersion('s1', other)).toEqual({...other.song, id: 's1'})
         for (const choice of ['account', 'both'] as const)
-            expect(resolved({...conflicted, edit: 3}, local, choice)).toMatchObject({version: 7, changed: true, edit: 4, other: null})
+            expect(resolved({...conflicted, edit: 3}, local, choice, 'digest')).toMatchObject({version: 7, changed: true, edit: 4, other: null})
     })
 })
 

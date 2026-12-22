@@ -19,6 +19,7 @@ import type { SerializedSong } from '../Songs/Song.svelte'
 import type { SerializedFolder } from '../Folder'
 import type { SerializedTheme } from '../theme/ThemeProvider.svelte'
 import { canonicalJson } from '../utils/canonicalJson'
+import { digestOf } from '../utils/digest'
 import { songImportKey } from '$lib/sync/songFile'
 import { inCurrentFormat } from '$lib/sync/serviceSong'
 
@@ -38,22 +39,11 @@ function themeContentKey(theme: SerializedTheme): string {
     return canonicalJson({ ...theme, id: null })
 }
 
-/**
- * A short stand-in for a long key, so that the index of a large library does not hold every song's
- * whole content. Where the browser gives no digest (an insecure origin), the key itself.
- */
 function readOrNone<T>(read: () => Promise<readonly T[]>): Promise<readonly T[]> {
     return read().catch((e) => {
         console.error(e)
         return []
     })
-}
-
-async function digest(key: string): Promise<string> {
-    const subtle = globalThis.crypto?.subtle
-    if (subtle === undefined) return key
-    const bytes = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(key)))
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 export class ImportMatcher {
@@ -79,7 +69,7 @@ export class ImportMatcher {
             await this.device.eachSong(async (song) => {
                 if (song.id === null || unkeyed.length > 0) return
                 try {
-                    const key = await digest(songImportKey(inCurrentFormat(song)))
+                    const key = await digestOf(songImportKey(inCurrentFormat(song)))
                     if (!index.has(key)) index.set(key, song.id)
                 } catch (e) {
                     unkeyed.push(e)
@@ -112,7 +102,7 @@ export class ImportMatcher {
             const index = new Map<string, string>()
             for (const theme of themes) {
                 if (theme.id === null) continue
-                const key = await digest(themeContentKey(theme))
+                const key = await digestOf(themeContentKey(theme))
                 if (!index.has(key)) index.set(key, theme.id)
             }
             return index
@@ -122,7 +112,7 @@ export class ImportMatcher {
 
     /** The key `song` is matched by: its content in the current format, as the device's songs are. */
     private songKey(song: SerializedSong) {
-        return digest(songImportKey(inCurrentFormat(song)))
+        return digestOf(songImportKey(inCurrentFormat(song)))
     }
 
     /** The ID of a song on the device with the same content as `song`, or null when there is none. */
@@ -145,13 +135,13 @@ export class ImportMatcher {
 
     /** The ID of a theme on the device the same as `theme` (sanitized) but for its ID, or null. */
     async theme(theme: SerializedTheme): Promise<string | null> {
-        const [index, key] = await Promise.all([this.themeIndex(), digest(themeContentKey(theme))])
+        const [index, key] = await Promise.all([this.themeIndex(), digestOf(themeContentKey(theme))])
         return index.get(key) ?? null
     }
 
     /** Records that `theme` was just added under `id`, so a later theme in the same import matches it. */
     async addedTheme(theme: SerializedTheme, id: string): Promise<void> {
-        const [index, key] = await Promise.all([this.themeIndex(), digest(themeContentKey(theme))])
+        const [index, key] = await Promise.all([this.themeIndex(), digestOf(themeContentKey(theme))])
         if (!index.has(key)) index.set(key, id)
     }
 }
