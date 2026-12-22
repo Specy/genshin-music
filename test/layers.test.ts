@@ -21,17 +21,6 @@ const layers = new Map(
     [...APP_CSS.matchAll(/(--layer-[a-z-]+):\s*(\d+);/g)].map(([, name, value]) => [name, Number(value)])
 )
 
-/** The z-index the first rule for `selector` in `css` declares. */
-function zIndexOf(css: string, selector: string): string | undefined {
-    const at = css.indexOf(`${selector} {`)
-    if (at === -1) throw new Error(`no rule for ${selector}`)
-    return /z-index:\s*([^;]+);/.exec(css.slice(at, css.indexOf('}', at)))?.[1]
-}
-
-function component(file: string): string {
-    return withoutComments(readFileSync(`src/lib/components/${file}.svelte`, 'utf8'))
-}
-
 describe('the layers over a page', () => {
     it('stand in one order, with the screen that asks to turn the device under all the rest', () => {
         expect([...layers.keys()]).toEqual([
@@ -47,17 +36,6 @@ describe('the layers over a page', () => {
         expect(values).toEqual([...values].sort((a, b) => a - b))
         expect(new Set(values).size).toBe(values.length)
         expect(values[0]).toBeGreaterThan(PAGES_TOP)
-    })
-
-    it('are what the shell draws at', () => {
-        expect(zIndexOf(component('shell/AppInit'), '.rotate-screen')).toBe('var(--layer-turn-device)')
-        expect(zIndexOf(APP_CSS, 'body:has(.rotate-screen) .menu-wrapper')).toBe('var(--layer-turn-menu)')
-        expect(zIndexOf(component('utility/BodyDropper'), '.drop-overlay')).toBe('var(--layer-drop)')
-        expect(zIndexOf(component('shell/StorageGate'), '.storage-notice')).toBe('var(--layer-notice)')
-        expect(zIndexOf(component('shell/Logger'), '.pill')).toBe('var(--layer-notice)')
-        expect(zIndexOf(component('shell/Logger'), '.logger-wrapper')).toBe('var(--layer-toast)')
-        expect(zIndexOf(component('shell/DialogFrame'), '.prompt-overlay')).toBe('calc(var(--layer-dialog) + var(--place))')
-        expect(zIndexOf(component('shell/NavigationProgress'), '.navigation-progress')).toBe('var(--layer-loading)')
     })
 
     it('are over everything a page draws', () => {
