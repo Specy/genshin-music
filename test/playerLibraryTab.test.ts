@@ -454,7 +454,8 @@ describe("the Player's Library tab, with the switch on", () => {
         await vi.waitFor(() => expect(rowOf('Moonlit Path').querySelector('.library-row-has')).not.toBeNull())
         const stored = held<void>()
         const real = songService.getSongById.bind(songService)
-        const getSong = vi.spyOn(songService, 'getSongById').mockImplementationOnce(async id => { await stored.promise; return real(id) })
+        // Every read is held: another one than the press's may come first.
+        const getSong = vi.spyOn(songService, 'getSongById').mockImplementation(async id => { await stored.promise; return real(id) })
         menuProps.recording = true
         flushSync()
         rowOf('Moonlit Path').querySelector<HTMLButtonElement>('.library-row-download')?.click()
