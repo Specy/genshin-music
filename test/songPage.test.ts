@@ -470,7 +470,7 @@ describe('the actions', () => {
         const copy = copies[0].id
         expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: copy, mode: 'practice'}}})
         expect(harness.standIn.calls.filter(call => call === 'library.countDownload')).toHaveLength(1)
-        expect(toasts()).toContain('Downloaded "Moonlit Path".')
+        expect(toasts()).toContain('Added "Moonlit Path" to your songs.')
 
         // The Player starts the copy in the mode it was handed in.
         const handed = testPage.state.handedSong
@@ -493,10 +493,10 @@ describe('the actions', () => {
         button('Download').click()
         await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
         expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(1)
-        expect(toasts()).toContain('Downloaded "Moonlit Path".')
+        expect(toasts()).toContain('Added "Moonlit Path" to your songs.')
         button('Download again').click()
         await vi.waitFor(async () => expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(2))
-        await vi.waitFor(() => expect(toasts()).toContain('Downloaded another copy of "Moonlit Path".'))
+        await vi.waitFor(() => expect(toasts()).toContain('Added another copy of "Moonlit Path" to your songs.'))
     })
 
     it('"Edit a copy" downloads the song and opens it in the composer', async () => {
@@ -713,7 +713,7 @@ describe('an action that waits', () => {
         openAt(`/library/song/${ids['River Song']}`)
         await vi.waitFor(() => expect(text(title())).toBe('River Song'))
         release()
-        await vi.waitFor(() => expect(toasts()).toContain('Downloaded "Moonlit Path".'))
+        await vi.waitFor(() => expect(toasts()).toContain('Added "Moonlit Path" to your songs.'))
         expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(1)
         await vi.waitFor(() => expect(action('Play').disabled).toBe(false))
         expect(goto).not.toHaveBeenCalled()
@@ -741,7 +741,7 @@ describe('an action that waits', () => {
         await vi.waitFor(() => expect(button('Download').disabled).toBe(true))
         closePage()
         again.release()
-        await vi.waitFor(() => expect(toasts()).toContain('Downloaded "River Song".'))
+        await vi.waitFor(() => expect(toasts()).toContain('Added "River Song" to your songs.'))
         expect(await copiesOf(ids['River Song'])).toHaveLength(1)
         expect(goto).not.toHaveBeenCalled()
     })
@@ -802,7 +802,7 @@ describe('an action that waits', () => {
         await vi.waitFor(async () => expect(await copiesOf(songId)).toHaveLength(2))
         const made = (await copiesOf(songId)).find(copy => copy.id !== mine)
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${made?.id}`))
-        await vi.waitFor(() => expect(toasts()).toContain('Downloaded another copy of "Moonlit Path".'))
+        await vi.waitFor(() => expect(toasts()).toContain('Added another copy of "Moonlit Path" to your songs.'))
 
         openAt(`/library/song/${songId}`)
         await vi.waitFor(() => expect(action('Edit a copy').disabled).toBe(false))

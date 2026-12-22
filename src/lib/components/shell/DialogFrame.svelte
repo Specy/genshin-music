@@ -581,25 +581,32 @@
     opacity: 0.85;
   }
 
-  /* A titled head, as the toasts have it (Logger.svelte): the icon at the top left, the title on
-     one line beside it ("…" where it does not fit, the whole of it on hover), and the text under
-     the two, the head's whole width. */
+  /* A titled head, as the toasts have it (Logger.svelte): the icon at the top left, the title beside
+     it on up to two lines, for a song's name in it ("…" where those do not hold it, the whole of it
+     on hover), and the text under the two, the head's whole width. */
   .prompt-head-titled {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
+    align-items: start;
     column-gap: 0.5rem;
     row-gap: 0.25rem;
   }
 
   .prompt-head-titled .prompt-title {
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 
   .prompt-head-titled .prompt-text {
     grid-column: 1 / -1;
+  }
+
+  .prompt-head-titled .prompt-head-icon {
+    height: 1.35em;
   }
 
   /* As tall as the title's line, in the theme's icon colour unless the dialog gives its own. */

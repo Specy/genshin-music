@@ -696,7 +696,7 @@
   "error": {
     "confirm_delete_all_songs": "Вы уверены, что хотите удалить ВСЕ МЕЛОДИИ?",
     "settings_reset_notice": "Настройки сброшены",
-    "error_page_description": "If you unexpectedly see this page it means an error has occoured.\n            Here you can download or delete your songs, if one caused an error, delete it.\n            If you need help, join our discord server and send the log file below.",
+    "error_page_description": "Если вы неожиданно увидели эту страницу, значит, произошла ошибка. Здесь можно скачать или удалить свои мелодии: если ошибку вызвала одна из них, удалите её. Если вам нужна помощь, зайдите на наш сервер Discord и отправьте файл журнала, который можно скачать ниже.",
     "reset_settings": "Сбросить настройки",
     "delete_all_songs": "Удалить все мелодии",
     "error_logs": "Error logs",
@@ -764,7 +764,7 @@
     "deleted_all_themes_notice": "Deleted all themes",
     "error_validating_song": "Error validating song \"{{song_name}}\"",
     "error_validating_folder": "Error validating folder \"{{folder_name}}\"",
-    "error_validating_theme": "Error validating_theme \"{{theme_name}}\"",
+    "error_validating_theme": "Не удалось проверить тему \"{{theme_name}}\"",
     "validating_songs": "Validating songs",
     "validating_folders": "Validating folders",
     "validating_themes": "Validating themes",

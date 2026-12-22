@@ -917,7 +917,7 @@ export const i18n_en = {
   error: {
     confirm_delete_all_songs: 'Are you sure you want to delete ALL SONGS?',
     settings_reset_notice: 'Settings have been reset',
-    error_page_description: `If you unexpectedly see this page it means an error has occoured.
+    error_page_description: `If you unexpectedly see this page it means an error has occurred.
             Here you can download or delete your songs, if one caused an error, delete it.
             If you need help, join our discord server and send the log file below.`,
     reset_settings: 'Reset settings',
@@ -997,7 +997,7 @@ export const i18n_en = {
     deleted_all_themes_notice: 'Deleted all themes',
     error_validating_song: `Error validating song "{{song_name}}"`,
     error_validating_folder: `Error validating folder "{{folder_name}}"`,
-    error_validating_theme: `Error validating_theme "{{theme_name}}"`,
+    error_validating_theme: `Error validating theme "{{theme_name}}"`,
     validating_songs: 'Validating songs',
     validating_folders: 'Validating folders',
     validating_themes: 'Validating themes',
@@ -2317,7 +2317,7 @@ export const i18n_en = {
     // The button that downloads a song, for screen readers. song_name is the song's title.
     download_song: 'Download "{{song_name}}"',
     downloading: 'Downloading "{{song_name}}"…',
-    downloaded: 'Downloaded "{{song_name}}".',
+    downloaded: 'Added "{{song_name}}" to your songs.',
     // A song already downloaded: the tooltip of its button, and the button's name for screen
     // readers, which opens the song in Play & Practice.
     in_your_songs: 'In your songs',
@@ -2416,7 +2416,7 @@ export const i18n_en = {
     // A quiet line under the buttons, shown while the person does not have the song yet.
     download_again: 'Download again',
     download_again_song: 'Download another copy of "{{song_name}}"',
-    downloaded_again: 'Downloaded another copy of "{{song_name}}".',
+    downloaded_again: 'Added another copy of "{{song_name}}" to your songs.',
     // Downloads the song and opens it in the composer, to make a new song from it.
     edit_copy: 'Edit a copy',
     edit_copy_song: 'Edit a copy of "{{song_name}}" in the Composer',
@@ -2501,8 +2501,8 @@ export const i18n_en = {
     },
     // The fewest fingers per hand the song's chords need (1 to 4). Beginners play with one or two.
     // number is written, and the form is chosen by the count.
-    'complexity_fingers+one': '{{number}} Finger per hand',
-    'complexity_fingers+other': '{{number}} Fingers per hand',
+    'complexity_fingers+one': '{{number}} finger per hand',
+    'complexity_fingers+other': '{{number}} fingers per hand',
     // Shown when a song exceeds typical human hand reach, finger count, or speed.
     complexity_beyond_human: 'Beyond typical hand limits',
     // Specific physical limits exceeded when complexity_beyond_human is shown.
@@ -2594,7 +2594,7 @@ export const i18n_en = {
     // A button on that line, and a row of the song's "⋯" menu, once the author published a newer
     // version of the downloaded song: it downloads that version as a new song.
     download_new_version: 'Download new version',
-    new_version_downloaded: 'Downloaded the new version of "{{song_name}}".',
+    new_version_downloaded: 'Added the new version of "{{song_name}}" to your songs.',
     new_version_already: 'The new version of "{{song_name}}" is already in your songs.',
     // The Filters of the list of songs: filter_origin names the group of chips "Yours" and
     // "Downloads" (the songs the person made, and those downloaded from the Song Library).

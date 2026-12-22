@@ -1546,9 +1546,8 @@
     margin: 0;
     font-size: 1.0625rem;
     font-weight: 700;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    /* A date is long in some languages: two lines rather than cut. */
+    overflow-wrap: anywhere;
   }
 
   /* Two equal buttons under a line: Listen in the accent, and the outlined one that keeps it, or the

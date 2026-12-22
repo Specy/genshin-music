@@ -341,7 +341,7 @@ describe("the Player's Library tab, with the switch on", () => {
         await vi.waitFor(() => expect(rowOf('Moonlit Path').querySelector('.library-row-has')).not.toBeNull())
         const songs = await songService.getSongs()
         expect(songs).toHaveLength(1)
-        expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('Downloaded "Moonlit Path".')
+        expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('Added "Moonlit Path" to your songs.')
         rowOf('Moonlit Path').querySelector<HTMLButtonElement>('.library-row-download')?.click()
         await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1))
         expect(play.mock.calls[0][0].id).toBe(songs[0].id)

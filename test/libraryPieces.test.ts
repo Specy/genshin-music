@@ -136,7 +136,7 @@ describe('the Complexity breakdown', () => {
         expect(heading.id).toBeTruthy()
         expect(section.getAttribute('aria-labelledby')).toBe(heading.id)
         expect(text(heading)).toBe('Complexity breakdown')
-        expect(text(one('.complexity-badges'))).toBe('One hand 1 Finger per hand')
+        expect(text(one('.complexity-badges'))).toBe('One hand 1 finger per hand')
         expect(target.querySelector('.complexity-beyond')).toBeNull()
         expect(target.querySelector('.complexity-reasons')).toBeNull()
         expect(text(one('.complexity-summary'))).toBe('Easy to play by hand.')
@@ -170,7 +170,7 @@ describe('the Complexity breakdown', () => {
             },
         })
         expect(text(one('.complexity-badges'))).toContain('Two hands')
-        expect(text(one('.complexity-badges'))).toContain('3 Fingers per hand')
+        expect(text(one('.complexity-badges'))).toContain('3 fingers per hand')
         expect(text(one('.complexity-beyond'))).toBe('Beyond typical hand limits')
         expect([...target.querySelectorAll('.complexity-reason')].map(el => text(el))).toEqual([
             'More than 8 buttons at once',
