@@ -2540,6 +2540,7 @@
     }
 
     .publish-button {
+      padding-block: 0.3125rem;
       font-size: 1rem;
     }
 
