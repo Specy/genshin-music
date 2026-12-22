@@ -236,8 +236,8 @@ export class AccountStore {
 
   /**
    * Signs `account` out through the sync engine, which sends what waits first; another Account
-   * signed in since stops it. When some songs could not be sent it stops and names them:
-   * finishSignOut or cancelSignOut follows the person's answer.
+   * signed in since stops it. When some songs could not be sent, or the sign-in had ended or was
+   * refused, it stops and names the songs: finishSignOut or cancelSignOut follows the person's answer.
    */
   signOut = async (account?: ProfileId): Promise<SignOutOutcome> => {
     const engine = this.sync.engine;
@@ -251,7 +251,7 @@ export class AccountStore {
   };
 
   /**
-   * Ends a stopped sign-out, keeping the songs that could not be sent on this device, or not, as
+   * Ends a stopped sign-out, keeping the songs the person was asked about on this device, or not, as
    * the sync engine decides from what changed since the person was asked.
    */
   finishSignOut = async (keepWaiting: boolean): Promise<SignOutOutcome> => {
@@ -267,6 +267,15 @@ export class AccountStore {
 
   cancelSignOut = async () => {
     await this.sync.engine?.cancelSignOut();
+  };
+
+  /** The songs of an Account that another one took the place of here, which the person is asked about. */
+  get leftSongs(): readonly string[] {
+    return this.sync.state.leftSongs;
+  }
+
+  settleLeftSongs = async (remove: boolean) => {
+    await this.sync.engine?.settleLeftSongs(remove);
   };
 
   /** Asks the service who is signed in, then reads the profile and the notices again. */

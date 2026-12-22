@@ -3,7 +3,8 @@
    * What accounts say on every page, mounted once in the root layout while the switch is on
    * (the interface study, 3.2 and 3.12): the toast that says how the return from the accounts site
    * went; the pill "You are signed out" with "Sign in", when the sign-in ended on the service's
-   * side, until pressed or closed (closed, it stays closed until the next sign-in ends); the notice, once, that the Account is refused; and each unread
+   * side, until pressed or closed (closed, it stays closed until the next sign-in ends); the notice, once, that the Account is refused;
+   * the question about the songs of an Account that another one took the place of; and each unread
    * notice of the service, once, as a dialog, after the App's own welcome and update prompts; the
    * list for choosing songs to move to the Account, which the account page opens (the study, 3.3);
    * and the choice between the two versions of a song changed on another device. The list and the
@@ -23,6 +24,7 @@
   import { messageOf, musicText, signInReturnMessage } from '$lib/music/messages';
   import { NoticeDialogs } from '$lib/music/noticeDialogs.svelte';
   import { signIn } from '$lib/music/account';
+  import { LeftSongs } from '$lib/music/leftSongs';
   import { hasKeptShare } from '$lib/music/shareKept';
   import MusicPart from './MusicPart.svelte';
   import { t } from '$i18n/binding.svelte';
@@ -54,7 +56,11 @@
   }
 
   const dialogs = new NoticeDialogs();
-  onDestroy(() => dialogs.stop());
+  const leftSongs = new LeftSongs();
+  onDestroy(() => {
+    dialogs.stop();
+    leftSongs.stop();
+  });
 
   // The error pages of the routes of these features are loaded ahead, once the switch is on, as a
   // navigation to a page under them loads them: a page not opened before that cannot be loaded
@@ -201,6 +207,11 @@
     if (!music.ready || refused === null) return;
     const { id, reason } = refused;
     untrack(() => tellRefusal(id, reason));
+  });
+
+  $effect(() => {
+    if (!music.ready || accountStore.leftSongs.length === 0) return;
+    untrack(() => void leftSongs.ask());
   });
 
   $effect(() => {

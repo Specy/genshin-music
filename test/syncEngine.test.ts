@@ -5,7 +5,7 @@ import {inMemorySyncMemory, parseAccountRecord, parseDeviceRecord, type SyncMemo
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
 import {READ_ON_RETURN_MS, SEND_GAP_MS, SEND_HOLD_MS, SIGNED_OUT_CHECK_EVERY_MS, SIGNED_OUT_CHECK_ON_ACCOUNT_MS, type OpenedVersion} from '../src/lib/sync/rules'
 import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
-import {musicServiceStandIn} from '../src/lib/sync/standIn'
+import {musicServiceStandIn, type MusicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
 import {MemoryReplaced} from '../src/lib/sync/replaced'
 import {missedWrites} from '../src/lib/sync/outsideMemory'
@@ -1084,20 +1084,54 @@ describe('when the service refuses the Account, or another signs in', () => {
         expect(await a.name('s1')).toBe('Kept')
     })
 
-    it('another Account signing in after a sign-in ended takes the first one\'s songs off the device', async () => {
-        const {a, standIn} = await signedIn()
-        await a.add('sent', 'Sent', 'account')
+    const TWO = {id: 'profile-two-abcdef', displayName: 'Two'}
+
+    /** The first Account's sign-in ended, as its deletion ends it too, and another Account signed in. */
+    async function replaced() {
+        const w = await signedIn()
+        const {a, standIn} = w
+        await a.library.writeFolder({id: 'f', name: 'Theirs', sortOrder: 'alphabetical'})
+        await a.addIn('sent', 'Sent', 'f', 'account')
+        await a.add('edited', 'Edited', 'account')
+        await a.add('local', 'Local', 'device')
         await a.engine.syncNow()
         standIn.endSignIn()
         await a.engine.syncNow()
-        await a.edit('sent', 'Sent, then edited')
-        await a.add('local', 'Local', 'device')
-        standIn.signInAs({id: 'profile-two-abcdef', displayName: 'Two'})
+        await a.edit('edited', 'Edited once more')
+        standIn.signInAs(TWO)
         await a.engine.refreshSignIn()
-        expect(a.engine.state.session).toMatchObject({kind: 'signed-in', profile: {id: 'profile-two-abcdef'}})
-        expect(await a.name('sent')).toBe('Sent, then edited')
-        expect(a.engine.state.songs.has('sent')).toBe(false)
-        expect(await a.name('local')).toBe('Local')
+        return w
+    }
+
+    it('another Account signing in keeps the first one\'s songs as Local Songs, and names them for the person to say', async () => {
+        const {a, standIn} = await replaced()
+        expect(a.engine.state.session).toMatchObject({kind: 'signed-in', profile: TWO})
+        expect(a.engine.state.leftSongs).toEqual(['sent', 'edited'])
+        expect(a.engine.state.songs.size).toBe(0)
+        // The device's copies are all that stays when they say to keep them, or never answer.
+        await a.engine.settleLeftSongs(false)
+        expect(a.engine.state.leftSongs).toEqual([])
+        expect([...a.library.songsById.keys()].sort()).toEqual(['edited', 'local', 'sent'])
+        expect(await a.name('edited')).toBe('Edited once more')
+        expect(a.library.foldersById.has('f')).toBe(true)
+        expect(standIn.song('sent')).toBeNull()
+    })
+
+    it('removes them, and their folder with them, when the person says so', async () => {
+        const {a} = await replaced()
+        await a.engine.settleLeftSongs(true)
+        expect([...a.library.songsById.keys()]).toEqual(['local'])
+        expect(a.library.foldersById.has('f')).toBe(false)
+        expect(a.engine.state.leftSongs).toEqual([])
+    })
+
+    it('removes none that was edited since, or moved to the Account signed in now', async () => {
+        const {a} = await replaced()
+        await a.edit('edited', 'Edited by the other person')
+        await a.engine.moveToAccount(['sent'])
+        await a.engine.settleLeftSongs(true)
+        expect([...a.library.songsById.keys()].sort()).toEqual(['edited', 'local', 'sent'])
+        expect(a.library.foldersById.has('f')).toBe(true)
     })
 })
 
@@ -1128,6 +1162,66 @@ describe('signing out [0037]', () => {
         standIn.setOffline(false)
         await a.engine.refreshSignIn()
         expect(standIn.calls.at(-2)).toBe('signIn.end')
+    })
+
+    // The deletion of an Account ends its sign-ins: the App hears that the sign-in ended, or that the
+    // Account is refused, and cannot tell what the Account still holds.
+    for (const [heard, stop] of [
+        ['ended', (standIn: MusicServiceStandIn) => standIn.endSignIn()],
+        ['was refused', (standIn: MusicServiceStandIn) => standIn.refuseAccount('removed')],
+    ] as const)
+        it(`once the sign-in ${heard}, asks about every Synced Song before it removes one`, async () => {
+            const {a, standIn} = await signedIn()
+            await a.add('sent', 'Sent', 'account')
+            await a.engine.syncNow()
+            await a.add('local', 'Local', 'device')
+            // Heard only at the sign-out itself.
+            stop(standIn)
+            expect(await a.engine.signOut()).toEqual({kind: 'unsure', songs: ['sent']})
+            expect(await a.name('sent')).toBe('Sent')
+            await a.engine.cancelSignOut()
+            expect(await a.name('sent')).toBe('Sent')
+            // Heard before it.
+            expect(await a.engine.signOut()).toEqual({kind: 'unsure', songs: ['sent']})
+            expect(await a.engine.finishSignOut(true)).toEqual({kind: 'signed-out', kept: []})
+            expect(await a.name('sent')).toBe('Sent')
+            expect(a.engine.state.session.kind).toBe('signed-out')
+            expect(await a.memory.songs()).toEqual([])
+        })
+
+    it('after an ended sign-in, removes the songs the person said to, but none edited since they were asked', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'One', 'account')
+        await a.add('s2', 'Two', 'account')
+        await a.engine.syncNow()
+        standIn.endSignIn()
+        expect(await a.engine.signOut()).toEqual({kind: 'unsure', songs: ['s1', 's2']})
+        await a.edit('s2', 'Two, edited')
+        expect(await a.engine.finishSignOut(false)).toEqual({kind: 'signed-out', kept: ['s2']})
+        expect([...a.library.songsById.keys()]).toEqual(['s2'])
+    })
+
+    it('after an ended sign-in, asks nothing when the Account has no songs here', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('local', 'Local', 'device')
+        standIn.endSignIn()
+        expect(await a.engine.signOut()).toEqual({kind: 'signed-out', kept: []})
+        expect(await a.name('local')).toBe('Local')
+    })
+
+    it('songs kept at an ended sign-in are the Account\'s again, each once, when the person signs in again', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('same', 'Same', 'account')
+        await a.engine.syncNow()
+        standIn.endSignIn()
+        await a.engine.signOut()
+        await a.engine.finishSignOut(true)
+        standIn.signInAs(PROFILE)
+        await a.engine.refreshSignIn()
+        await a.engine.syncNow()
+        expect(a.engine.state.songs.get('same')?.status).toBe('up-to-date')
+        expect([...a.library.songsById.keys()]).toEqual(['same'])
+        expect(a.engine.state.changedElsewhere).toEqual([])
     })
 
     it('removes them when the person says so', async () => {

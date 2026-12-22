@@ -1886,6 +1886,17 @@ export const i18n_en = {
     keep_on_device_text: 'They stay only on this device.',
     remove_them: 'Remove songs',
     remove_them_text: "You'll lose anything that hasn't synced.",
+    // Asked at Sign out when the sign-in had already ended or the account is refused, so the app
+    // cannot ask the account what it has. songs is a list of song names, one per line. The answers are
+    // keep_on_device, remove_them and Cancel.
+    unsure_songs_question:
+      "The app can't check that your account still has these songs:\n\n{{songs}}\n\nIf your account was deleted, these may be the only copies left. Keep them on this device?",
+    // Asked after someone signs in with another account than the one before, which did not sign out.
+    // songs as above. The answers are keep_on_device and remove_them; closing it keeps the songs.
+    left_songs_question:
+      'These songs are from the account that was signed in on this device before:\n\n{{songs}}\n\nIf that account was deleted, these may be the only copies left. Keep them on this device?',
+    // Under the answer remove_them of the two questions above.
+    remove_unsure_text: "If the account was deleted, you can't get them back.",
     signed_out: 'Signed out.',
     // Another account was signed in on this device while the person was deciding to sign out.
     sign_out_stopped: 'Sign-out canceled because the account changed.',

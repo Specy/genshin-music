@@ -73,7 +73,7 @@ export async function signIn(
 }
 
 /** The names of songs on this device, as a list in the person's language. */
-function songNames(ids: readonly string[]): string[] {
+export function songNames(ids: readonly string[]): string[] {
   return ids.map(
     (id) => songsStore.songs.find((song) => song.id === id)?.name || t('account:unnamed_song')
   );
@@ -85,17 +85,22 @@ type NotSavedAnswer = 'keep' | 'remove' | 'cancel';
  * Signs out after the person agrees: the songs of the account leave this device, and those only on
  * this device stay. Changes still waiting are sent first, with the pill up; when some cannot be
  * sent, the person keeps them on this device, removes them, or cancels, which stops the sign-out.
+ * Once the sign-in has ended or the account is refused, which its deletion does too, nothing says
+ * that the account still has its songs. The person is then asked about all of them, and not told
+ * first that they stay in the account.
  */
 export async function signOut(): Promise<void> {
   // The question is about the Account signed in when it is asked: another one signed in by then
   // stops the sign-out.
   const { session } = syncStore.state;
   const account = session.kind === 'signed-out' ? undefined : session.profile.id;
-  const agreed = await asyncConfirm(t('account:sign_out_question', { app: appName() }), true, {
-    safe: true,
-    labels: { yes: t('account:sign_out'), no: t('common:cancel') },
-  });
-  if (agreed !== true) return;
+  if (session.kind === 'signed-in') {
+    const agreed = await asyncConfirm(t('account:sign_out_question', { app: appName() }), true, {
+      safe: true,
+      labels: { yes: t('account:sign_out'), no: t('common:cancel') },
+    });
+    if (agreed !== true) return;
+  }
   const saving = syncStore.state.waiting > 0;
   if (saving) logger.showPill(t('account:saving_changes'), { spinner: true });
   let outcome: Awaited<ReturnType<typeof accountStore.signOut>>;
@@ -104,10 +109,15 @@ export async function signOut(): Promise<void> {
   } finally {
     if (saving) logger.hidePill();
   }
-  if (outcome.kind === 'waiting') {
-    const names = songNames(outcome.songs);
+  if (outcome.kind === 'waiting' || outcome.kind === 'unsure') {
+    const unsure = outcome.kind === 'unsure';
+    const songs = songNames(outcome.songs)
+      .map((name) => `• ${name}`)
+      .join('\n');
     const answer = await asyncSelect<NotSavedAnswer>(
-      t('account:not_saved_question', { songs: names.map((name) => `• ${name}`).join('\n') }),
+      unsure
+        ? t('account:unsure_songs_question', { songs })
+        : t('account:not_saved_question', { songs }),
       [
         {
           value: 'keep',
@@ -117,12 +127,12 @@ export async function signOut(): Promise<void> {
         {
           value: 'remove',
           text: t('account:remove_them'),
-          description: t('account:remove_them_text'),
+          description: unsure ? t('account:remove_unsure_text') : t('account:remove_them_text'),
         },
         { value: 'cancel', text: t('common:cancel') },
       ],
       true,
-      { focus: 'cancel' }
+      { focus: unsure ? 'keep' : 'cancel' }
     );
     if (answer !== 'keep' && answer !== 'remove') {
       await accountStore.cancelSignOut();

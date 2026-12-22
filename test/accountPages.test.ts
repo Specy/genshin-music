@@ -248,6 +248,54 @@ describe('signing out', () => {
     })
 })
 
+describe('the songs of an account the app can no longer ask about', () => {
+    /** Ana with a song in her account, and on this device. */
+    async function withASong() {
+        const h = harness = await startHarness()
+        songsStore.songs.push({id: 'mine', name: 'Starfall Overture', folderId: null, type: 'composed', _thisIsNotASerializedSong: null})
+        await h.device.writeSong({...buildComposedSong().serialize(), id: 'mine', name: 'Starfall Overture', folderId: null})
+        await h.engine.songAdded('mine', {place: 'account', account: ANA.id})
+        await h.engine.syncNow()
+        expect(testSync.state.waiting).toBe(0)
+        return h
+    }
+    const question = () => asyncPromptStore.selectState
+    const asked = () => vi.waitFor(() => expect(question().deferred).not.toBeNull())
+
+    it('signing out once the sign-in ended asks about them, promises nothing, and keeps them unless told to remove them', async () => {
+        const {standIn, engine, device} = await withASong()
+        standIn.endSignIn()
+        await engine.syncNow()
+        for (const answer of ['cancel', null, 'keep']) {
+            const out = signOut()
+            await asked()
+            // Not "they stay in your account and come back": nothing says so any more.
+            expect(asyncPromptStore.confirmState.deferred).toBeNull()
+            expect(question().question).toBe(
+                'The app can\'t check that your account still has these songs:\n\n• Starfall Overture\n\nIf your account was deleted, these may be the only copies left. Keep them on this device?'
+            )
+            expect(question().options.map(option => option.text)).toEqual(['Keep on this device', 'Remove songs', 'Cancel'])
+            expect(question().focus).toBe(0)
+            asyncPromptStore.answerSelect(answer)
+            await out
+            expect(await device.song('mine')).not.toBeNull()
+        }
+        expect(testAccountStore.state).toEqual({kind: 'signed-out', ended: false})
+        expect(toasts()).toEqual(['Signed out.'])
+    })
+
+    it('another account signing in asks about them on any page', async () => {
+        const {standIn, engine, device} = await withASong()
+        show(MusicShell)
+        standIn.signInAs({id: 'profile-ben-00000001', displayName: 'Ben'})
+        await engine.refreshSignIn()
+        await vi.waitFor(() => expect(dialogs.shown).toEqual([
+            'These songs are from the account that was signed in on this device before:\n\n• Starfall Overture\n\nIf that account was deleted, these may be the only copies left. Keep them on this device?',
+        ]))
+        expect(await device.song('mine')).not.toBeNull()
+    })
+})
+
 describe('the account settings and restoring', () => {
     it('opens the account settings in a new tab after the usual question', async () => {
         harness = await startHarness()
