@@ -6,6 +6,7 @@ import {buildComposedSong} from './builders'
 import {hearTabs} from '../src/lib/music/library/publishedChanges.svelte'
 import {game} from '$game'
 import {musicGameOf} from '../src/lib/music/accountView'
+import {RIGHTS} from './rights'
 
 // The public reads of the Song Library's pages kept in memory for a page opened again
 // (src/lib/music/publicReadCache.ts): a song, an author's page and a first page of the library, kept
@@ -113,7 +114,7 @@ describe('what is kept is forgotten', () => {
 
         w.standIn.signInAs(BEN)
         await w.service.public.authors.get({id: BEN.id})
-        expect((await w.service.library.publishAgain({id: w.songs[0], title: 'One again', categories: []})).ok).toBe(true)
+        expect((await w.service.library.publishAgain({rights: RIGHTS, id: w.songs[0], title: 'One again', categories: []})).ok).toBe(true)
         const again = await w.service.public.songs.get({id: w.songs[0]})
         expect(again.ok && again.value.song.title).toBe('One again')
         await w.service.public.authors.get({id: BEN.id})

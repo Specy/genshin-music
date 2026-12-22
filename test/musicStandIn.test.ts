@@ -11,6 +11,7 @@ import {INSTRUMENTS, INSTRUMENTS_DATA, RecordedNote, RecordedSong} from './impor
 import {nominalToNumber} from '$core/Songs/noteIds'
 import type {SerializedRecordedSong} from '$core/Songs/RecordedSong'
 import {game as currentGame} from '$game'
+import {RIGHTS} from './rights'
 
 // The music App Service's stand-in (src/lib/music/standIn.ts): the rules of the server that the
 // pages are built on, run in the game of the build like every test.
@@ -62,7 +63,7 @@ function world() {
     const {service} = standIn
     async function publish(by: typeof ANA, seed: number, text: Partial<PublishInput> = {}) {
         standIn.signInAs(by)
-        const answer = await service.library.publish({file: tune(seed), title: `Song ${seed}`, categories: [], ...text})
+        const answer = await service.library.publish({rights: RIGHTS, file: tune(seed), title: `Song ${seed}`, categories: [], ...text})
         if (!answer.ok) throw new Error(answer.error.code)
         return answer.value.song.id
     }
@@ -94,7 +95,7 @@ describe('publishing', () => {
     it('refuses a file that is no song, for its reason', async () => {
         const {service, standIn} = world()
         standIn.signInAs(ANA)
-        const publish = (file: File) => service.library.publish({file, title: 'x', categories: []})
+        const publish = (file: File) => service.library.publish({rights: RIGHTS, file, title: 'x', categories: []})
         expect(await publish(new File(['hello'], 'x'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-compressed'}})
         expect(await publish(new File([gzipSync(strToU8('{nope'))], 'x'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-json'}})
         expect(await publish(fileOf({type: 'theme'}))).toMatchObject({ok: false, error: {code: 'NOT_A_SONG'}})
@@ -109,20 +110,20 @@ describe('publishing', () => {
             return new File([encodeSongFile({...song, library})], 'song.json.gz')
         }
         standIn.signInAs(ANA)
-        expect(await service.library.publish({file: remembering({publishedAs: {id}}), title: 'x', categories: []}))
+        expect(await service.library.publish({rights: RIGHTS, file: remembering({publishedAs: {id}}), title: 'x', categories: []}))
             .toEqual({ok: false, error: {code: 'FILE_REMEMBERS_LIBRARY'}})
-        expect(await service.library.publish({file: remembering({downloadedFrom: {id, version: 1}}, true), title: 'x', categories: []}))
+        expect(await service.library.publish({rights: RIGHTS, file: remembering({downloadedFrom: {id, version: 1}}, true), title: 'x', categories: []}))
             .toEqual({ok: false, error: {code: 'FILE_REMEMBERS_LIBRARY'}})
-        expect(await service.library.publishAgain({id, file: remembering({publishedAs: {id}}), title: 'x', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, file: remembering({publishedAs: {id}}), title: 'x', categories: []}))
             .toEqual({ok: false, error: {code: 'FILE_REMEMBERS_LIBRARY'}})
         // The text alone sends no file, and goes.
-        expect((await service.library.publishAgain({id, title: 'x', categories: []})).ok).toBe(true)
+        expect((await service.library.publishAgain({rights: RIGHTS, id, title: 'x', categories: []})).ok).toBe(true)
     })
 
     it('refuses an empty song, a song of the other game, and a file too large', async () => {
         const {service, standIn} = world()
         standIn.signInAs(ANA)
-        const publish = (file: File) => service.library.publish({file, title: 'x', categories: []})
+        const publish = (file: File) => service.library.publish({rights: RIGHTS, file, title: 'x', categories: []})
         expect(await publish(tune(1, 3))).toEqual({ok: false, error: {code: 'EMPTY_SONG', minNotes: 10, minLengthMs: 2000}})
         expect(await publish(otherGameTune(1))).toEqual({ok: false, error: {code: 'WRONG_GAME', game: OTHER}})
         const large = new File([new Uint8Array(1024 * 1024 + 1)], 'x')
@@ -133,18 +134,18 @@ describe('publishing', () => {
         const {service, standIn, publish} = world()
         const first = await publish(ANA, 1)
         standIn.signInAs(BEN)
-        const copy = () => service.library.publish({file: tune(1), title: 'Another name', categories: []})
+        const copy = () => service.library.publish({rights: RIGHTS, file: tune(1), title: 'Another name', categories: []})
         // The refusal names the song shown with these notes, and whether it is the caller's own.
         expect(await copy()).toEqual({ok: false, error: {code: 'ALREADY_IN_LIBRARY', song: first, own: false}})
         standIn.signInAs(ANA)
-        expect(await service.library.publish({file: tune(1), title: 'Mine again', categories: []}))
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Mine again', categories: []}))
             .toEqual({ok: false, error: {code: 'ALREADY_IN_LIBRARY', song: first, own: true}})
         standIn.signInAs(BEN)
         standIn.hideSong(first, 'copied')
         expect((await copy()).ok).toBe(true)
         standIn.signInAs(ANA)
         await service.library.takeDown({id: first})
-        expect(await service.library.publish({file: tune(1), title: 'Again', categories: []}))
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Again', categories: []}))
             .toEqual({ok: false, error: {code: 'NOTES_HIDDEN_BY_OWNER'}})
     })
 
@@ -152,11 +153,11 @@ describe('publishing', () => {
         const {service, standIn} = world()
         standIn.signInAs(ANA)
         standIn.refuseText('Rude')
-        expect(await service.library.publish({file: tune(1), title: 'A rude title', artist: 'Fine', description: 'So RUDE', categories: []}))
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'A rude title', artist: 'Fine', description: 'So RUDE', categories: []}))
             .toEqual({ok: false, error: {code: 'TEXT_REFUSED', fields: ['title', 'description']}})
         standIn.refuseText(null)
         standIn.setTextCheck(false)
-        expect(await service.library.publish({file: tune(1), title: 'Fine', categories: []}))
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Fine', categories: []}))
             .toEqual({ok: false, error: {code: 'TEXT_CHECK_UNAVAILABLE'}})
     })
 
@@ -164,48 +165,48 @@ describe('publishing', () => {
         const {service, standIn, publish, later} = world()
         const first = await publish(ANA, 1)
         for (let seed = 2; seed <= STAND_IN_PUBLISHING_LIMIT - 1; seed++) await publish(ANA, seed)
-        expect((await service.library.publishAgain({id: first, title: 'Renamed', categories: []})).ok).toBe(true)
-        const refused = await service.library.publish({file: tune(50), title: 'One more', categories: []})
+        expect((await service.library.publishAgain({rights: RIGHTS, id: first, title: 'Renamed', categories: []})).ok).toBe(true)
+        const refused = await service.library.publish({rights: RIGHTS, file: tune(50), title: 'One more', categories: []})
         expect(refused).toMatchObject({ok: false, error: {code: 'PUBLISHING_LIMIT_REACHED', limit: STAND_IN_PUBLISHING_LIMIT}})
         if (refused.ok || refused.error.code !== 'PUBLISHING_LIMIT_REACHED') throw new Error('not refused')
         expect(refused.error.retryAfterSeconds).toBeGreaterThan(0)
         later(DAY)
-        expect((await service.library.publish({file: tune(50), title: 'One more', categories: []})).ok).toBe(true)
+        expect((await service.library.publish({rights: RIGHTS, file: tune(50), title: 'One more', categories: []})).ok).toBe(true)
     })
 
     it('answers INPUT_REFUSED, the server\'s BAD_REQUEST, for input the Contract refuses, by its rules of text too', async () => {
         const {service, standIn} = world()
         standIn.signInAs(ANA)
         const refused = {ok: false, error: {code: 'INPUT_REFUSED'}}
-        expect(await service.library.publish({file: tune(1), title: 'x'.repeat(101), categories: []})).toEqual(refused)
-        expect(await service.library.publish({file: tune(1), title: '   ', categories: []})).toEqual(refused)
-        expect(await service.library.publish({file: tune(1), title: 'x', categories: ['pop', 'rock', 'jazz', 'folk']})).toEqual(refused)
-        expect(await service.library.publish({file: tune(1), title: 'x', categories: ['pop', 'pop']})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'x'.repeat(101), categories: []})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: '   ', categories: []})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'x', categories: ['pop', 'rock', 'jazz', 'folk']})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'x', categories: ['pop', 'pop']})).toEqual(refused)
         // The rules of text.ts: a character that cannot be shown, half an emoji, an address in a
         // title or an artist, and anything from outside in a description.
-        expect(await service.library.publish({file: tune(1), title: 'Tab\there', categories: []})).toEqual(refused)
-        expect(await service.library.publish({file: tune(1), title: 'Zero\u{200B}width', categories: []})).toEqual(refused)
-        expect(await service.library.publish({file: tune(1), title: 'Half \u{1F3B5}'.slice(0, -1), categories: []})).toEqual(refused)
-        expect(await service.library.publish({file: tune(1), title: 'Free gems discord.gg/x', categories: []})).toEqual(refused)
-        expect(await service.library.publish({file: tune(1), title: 'Song', artist: 'me@mail.com', categories: []})).toEqual(refused)
-        expect(await service.library.publish({file: tune(1), title: 'Song', description: 'See [my page](https://x.com)', categories: []})).toEqual(refused)
-        expect(await service.library.publish({file: tune(1), title: 'Mr.Children \u{1F468}\u{200D}\u{1F469}', categories: []})).toMatchObject({ok: true})
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Tab\there', categories: []})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Zero\u{200B}width', categories: []})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Half \u{1F3B5}'.slice(0, -1), categories: []})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Free gems discord.gg/x', categories: []})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Song', artist: 'me@mail.com', categories: []})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Song', description: 'See [my page](https://x.com)', categories: []})).toEqual(refused)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Mr.Children \u{1F468}\u{200D}\u{1F469}', categories: []})).toMatchObject({ok: true})
     })
 
     it('publishes again: a new file raises the version, the text alone keeps it, and the game stays', async () => {
         const {service, standIn, publish} = world()
         const id = await publish(ANA, 1, {artist: 'Someone'})
-        const textOnly = await service.library.publishAgain({id, title: 'Renamed', categories: ['pop']})
+        const textOnly = await service.library.publishAgain({rights: RIGHTS, id, title: 'Renamed', categories: ['pop']})
         expect(textOnly).toMatchObject({ok: true, value: {song: {version: 1, title: 'Renamed', artist: null, categories: ['pop']}}})
-        expect(await service.library.publishAgain({id, file: tune(2), title: 'Renamed', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, file: tune(2), title: 'Renamed', categories: []}))
             .toMatchObject({ok: true, value: {song: {version: 2}}})
         // A file made for the other App's game is refused as the first publishing refuses it.
-        expect(await service.library.publishAgain({id, file: otherGameTune(3), title: 'x', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, file: otherGameTune(3), title: 'x', categories: []}))
             .toEqual({ok: false, error: {code: 'WRONG_GAME', game: OTHER}})
-        expect(await service.library.publishAgain({id, title: 'x', categories: [], remixOf: id}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, title: 'x', categories: [], remixOf: id}))
             .toEqual({ok: false, error: {code: 'REMIX_OF_ITSELF'}})
         standIn.signInAs(BEN)
-        expect(await service.library.publishAgain({id, title: 'x', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, title: 'x', categories: []}))
             .toEqual({ok: false, error: {code: 'PUBLISHED_SONG_NOT_FOUND'}})
     })
 
@@ -213,11 +214,11 @@ describe('publishing', () => {
         const {service, standIn} = world()
         standIn.signInAs(ANA)
         const id = await standIn.addSong({author: ANA.id, title: 'From the other App', file: otherGameTune(5)})
-        expect(await service.library.publishAgain({id, file: tune(6), title: 'x', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, file: tune(6), title: 'x', categories: []}))
             .toEqual({ok: false, error: {code: 'GAME_CHANGED', game: OTHER}})
-        expect(await service.library.publishAgain({id, file: otherGameTune(7), title: 'x', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, file: otherGameTune(7), title: 'x', categories: []}))
             .toEqual({ok: false, error: {code: 'WRONG_GAME', game: OTHER}})
-        expect(await service.library.publishAgain({id, title: 'Renamed', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, title: 'Renamed', categories: []}))
             .toMatchObject({ok: true, value: {song: {version: 1, title: 'Renamed', facts: {game: OTHER}}}})
     })
 
@@ -228,7 +229,7 @@ describe('publishing', () => {
         // A song of another with the same notes, shown while this one is hidden.
         await publish(BEN, 1)
         standIn.signInAs(ANA)
-        expect(await service.library.publishAgain({id, title: 'Better title', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, title: 'Better title', categories: []}))
             .toMatchObject({ok: true, value: {song: {version: 1, title: 'Better title', state: 'hidden'}}})
     })
 
@@ -240,12 +241,12 @@ describe('publishing', () => {
         // Ben's song published again with the notes of Ana's, then of his own other song.
         const other = await publish(BEN, 3)
         standIn.signInAs(BEN)
-        expect(await service.library.publishAgain({id: mine, file: tune(1), title: 'x', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id: mine, file: tune(1), title: 'x', categories: []}))
             .toEqual({ok: false, error: {code: 'ALREADY_IN_LIBRARY', song: older, own: false}})
-        expect(await service.library.publishAgain({id: other, file: tune(2), title: 'x', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id: other, file: tune(2), title: 'x', categories: []}))
             .toEqual({ok: false, error: {code: 'ALREADY_IN_LIBRARY', song: mine, own: true}})
         // Its own notes again are no copy of itself.
-        expect((await service.library.publishAgain({id: mine, file: tune(2), title: 'x', categories: []})).ok).toBe(true)
+        expect((await service.library.publishAgain({rights: RIGHTS, id: mine, file: tune(2), title: 'x', categories: []})).ok).toBe(true)
     })
 
     it('publishes again a song the owner hid with its own notes, which stays hidden, and refuses them under another ID', async () => {
@@ -253,16 +254,16 @@ describe('publishing', () => {
         const id = await publish(ANA, 1)
         standIn.hideSong(id, 'copied')
         standIn.signInAs(ANA)
-        expect(await service.library.publishAgain({id, file: tune(1), title: 'Same notes', categories: []}))
+        expect(await service.library.publishAgain({rights: RIGHTS, id, file: tune(1), title: 'Same notes', categories: []}))
             .toMatchObject({ok: true, value: {song: {id, version: 2, title: 'Same notes', state: 'hidden'}}})
-        expect(await service.library.publish({file: tune(1), title: 'Under a new ID', categories: []}))
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'Under a new ID', categories: []}))
             .toEqual({ok: false, error: {code: 'NOTES_HIDDEN_BY_OWNER'}})
     })
 
     it('does not bring back a song taken down while its new file was read', async () => {
         const {service, publish} = world()
         const id = await publish(ANA, 1)
-        const again = service.library.publishAgain({id, file: tune(2), title: 'Again', categories: []})
+        const again = service.library.publishAgain({rights: RIGHTS, id, file: tune(2), title: 'Again', categories: []})
         expect(await service.library.takeDown({id})).toEqual({ok: true, value: {id}})
         expect(await again).toEqual({ok: false, error: {code: 'PUBLISHED_SONG_NOT_FOUND'}})
         expect(await service.library.getOwn({id})).toEqual({ok: false, error: {code: 'PUBLISHED_SONG_NOT_FOUND'}})
@@ -272,8 +273,8 @@ describe('publishing', () => {
         const {service, publish} = world()
         const id = await publish(ANA, 1)
         const answers = await Promise.all([
-            service.library.publishAgain({id, file: tune(2), title: 'Two', categories: []}),
-            service.library.publishAgain({id, file: tune(3), title: 'Three', categories: []}),
+            service.library.publishAgain({rights: RIGHTS, id, file: tune(2), title: 'Two', categories: []}),
+            service.library.publishAgain({rights: RIGHTS, id, file: tune(3), title: 'Three', categories: []}),
         ])
         expect(answers.map(answer => answer.ok ? answer.value.song.version : answer.error.code).sort()).toEqual([2, 3])
         expect(await service.library.getOwn({id})).toMatchObject({ok: true, value: {version: 3}})
@@ -292,7 +293,7 @@ describe('publishing', () => {
         expect(own.value.songs.map(song => song.id)).toEqual([second, remix])
         expect(own.value.songs[1].remixOf).toBe(original)
         standIn.hideSong(original, 'broken')
-        expect(await service.library.publish({file: tune(4), title: 'x', categories: [], remixOf: original}))
+        expect(await service.library.publish({rights: RIGHTS, file: tune(4), title: 'x', categories: [], remixOf: original}))
             .toEqual({ok: false, error: {code: 'REMIX_NOT_FOUND'}})
         standIn.signInAs(BEN)
         await service.library.takeDown({id: original})
@@ -503,7 +504,7 @@ describe('the Song Library', () => {
         expect(file.value.file.size).toBeGreaterThan(0)
         expect(await service.public.songs.file({id: original, version: 2})).toEqual({ok: false, error: {code: 'PUBLISHED_SONG_NOT_FOUND'}})
         standIn.signInAs(ANA)
-        await service.library.publishAgain({id: original, file: tune(5), title: 'New', categories: []})
+        await service.library.publishAgain({rights: RIGHTS, id: original, file: tune(5), title: 'New', categories: []})
         expect(await service.public.songs.versions({ids: [original, remix, original, 'nothing-00000000000']}))
             .toEqual({ok: true, value: {songs: [{id: original, version: 2}, {id: remix, version: 1}]}})
         expect(await service.public.songs.versions({ids: []})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
@@ -863,7 +864,7 @@ describe('the stand-in, as the server answers', () => {
         const second = await publish(ANA, 2)
         later(1000)
         standIn.signInAs(ANA)
-        await service.library.publishAgain({id: first, title: 'Again', categories: []})
+        await service.library.publishAgain({rights: RIGHTS, id: first, title: 'Again', categories: []})
         const own = await service.library.listOwn()
         expect(own.ok && own.value.songs.map(song => song.id)).toEqual([first, second])
     })
@@ -874,11 +875,11 @@ describe('the stand-in, as the server answers', () => {
         standIn.hideSong(id, 'copied')
         standIn.signInAs(ANA)
         // Published again while hidden with other notes: those are refused under another ID too.
-        expect((await service.library.publishAgain({id, file: tune(2), title: 'Again', categories: []})).ok).toBe(true)
-        expect(await service.library.publish({file: tune(1), title: 'First notes', categories: []})).toEqual({ok: false, error: {code: 'NOTES_HIDDEN_BY_OWNER'}})
-        expect(await service.library.publish({file: tune(2), title: 'Second notes', categories: []})).toEqual({ok: false, error: {code: 'NOTES_HIDDEN_BY_OWNER'}})
+        expect((await service.library.publishAgain({rights: RIGHTS, id, file: tune(2), title: 'Again', categories: []})).ok).toBe(true)
+        expect(await service.library.publish({rights: RIGHTS, file: tune(1), title: 'First notes', categories: []})).toEqual({ok: false, error: {code: 'NOTES_HIDDEN_BY_OWNER'}})
+        expect(await service.library.publish({rights: RIGHTS, file: tune(2), title: 'Second notes', categories: []})).toEqual({ok: false, error: {code: 'NOTES_HIDDEN_BY_OWNER'}})
         standIn.restoreSong(id, 'reviewed')
-        expect((await service.library.publish({file: tune(1), title: 'First notes', categories: []})).ok).toBe(true)
+        expect((await service.library.publish({rights: RIGHTS, file: tune(1), title: 'First notes', categories: []})).ok).toBe(true)
     })
 
     it('limits one call at a time, as each of the server\'s limits counts its own calls', async () => {

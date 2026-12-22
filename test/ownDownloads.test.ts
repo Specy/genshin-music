@@ -41,6 +41,7 @@ import {askUnedited, uneditedDownload} from '../src/lib/music/library/unedited.s
 import {readSongFile} from '../src/lib/music/library/kept'
 import {buildComposedSong} from './builders'
 import MusicShell from '../src/lib/components/music/MusicShell.svelte'
+import {RIGHTS} from './rights'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 
@@ -142,7 +143,7 @@ async function library(h: Harness) {
     const longer = buildComposedSong()
     for (let column = 4; column < 40; column += 2) longer.columns[column] = longer.columns[0].clone()
     const file = new File([encodeSongFile({...longer.serialize(), name: 'Starfall Overture'})], 'song.json.gz', {type: 'application/gzip'})
-    const again = await h.standIn.service.library.publishAgain({id: first, title: 'Starfall Overture', categories: [], file})
+    const again = await h.standIn.service.library.publishAgain({rights: RIGHTS, id: first, title: 'Starfall Overture', categories: [], file})
     h.standIn.endSignIn()
     if (!again.ok || again.value.song.version !== 2) throw new Error(`not published again: ${JSON.stringify(again)}`)
     return {first, second}

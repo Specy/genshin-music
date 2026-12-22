@@ -103,6 +103,7 @@ import {goto} from '$app/navigation'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {readFixture} from './golden'
 import {readSongFile} from '../src/lib/music/library/kept'
+import {RIGHTS} from './rights'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 const OTHER_APP = APP_NAME === 'Sky' ? 'Genshin Music' : 'Sky Music'
@@ -300,6 +301,8 @@ describe('publishing a song', () => {
         confirmPublishingRights()
         publishButton()?.click()
         await vi.waitFor(() => expect(publish).toHaveBeenCalledOnce())
+        // The words shown beside the box go with it, and the service keeps them.
+        expect(publish.mock.lastCall?.[0].rights).toEqual(RIGHTS)
     })
 
     it('starts from the song: its name as the title, the line that a copy is published, and what is worked out from it, in its panel', async () => {
@@ -538,7 +541,7 @@ describe('publishing a song', () => {
         const refusals: [Refusal, string][] = [
             [{code: 'PUBLISHING_LIMIT_REACHED', limit: 10, retryAfterSeconds: 3 * 60 * 60}, 'You\'ve reached your daily publishing limit. Publish again in 3 hours.'],
             [{code: 'WRONG_GAME', game: APP_NAME === 'Sky' ? 'genshin' : 'sky'}, `This song is for ${OTHER_APP}. Publish it from ${OTHER_APP}.`],
-            [{code: 'NOTES_HIDDEN_BY_OWNER'}, 'You can\'t publish this song because a song with the same notes was hidden from the Song Library.'],
+            [{code: 'NOTES_HIDDEN_BY_OWNER'}, 'You can\'t publish this song because a song with the same notes was hidden from the Song Library. Ask for human review'],
             [{code: 'ACCOUNT_REFUSED', reason: 'suspended'}, 'Your account is suspended. Your songs on this device stay here.'],
             [{code: 'RATE_LIMITED', retryAfterSeconds: 30}, 'Too many requests. Try again in 30 seconds.'],
         ]
@@ -1117,7 +1120,7 @@ describe('what was typed, kept for one sign-in, one song and one Account', () =>
         harness = await startHarness()
         harness.standIn.addAuthor(BEN, 'ben_plays')
         const song = longSong('Starfall Overture')
-        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture', categories: [], file: fileOf(song)})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Starfall Overture', categories: [], file: fileOf(song)})
         if (!answer.ok) throw new Error('not published')
         await harness.standIn.service.library.takeDown({id: answer.value.song.id})
         const id = await ownSong(song, {publishedAs: {id: answer.value.song.id}})
@@ -1137,7 +1140,7 @@ describe('what was typed, kept for one sign-in, one song and one Account', () =>
 describe('publishing again', () => {
     /** Publishes `song` as Ana and answers its Published Song's ID, the person's song remembering it. */
     async function published(h: Harness, song: SerializedSong, more: {artist?: string; description?: string; categories?: ('pop' | 'anime')[]} = {}) {
-        const answer = await h.standIn.service.library.publish({title: `${song.name} (published)`, categories: more.categories ?? ['pop'], ...more, file: fileOf(song)})
+        const answer = await h.standIn.service.library.publish({rights: RIGHTS, title: `${song.name} (published)`, categories: more.categories ?? ['pop'], ...more, file: fileOf(song)})
         if (!answer.ok) throw new Error(`not published: ${answer.error.code}`)
         const id = await ownSong(song, {publishedAs: {id: answer.value.song.id}})
         return {id, publishedId: answer.value.song.id}
@@ -1239,7 +1242,7 @@ describe('publishing again', () => {
         harness.standIn.addAuthor(BEN, 'ben_plays')
         const original = await harness.standIn.addSong({author: BEN.id, title: 'Original Song', file: fileOf(longSong('Original Song', 12))})
         const song = longSong('My Remix', 30)
-        const answer = await harness.standIn.service.library.publish({title: 'My Remix', categories: [], remixOf: original, file: fileOf(song)})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'My Remix', categories: [], remixOf: original, file: fileOf(song)})
         if (!answer.ok) throw new Error('not published')
         const id = await ownSong(song, {downloadedFrom: {id: original, version: 1}, publishedAs: {id: answer.value.song.id}})
         // Hidden by the owner since: the library shows it no more.
@@ -1313,7 +1316,7 @@ describe('publishing again', () => {
 
     it('an author\'s own Download is published again as it from its row, and is then their song, no Download', async () => {
         harness = await startHarness()
-        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture (published)', categories: ['pop'], file: fileOf(longSong('Starfall Overture'))})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Starfall Overture (published)', categories: ['pop'], file: fileOf(longSong('Starfall Overture'))})
         if (!answer.ok) throw new Error(`not published: ${answer.error.code}`)
         const publishedId = answer.value.song.id
         const id = await ownSong(longSong('Starfall Overture', 24), {downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
@@ -1329,7 +1332,7 @@ describe('publishing again', () => {
 
     it('a Download of the person\'s own from before, chosen to be published again as it, is; from its own row, it is a new song crediting it', async () => {
         harness = await startHarness()
-        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture (published)', categories: ['pop'], file: fileOf(longSong('Starfall Overture'))})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Starfall Overture (published)', categories: ['pop'], file: fileOf(longSong('Starfall Overture'))})
         if (!answer.ok) throw new Error(`not published: ${answer.error.code}`)
         const publishedId = answer.value.song.id
         // Downloaded where the song it was published from never was, then edited.
@@ -1359,7 +1362,7 @@ describe('publishing again', () => {
 
     it('an author\'s own Download published again with its text alone keeps where it came from', async () => {
         harness = await startHarness()
-        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture (published)', categories: ['pop'], file: fileOf(longSong('Starfall Overture'))})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Starfall Overture (published)', categories: ['pop'], file: fileOf(longSong('Starfall Overture'))})
         if (!answer.ok) throw new Error(`not published: ${answer.error.code}`)
         const publishedId = answer.value.song.id
         const id = await ownSong(longSong('Starfall Overture', 24), {downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
@@ -1418,7 +1421,7 @@ describe('taking down', () => {
     it('from the "⋯" of its page, after the question with No focused; the person\'s song then forgets it', async () => {
         harness = await startHarness()
         const song = longSong('Starfall Overture')
-        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture', categories: [], file: fileOf(song)})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Starfall Overture', categories: [], file: fileOf(song)})
         if (!answer.ok) throw new Error('not published')
         const publishedId = answer.value.song.id
         const id = await ownSong(song, {downloadedFrom: {id: 'some-original-000001', version: 2}, publishedAs: {id: publishedId}})
@@ -1462,7 +1465,7 @@ describe('taking down', () => {
     it('a song that remembered only what it was published as remembers nothing after, read back from the store', async () => {
         harness = await startHarness()
         const song = longSong('Only Published')
-        const answer = await harness.standIn.service.library.publish({title: 'Only Published', categories: [], file: fileOf(song)})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Only Published', categories: [], file: fileOf(song)})
         if (!answer.ok) throw new Error('not published')
         const publishedId = answer.value.song.id
         const id = await ownSong(song, {publishedAs: {id: publishedId}})
@@ -1482,7 +1485,7 @@ describe('taking down', () => {
     it('an author\'s own Download remembers nothing after, as the song they published', async () => {
         harness = await startHarness()
         const song = longSong('Own Download')
-        const answer = await harness.standIn.service.library.publish({title: 'Own Download', categories: [], file: fileOf(song)})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Own Download', categories: [], file: fileOf(song)})
         if (!answer.ok) throw new Error('not published')
         const publishedId = answer.value.song.id
         const id = await ownSong(song, {downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
@@ -1509,7 +1512,7 @@ describe('taking down', () => {
         harness = await startHarness()
         harness.standIn.addAuthor(BEN, 'ben_plays')
         const song = longSong('Starfall Overture')
-        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture', categories: [], file: fileOf(song)})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Starfall Overture', categories: [], file: fileOf(song)})
         if (!answer.ok) throw new Error('not published')
         const publishedId = answer.value.song.id
         const id = await ownSong(song, {publishedAs: {id: publishedId}})
@@ -1531,7 +1534,7 @@ describe('taking down', () => {
         harness = await startHarness()
         harness.standIn.addAuthor(BEN, 'ben_plays')
         const song = longSong('Starfall Overture')
-        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture', categories: [], file: fileOf(song)})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Starfall Overture', categories: [], file: fileOf(song)})
         if (!answer.ok) throw new Error('not published')
         const publishedId = answer.value.song.id
         const id = await ownSong(song, {publishedAs: {id: publishedId}})
@@ -1592,7 +1595,7 @@ describe('taking down', () => {
 
     it('just published, the song\'s page offers Share at once', async () => {
         harness = await startHarness()
-        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture', categories: [], file: fileOf(longSong('Starfall Overture'))})
+        const answer = await harness.standIn.service.library.publish({rights: RIGHTS, title: 'Starfall Overture', categories: [], file: fileOf(longSong('Starfall Overture'))})
         if (!answer.ok) throw new Error('not published')
         openAt(`/library/song/${answer.value.song.id}`)
         testPage.state = {justPublished: {id: answer.value.song.id, again: false}}
@@ -1846,7 +1849,7 @@ describe('Cancel on the form', () => {
     }
 
     async function publishedSong(h: Harness, song: SerializedSong) {
-        const answer = await h.standIn.service.library.publish({title: `${song.name} (published)`, categories: ['pop'], file: fileOf(song)})
+        const answer = await h.standIn.service.library.publish({rights: RIGHTS, title: `${song.name} (published)`, categories: ['pop'], file: fileOf(song)})
         if (!answer.ok) throw new Error(`not published: ${answer.error.code}`)
         const id = await ownSong(song, {publishedAs: {id: answer.value.song.id}})
         return {id, publishedId: answer.value.song.id}

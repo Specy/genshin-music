@@ -963,8 +963,9 @@ export const i18n_en = {
     monthly_hint: 'Choose a monthly amount on Ko-fi. Cancel at any time.',
     monthly_with_kofi: 'Donate monthly on Ko-fi',
     pays_title: 'What donations cover',
-    pays_servers: 'Hosting for accounts, sync and the Song Library',
-    pays_development: 'New instruments, features and fixes',
+    // Donations pay for running and developing the apps as a whole, not for one feature.
+    pays_servers: 'Hosting and running costs',
+    pays_development: 'Ongoing development',
     help_title: 'Other ways to help',
     help_text: 'You can also help by telling a friend about the app.',
     copy_link: 'Copy link',
@@ -2651,6 +2652,8 @@ export const i18n_en = {
     // In the "⋯" menu of a song in the person's songs, and for the song open in the composer.
     publish_to_library: 'Publish to the Song Library',
     publish_again: 'Publish update',
+    // These two are what the person confirms, and a record of it is kept: changing either, in any
+    // language, takes a new version ($lib/music/library/rightsWording.ts).
     rights_help:
       'You need permission for both the music and the arrangement. Crediting the artist alone is not enough.',
     rights_confirmation:

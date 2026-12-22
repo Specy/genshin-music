@@ -10,6 +10,8 @@
  * code for the server's BAD_REQUEST. Each call can be refused by a limit of its own (limitCall). The
  * demo imports it behind import.meta.env.DEV, which a production build drops.
  */
+import { AVAILABLE_LANGUAGES } from '$i18n/i18n';
+import { RIGHTS_WORDING, type RightsConfirmation } from './library/rightsWording';
 import { gunzipSync, gzipSync } from 'fflate';
 import {
   complexity,
@@ -425,6 +427,13 @@ function heldTextOf(input: PublishedText): HeldText | null {
     return null;
   if (!categories.every((category) => SONG_CATEGORIES.includes(category))) return null;
   return { title, artist, description, categories, remixOf: input.remixOf ?? null };
+}
+
+/** Whether a publishing says what the person confirmed, in words and a language the service knows. */
+function confirmed(input: { readonly rights?: RightsConfirmation }): boolean {
+  return (
+    input.rights?.wording === RIGHTS_WORDING && AVAILABLE_LANGUAGES.includes(input.rights.language)
+  );
 }
 
 const SEAL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -1394,7 +1403,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         const stop = gate('library.publish');
         if (stop !== null) return { ok: false, error: stop };
         const text = heldTextOf(input);
-        if (text === null || input.file.size === 0) return INPUT_REFUSED;
+        if (text === null || !confirmed(input) || input.file.size === 0) return INPUT_REFUSED;
         // In the server's order (library/flow.ts, publishWithFile): the file's size, the sign-in,
         // the limit of the day, the original named, the file read as a song, its notes as the
         // library holds them once the file is read, and the text last.
@@ -1451,7 +1460,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         const stop = gate('library.publishAgain');
         if (stop !== null) return { ok: false, error: stop };
         const text = heldTextOf(input);
-        if (text === null || input.file?.size === 0) return INPUT_REFUSED;
+        if (text === null || !confirmed(input) || input.file?.size === 0) return INPUT_REFUSED;
         // In the server's order (library/flow.ts, publishAgain): a song named as its own original
         // first, then as a first publishing. A file for another App's game is WRONG_GAME; one for
         // this App's game that the song is not of is GAME_CHANGED. The text alone reads neither the

@@ -98,6 +98,7 @@
     type PublishProblem,
     type RefusalPlace,
   } from '$lib/music/library/publish.svelte';
+  import { shownRights } from '$lib/music/library/rightsWording';
   import { workedOutFacts } from '$lib/music/library/publishFacts';
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { RecordedSong } from '$core/Songs/RecordedSong';
@@ -589,6 +590,8 @@
       return;
     }
     const sent = form;
+    // As the box says it now: the language can change while the song is read.
+    const rights = shownRights();
     refused = null;
     if (found.length > 0) {
       await focusOn(found[0]);
@@ -644,10 +647,11 @@
         got =
           file === undefined
             ? { ok: false, error: { code: 'NO_ANSWER' } }
-            : await service.library.publish({ ...text, file });
+            : await service.library.publish({ ...text, rights, file });
       } else {
         got = await service.library.publishAgain({
           ...text,
+          rights,
           id: asked.published.id,
           ...(file !== undefined && { file }),
         });
@@ -1540,6 +1544,12 @@
         <div>{musicText(refused.message)}</div>
         {#if refused.message.key === 'text_refused'}
           <TextCheckReview />
+        {:else if refused.message.key === 'notes_hidden_by_owner'}
+          <p class="publish-review">
+            <AppLink href={`${LEGAL_COPYRIGHT}#contest`} target="_blank" rel="noreferrer">
+              {t('music:ask_human_review')}
+            </AppLink>
+          </p>
         {/if}
         {#if refused.help === 'text-only' && useSongNow}
           <div class="publish-song-message-buttons">
@@ -1622,6 +1632,16 @@
 </div>
 
 <style>
+  .publish-review {
+    margin: 0.4rem 0 0;
+  }
+
+  .publish-review :global(a) {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
   /* As tall as the window's room at least, so that the bar stands at its foot (StickyActionBar),
      the library's footer over it taking the room above (its own auto margin, the bar's set off). */
   .publish-page {

@@ -75,6 +75,7 @@ import {buildComposedSong} from './builders'
 import {readerPasses} from '../src/lib/music/library/readerPass'
 import {music} from '../src/lib/music/switch.svelte'
 import {game as currentGame} from '$game'
+import {RIGHTS} from './rights'
 
 const GAME = currentGame.id === 'sky' ? 'sky' : 'genshin'
 const OTHER = GAME === 'sky' ? 'genshin' : 'sky'
@@ -462,7 +463,7 @@ describe('a Download', () => {
         const longer = buildComposedSong()
         for (let column = 0; column < 24; column++) longer.columns[column] = longer.columns[0].clone()
         const file = new File([encodeSongFile({...longer.serialize(), name: 'My Own Tune'})], 'song.json.gz', {type: 'application/gzip'})
-        const again = await harness.standIn.service.library.publishAgain({id, title: 'My Own Tune', categories: [], file})
+        const again = await harness.standIn.service.library.publishAgain({rights: RIGHTS, id, title: 'My Own Tune', categories: [], file})
         expect(again.ok ? 'ok' : again.error.code).toBe('ok')
         const listed = await harness.standIn.service.public.songs.list({game: GAME})
         const song = listed.ok ? listed.value.songs.find(one => one.id === id) : undefined

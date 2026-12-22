@@ -18,6 +18,7 @@ import {nominalToNumber} from '$core/Songs/noteIds'
 import type {SerializedRecordedSong} from '$core/Songs/RecordedSong'
 import {readLibraryReceipt, readSongLibrary, type LibraryReceipt} from '$core/Songs/songLibrary'
 import {game as currentGame} from '$game'
+import {RIGHTS} from './rights'
 
 const GAME: Game = currentGame.id === 'sky' ? 'sky' : 'genshin'
 const ANA = {id: 'profile-ana-00000001', displayName: 'Ana Lima'}
@@ -50,7 +51,7 @@ function world() {
     async function publish(by: typeof ANA, seed: number, text: Partial<PublishInput> = {}) {
         standIn.signInAs(by)
         standIn.checkAccountName(by.id, true)
-        const answer = await service.library.publish({file: tune(seed), title: `Song ${seed}`, categories: [], ...text})
+        const answer = await service.library.publish({rights: RIGHTS, file: tune(seed), title: `Song ${seed}`, categories: [], ...text})
         if (!answer.ok) throw new Error(answer.error.code)
         return answer.value
     }
@@ -90,7 +91,7 @@ describe('a publishing', () => {
         const w = world()
         const {song} = await w.publish(ANA, 1)
         w.later(60_000)
-        const again = await w.service.library.publishAgain({id: song.id, file: tune(2), title: 'Song 1', categories: []})
+        const again = await w.service.library.publishAgain({rights: RIGHTS, id: song.id, file: tune(2), title: 'Song 1', categories: []})
         if (!again.ok) throw new Error(again.error.code)
         const second = read(again.value.receipt)
         expect(second.song.version).toBe(2)
@@ -106,7 +107,7 @@ describe('a publishing', () => {
     it('again with the text alone answers a receipt of the same version, with the new title', async () => {
         const w = world()
         const {song} = await w.publish(ANA, 1)
-        const again = await w.service.library.publishAgain({id: song.id, title: 'A better title', categories: []})
+        const again = await w.service.library.publishAgain({rights: RIGHTS, id: song.id, title: 'A better title', categories: []})
         if (!again.ok) throw new Error(again.error.code)
         expect(read(again.value.receipt).song).toEqual({id: song.id, version: 1, title: 'A better title'})
     })
@@ -115,7 +116,7 @@ describe('a publishing', () => {
         const w = world()
         w.standIn.signInAs(ANA)
         const named = {...tuneSong(1), editedBy: {id: ANA.id, notes: await notesFingerprint(fileSong(tuneSong(1)))}}
-        const answer = await w.service.library.publish({file: new File([encodeSongFile(named)], 'song.json.gz'), title: 'Named', categories: []})
+        const answer = await w.service.library.publish({rights: RIGHTS, file: new File([encodeSongFile(named)], 'song.json.gz'), title: 'Named', categories: []})
         expect(answer).toMatchObject({ok: false, error: {code: 'FILE_REMEMBERS_LIBRARY'}})
     })
 })
@@ -320,7 +321,7 @@ describe("keeping a song's receipts true to the library", () => {
         const {song, receipt} = await w.publish(ANA, 1)
         const first = read(receipt)
         w.later(60_000)
-        const again = await w.service.library.publishAgain({id: song.id, file: tune(2), title: 'Song 1', categories: []})
+        const again = await w.service.library.publishAgain({rights: RIGHTS, id: song.id, file: tune(2), title: 'Song 1', categories: []})
         if (!again.ok) throw new Error(again.error.code)
         // The song published as version 1, whose notes are that version's, and a Download of version 2.
         const mine = await ownSong({publishedAs: {id: song.id, receipt: first}}, 1)
@@ -339,7 +340,7 @@ describe("keeping a song's receipts true to the library", () => {
         const w = world()
         const {song} = await w.publish(ANA, 1)
         w.later(60_000)
-        const again = await w.service.library.publishAgain({id: song.id, file: tune(2), title: 'Song 1', categories: []})
+        const again = await w.service.library.publishAgain({rights: RIGHTS, id: song.id, file: tune(2), title: 'Song 1', categories: []})
         if (!again.ok) throw new Error(again.error.code)
         const old = await ownSong({downloadedFrom: {id: song.id, version: 1}}, 1)
         const mine = await ownSong({publishedAs: {id: song.id}}, 2)
