@@ -183,8 +183,9 @@ describe('a changed song, with the switch off', () => {
         expect(readFileSync(join(root, 'lib/components/music/MusicShell.svelte'), 'utf8')).toContain("load={() => import('./VersionChoice.svelte')}")
         const importsOf = (small: string) => [...readFileSync(join(root, small), 'utf8').matchAll(/^import\s(?!type\b)[^;]*?from\s+['"]([^'"]+)['"]/gm)].map(match => match[1])
         expect(importsOf('lib/music/songGuard.ts')).toEqual(['./switch.svelte'])
-        // An editor's saves taking turns, which imports nothing.
-        expect(importsOf('lib/music/editorSession.svelte.ts')).toEqual(['./switch.svelte', './saveTurns'])
+        // An editor's saves taking turns, which imports nothing, and the save of a song that is gone,
+        // which every signed-out save asks: never waited for (savesOnAStalledNetwork.test.ts).
+        expect(importsOf('lib/music/editorSession.svelte.ts')).toEqual(['./editorGone', './switch.svelte', './saveTurns'])
         expect(importsOf('lib/music/saveTurns.ts')).toEqual([])
     })
 })

@@ -8,6 +8,9 @@ import {game as currentGame} from '$game'
 // every build until a music service is configured, and in development until the demo is chosen.
 // What runs when it is on is loaded only then: each module below says when it is loaded.
 
+// The first start loads all of it, which takes a busy machine longer than a test may.
+vi.setConfig({testTimeout: 30_000})
+
 const loaded = vi.hoisted(() => new Set<string>())
 vi.mock('../src/lib/music/start', async importOriginal => {
     loaded.add('start')
@@ -23,6 +26,10 @@ vi.mock('../src/lib/stores/AccountStore.svelte', async importOriginal => {
 })
 vi.mock('../src/lib/sync/engine', async importOriginal => {
     loaded.add('engine')
+    return importOriginal()
+})
+vi.mock('../src/lib/music/editorSync.svelte', async importOriginal => {
+    loaded.add('editorSync')
     return importOriginal()
 })
 vi.mock('../src/lib/music/demoService', async importOriginal => {
@@ -158,7 +165,8 @@ describe('the demo', () => {
         window.localStorage.clear()
         const {given, replaced} = demoAt(`http://localhost/player?${MUSIC_DEMO_FLAG}&signin=refused&reason=suspended`)
         expect(await startMusic(given)).toBe(true)
-        expect(loaded).toEqual(new Set(['start', 'SyncStore', 'AccountStore', 'engine', 'demoService', 'standIn']))
+        // What an editor saves through while signed in too: a save made later waits for no code.
+        expect(loaded).toEqual(new Set(['start', 'SyncStore', 'AccountStore', 'engine', 'editorSync', 'demoService', 'standIn']))
         const {syncStore} = await import('../src/lib/stores/SyncStore.svelte')
         const {accountStore} = await import('../src/lib/stores/AccountStore.svelte')
         expect(music.on).toBe(true)

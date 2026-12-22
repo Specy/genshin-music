@@ -2,7 +2,8 @@
  * What an editor's save does, with the switch on, for a song that is no longer stored and that the
  * editor holds with no version from sync (./editorSession.svelte.ts): taken off this device at a
  * sign-out, or every song deleted, before sync could follow the editor. The save is kept as a new
- * song only on this device, and the person is told, never dropped. Loaded only for such a save.
+ * song only on this device, and the person is told, never dropped. Loaded with the editors, as every
+ * save of a stored song made while nobody is signed in asks it whether the song is still there.
  */
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { serializedCopy } from '$core/Songs/songLibrary';

@@ -36,7 +36,7 @@ import { readMoment } from '$core/Songs/songLibrary';
 import { editorOf, recordSignedOutEdit, type EditorIdentity } from '$core/Services/editorIdentity';
 import { songService } from '$core/Services/SongService';
 import { accountStore } from '$stores/AccountStore.svelte';
-import { notesFingerprintOf } from './receipts';
+import { formatInTime, notesFingerprintOf } from './receipts';
 
 /**
  * The three fields after a save: `held` as they were, `before` the fingerprint of the notes as
@@ -99,8 +99,9 @@ async function notesBeforeOf(song: EditorSong): Promise<string | null | undefine
 
 /**
  * Applies the rule to `serialized`, the song `song` exactly as a save is about to write it, and
- * tells the song object the same. It never refuses a save, and delays one by no more than reading
- * the notes: a song whose notes cannot be read is written as it is.
+ * tells the song object the same. It never refuses a save: a song whose notes cannot be read is
+ * written as it is, and so is one saved while the code that reads them does not come in time
+ * (receipts.ts, formatInTime); the next save then says of its notes what this one could not.
  */
 export async function stampSaved(
   song: EditorSong,
@@ -108,6 +109,7 @@ export async function stampSaved(
   now: number = Date.now()
 ): Promise<void> {
   try {
+    if (!(await formatInTime())) return;
     const after = await notesFingerprintOf(serialized);
     if (after === null) return;
     const before = await notesBeforeOf(song);

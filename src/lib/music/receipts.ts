@@ -17,13 +17,46 @@ import { inCurrentFormat } from '$lib/sync/serviceSong';
 
 type Format = typeof import('@specy/song-format');
 let format: Promise<Format> | null = null;
+/** Whether the package is here. */
+let formatHere = false;
+/** False once a load of the package has taken FORMAT_WAIT_MS: set as the load begins. */
+let formatLate: Promise<false> | null = null;
 
 function loadFormat(): Promise<Format> {
-  format ??= import('@specy/song-format');
-  format.catch(() => {
-    format = null;
-  });
-  return format;
+  if (format !== null) return format;
+  const loading = import('@specy/song-format');
+  format = loading;
+  loading.then(
+    () => {
+      formatHere = true;
+    },
+    () => {
+      format = null;
+      formatLate = null;
+    }
+  );
+  return loading;
+}
+
+/** How long a save waits for the package, from when it was first asked for. */
+export const FORMAT_WAIT_MS = 3000;
+
+/**
+ * Whether the package is here, or comes in time for a save, which reads a song's notes before it
+ * writes (lastEditor.ts). On a connection that does not answer, its load neither ends nor fails, and
+ * the save goes on without it; the load goes on too, for a later save, and none waits for it again.
+ */
+export function formatInTime(): Promise<boolean> {
+  if (formatHere) return Promise.resolve(true);
+  const loading = loadFormat();
+  formatLate ??= new Promise((resolve) => setTimeout(() => resolve(false), FORMAT_WAIT_MS));
+  return Promise.race([
+    loading.then(
+      () => true,
+      () => false
+    ),
+    formatLate,
+  ]);
 }
 
 /**

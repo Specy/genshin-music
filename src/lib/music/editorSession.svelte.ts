@@ -2,14 +2,16 @@
  * What an editor that holds a song open (the Composer, the VSRG Composer) asks of sync, so that a
  * save of it never writes over what anyone wrote meanwhile, and is never dropped (decision 0037 of
  * specy-services; the interface study, 6): it keeps the version it opened, and each save says which
- * version it was made from. Importing this file costs no more than the switch: with it off, or
- * nobody signed in, an editor opens and saves as it did before sync, and what runs while someone is
- * signed in (./editorSync.svelte.ts) is loaded behind a dynamic import.
+ * version it was made from. With the switch off, or nobody signed in, an editor opens and saves as it
+ * did before sync. What runs while someone is signed in (./editorSync.svelte.ts) is imported when it
+ * is needed, and is there by then: the switch loads it before it is on (./start.ts). So no save waits
+ * for code, which on a connection that does not answer never comes.
  */
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import type { SongLibrary } from '$core/Songs/songLibrary';
 import type { OpenedSong } from '$lib/sync/engine';
 import type { OpenedVersion } from '$lib/sync/rules';
+import { keptIfGone } from './editorGone';
 import { music } from './switch.svelte';
 import { SaveTurns } from './saveTurns';
 
@@ -306,19 +308,12 @@ export class EditorSession {
    * stored; and while it is not, it is kept as a new song only on this device, and said.
    */
   async #withoutVersion<P>(song: EditedSong, history: SavedHistory<P> | null): Promise<boolean> {
-    let gone: typeof import('./editorGone');
-    try {
-      gone = await import('./editorGone');
-    } catch (error) {
-      console.error('music: the editor saves without sync', error);
-      return false;
-    }
     const from = song.id;
     if (from === null) return false;
     const saving = history === null ? null : { position: history.position };
     const serialized = song.serialize();
     await this.parts.stamp?.(song, serialized);
-    const kept = await gone.keptIfGone(song, serialized);
+    const kept = await keptIfGone(song, serialized);
     if (kept === null) {
       if (music.sessionRead && !music.signedIn) this.read = serialized;
       return false;

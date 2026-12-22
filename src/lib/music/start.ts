@@ -59,7 +59,10 @@ export async function startRunning(
   inputs: SwitchInputs,
   running: Running
 ): Promise<boolean> {
-  const service = await openMusicService(source);
+  // What an editor saves through while someone is signed in (./editorSync.svelte.ts, and with it
+  // ./places.ts, which asks a new song's name and place) is loaded before the switch is on, so that
+  // no save made then waits for code on a connection that does not answer.
+  const [service] = await Promise.all([openMusicService(source), import('./editorSync.svelte')]);
   if (service === null || running.stopped()) return false;
   const address = inputs.address?.() ?? new URL(window.location.href);
   const { result: signInReturn } = readSignInReturn(address);
