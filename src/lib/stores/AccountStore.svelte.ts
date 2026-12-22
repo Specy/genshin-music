@@ -14,7 +14,7 @@
  * as in the other game's App, before anything is read or sent for the wrong one.
  */
 import type { SignOutOutcome, SyncEngine, SyncState } from '$lib/sync/engine';
-import type { MusicProfile, ProfileId, RefusalReason } from '$lib/sync/service';
+import type { AnyCall, MusicProfile, ProfileId, RefusalReason } from '$lib/sync/service';
 import type {
   MusicError,
   Notice,
@@ -45,10 +45,7 @@ export type ProfileUpdate = Awaited<ReturnType<MusicAppService['profile']['updat
 /** What turning the Last Editor on or off answers. */
 export type SignsEditsAnswer = Awaited<ReturnType<MusicAppService['profile']['setSignsEdits']>>;
 
-export type SignInRefusal = Extract<
-  MusicError,
-  { readonly code: 'RETURN_NOT_ALLOWED' | 'RATE_LIMITED' | 'INPUT_REFUSED' | 'NO_ANSWER' }
->;
+export type SignInRefusal = Extract<MusicError, { readonly code: 'RETURN_NOT_ALLOWED' | AnyCall }>;
 
 /** How old the profile and notices this tab holds may be for the account's pages, which read them again past it. */
 export const ACCOUNT_PAGE_FRESH_MS = 60_000;

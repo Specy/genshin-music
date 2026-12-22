@@ -1,6 +1,7 @@
 /**
  * The dialogs the App shows on its own once it opens (the interface study, 3.12): the service's
- * notices and the word that an Account is refused. Each waits its turn, one at a time, after the
+ * notices, the word that an Account is refused and the word that this version is out of date
+ * (outOfDate.ts). Each waits its turn, one at a time, after the
  * App's own welcome and update prompts: none shows on the visit that still has the welcome to read,
  * none before the App has been open a few seconds (the update question comes in that time), and
  * none while another question is open. One that is showing steps aside when another question
@@ -88,7 +89,7 @@ export interface DialogParts {
 }
 
 /** The App's own select dialog, withdrawn when another question opens over it or `gone` turns true. */
-const askWithSelect: DialogAsk = (question, options, gone, choices = {}) => {
+export const askWithSelect: DialogAsk = (question, options, gone, choices = {}) => {
   let withdrawn = false;
   const answer = asyncSelect(
     question,

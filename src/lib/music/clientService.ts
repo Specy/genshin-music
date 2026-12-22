@@ -11,6 +11,11 @@
  * throwing: an error the Contract declares is its code with its data spread in, an input the
  * service refused (BAD_REQUEST) is INPUT_REFUSED, and anything else, no connection or an answer
  * the client cannot read, is NO_ANSWER.
+ *
+ * The service may be newer than this build. What it answers is read by this build's Contract
+ * (readAnswer), and an error this build does not know is INPUT_REFUSED, whose words end with
+ * "update the app". APP_OUT_OF_DATE, before all of these, is the service saying that it no longer
+ * serves this build (./outOfDate.ts).
  */
 import { createMusicClient, isDefinedError, safe } from '@specy/specy-client/music/client';
 import { startSignIn } from '@specy/specy-client/sign-in';
@@ -20,14 +25,15 @@ import { eventWord, mark } from '$lib/telemetry';
 import { span } from '$lib/telemetry';
 import { musicContract, musicDataArchive } from '@specy/specy-client/music';
 import {
-  answersContract,
   authorInput,
   listInput,
   listOf,
   musicPublicContract,
+  readAnswer,
   type ContractProcedure,
 } from './publicReads';
-import type { AppOwnError, ContractErrorView } from '../sync/service';
+import { APP_OUT_OF_DATE, type AppOwnError, type ContractErrorView } from '../sync/service';
+import { sayOutOfDate } from './outOfDate';
 
 /** A call of the client: its answer, and the errors its procedure declares. */
 type Call<T, E> = Promise<T> & { readonly __error?: { readonly type: E } };
@@ -48,10 +54,8 @@ function isPlainObject(value: unknown): boolean {
 }
 
 /**
- * Whether `error`, as the App holds it, is one of the errors the call's procedure declares. The
- * client marks an error as defined only when the service sent it as one: the service does so for
- * a code the procedure's Contract declares and data that passed that code's schema, and sends any
- * other as not defined. So this asks the client's mark, and the code it carries.
+ * Whether `error`, as the App holds it, is one of the errors the call's procedure declares: the
+ * client marks an error as defined only when the service sent it as one its own Contract declares.
  */
 function isDeclared<E>(
   thrown: unknown,
@@ -60,15 +64,40 @@ function isDeclared<E>(
   return isDefinedError(thrown) && isRecord(thrown) && thrown['code'] === error.code;
 }
 
-/** Whether a call was refused for its input: oRPC's BAD_REQUEST, which no procedure declares. */
-function isInputRefused(thrown: unknown): boolean {
-  return isRecord(thrown) && thrown['code'] === 'BAD_REQUEST';
+/**
+ * The error of the call's procedure that `thrown` is, as the App holds it, or null when this build's
+ * Contract does not declare it for the procedure or its data does not fit: a service newer than this
+ * build may answer with either.
+ */
+async function declaredError<T, E>(
+  thrown: unknown,
+  procedure: ContractProcedure<T>
+): Promise<ContractErrorView<E> | null> {
+  if (!isRecord(thrown) || typeof thrown['code'] !== 'string') return null;
+  const { code } = thrown;
+  const { errorMap } = procedure['~orpc'];
+  if (!Object.hasOwn(errorMap, code)) return null;
+  const read = await errorMap[code]?.data?.['~standard'].validate(thrown['data']);
+  if (read?.issues !== undefined) return null;
+  const error = { ...(isRecord(read?.value) ? read.value : {}), code };
+  return isDeclared<E>(thrown, error) ? error : null;
+}
+
+/** What a call that ended with no answer of its Contract is to the App: `thrown` as its own error. */
+function ownError(thrown: unknown): AppOwnError {
+  const code = isRecord(thrown) ? thrown['code'] : null;
+  if (code === APP_OUT_OF_DATE) {
+    sayOutOfDate();
+    return { code: APP_OUT_OF_DATE };
+  }
+  // oRPC's BAD_REQUEST, which no procedure declares, or an error this build does not know.
+  if (code === 'BAD_REQUEST' || isDefinedError(thrown)) return { code: 'INPUT_REFUSED' };
+  return { code: 'NO_ANSWER' };
 }
 
 /**
- * A call's answer as the App's interface gives it, checked against its procedure's Contract: the
- * client gives back what came as it came, so that an answer with a field missing, or a date whose
- * mark the client did not read, is no answer.
+ * A call's answer as the App's interface gives it, read by its procedure's Contract (readAnswer).
+ * `stream`: the answer is the data download's records, which are written as they come.
  *
  * `start` makes the call here, so that the request ID the client gives it as it starts (the
  * Contract's calls, never the public reads) is known to be this call's: a failure that goes to the
@@ -76,7 +105,7 @@ function isInputRefused(thrown: unknown): boolean {
  */
 async function settle<T, E>(
   start: () => Call<T, E>,
-  procedure: ContractProcedure,
+  procedure: ContractProcedure<NoInfer<T>>,
   stream = false
 ): Promise<Settled<T, E>> {
   const before = requestIds.last();
@@ -87,20 +116,19 @@ async function settle<T, E>(
   // Every answer of the Contract is an object of its output's shape; anything else, such as a page a
   // network put in the service's place, is no answer the Contract knows.
   if (result.isSuccess) {
-    if ((stream || isPlainObject(result.data)) && (await answersContract(result.data, procedure)))
-      return { ok: true, value: result.data };
+    if (stream) return { ok: true, value: result.data };
+    const answer = isPlainObject(result.data) ? await readAnswer(result.data, procedure) : null;
+    if (answer !== null) return { ok: true, value: answer.value };
     console.error('music: the service answered something else', result.data);
     return failed({ code: 'NO_ANSWER' });
   }
   const thrown: unknown = result.error;
-  if (isRecord(thrown) && typeof thrown['code'] === 'string') {
-    const data = thrown['data'];
-    const error = { ...(isRecord(data) ? data : {}), code: thrown['code'] };
-    if (isDeclared<E>(thrown, error)) return failed(error);
-  }
-  if (isInputRefused(thrown)) return failed({ code: 'INPUT_REFUSED' });
-  console.error('music: the service gave no answer', withRequestId(thrown, requestId));
-  return failed({ code: 'NO_ANSWER' });
+  const declared = await declaredError<T, E>(thrown, procedure);
+  if (declared !== null) return failed(declared);
+  const own = ownError(thrown);
+  if (own.code === 'NO_ANSWER' || isDefinedError(thrown))
+    console.error('music: the service gave no answer', withRequestId(thrown, requestId));
+  return failed(own);
 }
 
 /**
@@ -185,7 +213,7 @@ export function openClientService(
             };
           case 'no-answer':
             console.error('music: the sign-in did not start', started.error);
-            return { ok: false, error: { code: 'NO_ANSWER' } };
+            return { ok: false, error: ownError(started.error) };
         }
       },
       current: () => settle(() => client.signIn.current(), musicContract.signIn.current),

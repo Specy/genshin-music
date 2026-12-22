@@ -4,10 +4,11 @@
  * @specy/specy-client/music, as the App holds them (View). The real client is behind this interface
  * in src/lib/music/clientService.ts; the tests use the stand-in in ./standIn.ts.
  *
- * Every call answers instead of throwing. An error is the Contract's code with its data, and two
+ * Every call answers instead of throwing. An error is the Contract's code with its data, and three
  * codes are the App's own: NO_ANSWER stands for a call that got no answer at all (offline, the
  * service down, or an answer that is not the Contract's), and INPUT_REFUSED for a call the service
- * answered it could not take as it was sent (BAD_REQUEST: its input schema refused it).
+ * answered it could not take as it was sent (BAD_REQUEST: its input schema refused it), or with an
+ * error this build does not know; and APP_OUT_OF_DATE for the service no longer serving this build.
  */
 import type * as z from 'zod';
 import type * as Contract from '@specy/specy-client/music';
@@ -74,7 +75,17 @@ export type Allowance = Of<typeof Contract.Allowance>;
  * One change in the order of an Account's collection for this game, at its place. Each song and
  * each folder appears once, as it is now, at the place of its last change.
  */
-export type Change = Of<typeof Contract.Change>;
+export type Change = Of<typeof Contract.Change> | UnknownChange;
+/**
+ * A change of a kind this build does not know, from a service newer than it, as the Contract reads
+ * one: it says only that the song or folder `id` is in the Account's order still. Skipped, and never
+ * taken for a song that is gone (rules.ts, catchUpAfter).
+ */
+export interface UnknownChange {
+  readonly kind: 'unknown';
+  readonly position: ChangePosition;
+  readonly id: string;
+}
 export type SongChange = Extract<Change, { readonly version: SongVersion }>;
 export type FolderChange = Extract<Change, { readonly kind: 'folder-put' | 'folder-removed' }>;
 /**
@@ -113,14 +124,21 @@ export type ContractErrorView<E> = E extends {
       : { readonly code: C } & View<D>
   : never;
 
-/** The App's own codes: a call that got no answer the Contract knows, and one whose input was refused. */
+/**
+ * The service's one word outside its Contract's errors: it no longer serves a build this old. It may
+ * answer any call, so it is read before anything else of an answer (clientService.ts).
+ */
+export const APP_OUT_OF_DATE = 'APP_OUT_OF_DATE';
+
+/** The App's own codes: what a call ends with that is no error its Contract declares. */
 export type AppOwnError =
   | { readonly code: 'NO_ANSWER' }
   /**
    * The service could not take what was sent (BAD_REQUEST): a fault of what the App sent, which the
-   * App checks first; never a sign of being offline.
+   * App checks first; never a sign of being offline. Also an error this build does not know.
    */
-  | { readonly code: 'INPUT_REFUSED' };
+  | { readonly code: 'INPUT_REFUSED' }
+  | { readonly code: typeof APP_OUT_OF_DATE };
 
 /** The codes of the Contract's part that the sync engine calls. */
 type SyncCode =
@@ -147,8 +165,8 @@ export type ServiceError =
 
 export type ServiceErrorCode = ServiceError['code'];
 
-/** What any call can end with, whatever it asks: a limit on calls, its input refused, or no answer. */
-type AnyCall = 'RATE_LIMITED' | 'INPUT_REFUSED' | 'NO_ANSWER';
+/** What any call can end with, whatever it asks: a limit on calls, or one of the App's own codes. */
+export type AnyCall = 'RATE_LIMITED' | AppOwnError['code'];
 /** What a call that needs a sign-in can end with besides. */
 type Signed = 'SIGNED_OUT' | 'ACCOUNT_REFUSED';
 

@@ -1396,6 +1396,7 @@
     "rate_limited": "Kısa sürede çok fazla istek gönderildi. {{wait}} tekrar deneyin.",
     "no_answer": "Yanıt alınamadı. Bağlantınızı kontrol edip tekrar deneyin.",
     "input_refused": "Şarkı Kütüphanesi bunu kabul edemedi. Yazdıklarınızı kontrol edip tekrar deneyin. Sürekli oluyorsa uygulamayı güncelleyin.",
+    "app_out_of_date": "Uygulamanın bu sürümü güncel değil ve artık hesabınıza ulaşamıyor. Şarkılarınız bu cihazda kalır. Yeniden eşitlemek için uygulamayı güncelleyin.",
     "file_too_large": "\"{{song_name}}\" hesabınızda tutulamayacak kadar büyük. Bu cihazda kalır.",
     "file_too_large_to_publish": "Bu şarkı yayınlanamayacak kadar büyük.",
     "allowance_full": "Hesabınız dolu ({{used}} / {{allowed}}). Yer açmak için bir şarkıyı taşıyın veya silin.",

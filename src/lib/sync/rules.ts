@@ -661,7 +661,8 @@ export function folderChangeEffect(
 
 /**
  * A catch-up's list once the read from the start has named `change`: its song or folder is in
- * the Account still, whatever the change says of it. A change of a song's link names the link
+ * the Account still, whatever the change says of it. A kind this build does not know does not say
+ * which of the two it names, so its ID is struck from both. A change of a song's link names the link
  * alone: the notice of a link that ended may outlast the song's own, which the song's change says.
  */
 export function catchUpAfter(catchUp: CatchUp, change: Change): CatchUp {
@@ -673,6 +674,12 @@ export function catchUpAfter(catchUp: CatchUp, change: Change): CatchUp {
     case 'song-shared':
     case 'song-unshared':
       return { ...catchUp, links: catchUp.links.filter((song) => song !== id) };
+    case 'unknown':
+      return {
+        ...catchUp,
+        songs: catchUp.songs.filter((song) => song !== id),
+        folders: catchUp.folders.filter((folder) => folder !== id),
+      };
     default:
       return { ...catchUp, songs: catchUp.songs.filter((song) => song !== id) };
   }

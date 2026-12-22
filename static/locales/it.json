@@ -1400,6 +1400,7 @@
     "rate_limited": "Troppe richieste in poco tempo. Riprova {{wait}}.",
     "no_answer": "Nessuna risposta. Controlla la connessione e riprova.",
     "input_refused": "La Libreria dei brani non ha potuto accettarlo. Controlla quello che hai scritto e riprova. Se succede ancora, aggiorna l'app.",
+    "app_out_of_date": "Questa versione dell'app non è aggiornata e non può più raggiungere il tuo account. I tuoi brani restano su questo dispositivo. Aggiorna l'app per sincronizzare di nuovo.",
     "file_too_large": "\"{{song_name}}\" è troppo grande per essere salvato nel tuo account. Resta su questo dispositivo.",
     "file_too_large_to_publish": "Questo brano è troppo grande per essere pubblicato.",
     "allowance_full": "Il tuo account è pieno ({{used}} su {{allowed}}). Sposta o elimina un brano per fare spazio.",

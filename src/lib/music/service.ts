@@ -7,11 +7,11 @@
  *
  * Every call answers instead of throwing, as the engine's do: an error is the Contract's code with
  * its data spread in, NO_ANSWER is a call that got no answer the Contract knows (offline, the
- * service down, an answer of another shape), and INPUT_REFUSED one whose input the service could not
- * take (BAD_REQUEST). The real client is put behind this interface in the
+ * service down, an answer of another shape), INPUT_REFUSED one whose input the service could not
+ * take (BAD_REQUEST), and APP_OUT_OF_DATE the service no longer serving this build. The real client is put behind this interface in the
  * last phase; until then the pages are built against the stand-in in ./standIn.ts.
  */
-import type { MusicService } from '../sync/service';
+import type { AnyCall, MusicService } from '../sync/service';
 import type {
   Author,
   AuthorFindInput,
@@ -50,8 +50,6 @@ import type {
   SongVersionsInput,
 } from './contract';
 
-/** What any call can end with, whatever it asks: a limit on calls, its input refused, or no answer. */
-type AnyCall = 'RATE_LIMITED' | 'INPUT_REFUSED' | 'NO_ANSWER';
 /** What a call that needs a sign-in can end with besides. */
 type Signed = 'SIGNED_OUT' | 'ACCOUNT_REFUSED';
 

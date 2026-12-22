@@ -22,6 +22,7 @@ const EVERY_CODE: readonly MusicError[] = [
     {code: 'PLACE_FORGOTTEN'},
     {code: 'NO_ANSWER'},
     {code: 'INPUT_REFUSED'},
+    {code: 'APP_OUT_OF_DATE'},
     {code: 'NOT_A_SONG', reason: 'old-version'},
     {code: 'NOT_A_SONG', reason: 'newer-version'},
     {code: 'NOT_A_SONG', reason: 'not-json'},

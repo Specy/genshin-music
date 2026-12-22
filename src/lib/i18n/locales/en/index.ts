@@ -1698,6 +1698,10 @@ export const i18n_en = {
     // for songs, profiles and reports alike, so it names none of them.
     input_refused:
       "Couldn't send this. Check what you entered and try again. If it keeps happening, update the app.",
+    // The service no longer serves this version of the app. A dialog with "Update" and "Not now" under
+    // it, and also a toast and a line above the songs, so it names no button.
+    app_out_of_date:
+      'This version of the app is out of date and can no longer reach your account. Your songs stay on this device. Update the app to sync again.',
     // A song the person chose to keep in their account is too large to be kept there.
     file_too_large:
       '"{{song_name}}" is too large to keep in your account. It stays on this device.',

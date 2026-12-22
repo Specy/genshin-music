@@ -137,6 +137,8 @@ export function messageOf(error: MusicError, context: MessageContext = {}): Musi
       return { key: 'no_answer' };
     case 'INPUT_REFUSED':
       return { key: 'input_refused' };
+    case 'APP_OUT_OF_DATE':
+      return { key: 'app_out_of_date' };
     case 'FILE_TOO_LARGE':
       return context.songName === undefined
         ? { key: 'file_too_large_to_publish' }

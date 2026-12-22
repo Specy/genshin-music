@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vite-plus/test'
 import {gzipSync} from 'node:zlib'
 import {openClientService} from '../src/lib/music/clientService'
-import {answersContract, musicPublicContract} from '../src/lib/music/publicReads'
+import {musicPublicContract, readAnswer} from '../src/lib/music/publicReads'
 
 // The music App Service behind the App's interface (src/lib/music/clientService.ts), on the
 // Contract's own client: how it calls, and how each answer becomes the App's.
@@ -89,8 +89,9 @@ describe('an answer the Contract does not allow', () => {
     it('is not a song\'s file that came as one: the Contract allows it, and an answer with no file', async () => {
         // The client reads the file beside the answer into a File, as the browser's FormData gives it.
         const file = new File([new Uint8Array([31, 139, 8])], 'song.json.gz', {type: 'application/gzip'})
-        expect(await answersContract({id: 'song00000000000001', version: 1, file}, musicPublicContract.songs.file)).toBe(true)
-        expect(await answersContract({id: 'song00000000000001', version: 1, file: {}}, musicPublicContract.songs.file)).toBe(false)
+        const answer = (sent: unknown) => readAnswer({id: 'song00000000000001', version: 1, file: sent}, musicPublicContract.songs.file)
+        expect((await answer(file))?.value.file).toBe(file)
+        expect(await answer({})).toBeNull()
     })
 })
 

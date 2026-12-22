@@ -1392,6 +1392,7 @@
     "rate_limited": "Terlalu banyak permintaan dalam waktu singkat. Coba lagi {{wait}}.",
     "no_answer": "Tidak ada respons. Periksa koneksi Anda lalu coba lagi.",
     "input_refused": "Perpustakaan Lagu tidak bisa menerima ini. Periksa yang Anda ketik lalu coba lagi. Jika terus terjadi, perbarui aplikasi.",
+    "app_out_of_date": "Versi aplikasi ini sudah usang dan tidak bisa lagi terhubung ke akun Anda. Lagu Anda tetap ada di perangkat ini. Perbarui aplikasi untuk menyinkronkan lagi.",
     "file_too_large": "\"{{song_name}}\" terlalu besar untuk disimpan di akun Anda. Lagu ini tetap di perangkat ini.",
     "file_too_large_to_publish": "Lagu ini terlalu besar untuk diterbitkan.",
     "allowance_full": "Akun Anda penuh ({{used}} dari {{allowed}}). Pindahkan atau hapus lagu untuk mengosongkan ruang.",

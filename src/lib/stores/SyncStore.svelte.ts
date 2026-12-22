@@ -194,7 +194,8 @@ class SyncStore {
     if (this.engine !== engine) return;
     const { activity, session } = engine.state;
     if (session.kind !== 'signed-in') return;
-    if (activity.limited && activity.retryAt !== null)
+    if (activity.outOfDate) logger.warn(t('toast:not_synced'), t('music:app_out_of_date'));
+    else if (activity.limited && activity.retryAt !== null)
       logger.warn(
         t('toast:not_synced'),
         t('places:limited', {

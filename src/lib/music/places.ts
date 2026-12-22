@@ -116,6 +116,7 @@ export function saveText(
   activity: SyncState['activity']
 ): string {
   if (view.kind !== 'waiting' || view.refusal !== null) return markText(view, name);
+  if (activity.outOfDate) return musicText({ key: 'app_out_of_date' });
   if (activity.limited && activity.retryAt !== null)
     return t('places:limited', {
       wait: waitOf(Math.max(1, (activity.retryAt - Date.now()) / 1000), language()),
@@ -134,6 +135,8 @@ export type StatusLine =
   /** Songs deleted here or moved back to this device, whose leaving the Account waits. */
   | { readonly kind: 'leaving'; readonly number: number; readonly offline: boolean }
   | { readonly kind: 'offline-saved' }
+  /** The service no longer serves this build: nothing syncs until the App is updated. */
+  | { readonly kind: 'out-of-date' }
   /** What waits is held back by the service's limit on calls until `retryAt`, by the device's clock. */
   | { readonly kind: 'limited'; readonly retryAt: number }
   /**
@@ -186,7 +189,8 @@ export function statusLines(
     lines.push({ kind: 'full', allowance: state.allowance });
   if (notTaken > 0) lines.push({ kind: 'not-taken', number: notTaken });
   const waiting = marks.filter((mark) => mark.status === 'waiting').length;
-  const { offline, limited, retryAt } = state.activity;
+  const { offline, limited, outOfDate, retryAt } = state.activity;
+  if (outOfDate) lines.push({ kind: 'out-of-date' });
   if (limited && retryAt !== null && (waiting > 0 || state.leaving > 0))
     lines.push({ kind: 'limited', retryAt });
   if (waiting > 0) lines.push({ kind: 'waiting', number: waiting, offline });
@@ -214,6 +218,8 @@ export function statusText(line: StatusLine): string {
       });
     case 'offline-saved':
       return t('places:offline_saved');
+    case 'out-of-date':
+      return musicText({ key: 'app_out_of_date' });
     case 'limited':
       return t('places:limited', {
         wait: waitOf(Math.max(1, (line.retryAt - Date.now()) / 1000), language()),

@@ -70,6 +70,7 @@ import {
   type SongMark,
 } from './rules';
 import {
+  APP_OUT_OF_DATE,
   CHANGES_PAGE_DEFAULT,
   SONG_FILE_MAX_BYTES,
   isServiceId,
@@ -177,6 +178,8 @@ export interface SyncState {
     readonly offline: boolean;
     /** The last try was refused by a limit on calls: `retryAt` says when the next is made. */
     readonly limited: boolean;
+    /** The service no longer serves this build of the App: nothing more is called until it is updated. */
+    readonly outOfDate: boolean;
     /** No call is made before this time, by the device's clock, after a refusal or no answer. */
     readonly retryAt: number | null;
   };
@@ -212,7 +215,7 @@ export const SIGNED_OUT_STATE: SyncState = {
   sending: new Set(),
   leaving: 0,
   changedElsewhere: [],
-  activity: { busy: false, offline: false, limited: false, retryAt: null },
+  activity: { busy: false, offline: false, limited: false, outOfDate: false, retryAt: null },
   signOut: null,
   keptAsLocal: [],
   refusedFolders: [],
@@ -480,6 +483,8 @@ export class SyncEngine {
   private offline = false;
   /** Whether the last pass was stopped by a limit on calls, until a pass gets through. */
   private limited = false;
+  /** Whether the service said this build is too old (APP_OUT_OF_DATE): no pass runs after it here. */
+  private outOfDate = false;
   private touched = false;
   /** In a pass: whether it has read the Account's changes yet. */
   private readThisPass = false;
@@ -988,6 +993,7 @@ export class SyncEngine {
             profile: session.profile,
             reason: error.reason,
           });
+        this.outOfDate ||= error.code === APP_OUT_OF_DATE;
         return;
       }
       if (!answer.value.signedIn) {
@@ -1412,7 +1418,7 @@ export class SyncEngine {
    * to read or send calls nothing. `byHand`: the person asked for it (syncByHand).
    */
   private async pass(flush: Flush, ask: ReadAsk, byHand = false): Promise<void> {
-    if (this.stopped) return;
+    if (this.stopped || this.outOfDate) return;
     await this.lock.run(async () => {
       const { session, endOwed } = await this.memory.device();
       if (endOwed) await this.payEndOwed();
@@ -1500,6 +1506,10 @@ export class SyncEngine {
           failures: stored.failures + 1,
           retryAt: now + waitAfterNoAnswer(stored.failures + 1),
         }));
+        return;
+      // The service is there, and will take nothing of this build again: no failure, and no wait.
+      case APP_OUT_OF_DATE:
+        this.outOfDate = true;
         return;
       default:
         this.offline = true;
@@ -1685,6 +1695,9 @@ export class SyncEngine {
       return this.applyFolderChange(profile, change);
     if (change.kind === 'song-shared' || change.kind === 'song-unshared')
       return this.applyLinkChange(profile, change);
+    // Of a service newer than this build: passed over, as it says nothing this build could do. A song
+    // or folder it is about stays as it is here, also at the end of a catch-up (catchUpAfter).
+    if (change.kind === 'unknown') return;
     const { id } = change;
     // Decided and done as one with the record as it is then, so that an edit saved meanwhile is
     // never removed with the song: it turns the removal into keeping the song as a Local Song.
@@ -2017,8 +2030,17 @@ export class SyncEngine {
     const records = (await this.memory.songs())
       .filter((record) => record.account === profile)
       .sort((a, b) => Number(a.intent === 'synced') - Number(b.intent === 'synced'));
+    // A deletion or a move the service refused for itself holds back that song alone, as a put does
+    // (put): the others go first, and the pass then ends as one that was refused, to try again later.
+    let refused: PassStopped | null = null;
     for (const record of records)
-      await this.sendSong(profile, record.id, flushes(flush, record.id), 1);
+      try {
+        await this.sendSong(profile, record.id, flushes(flush, record.id), 1);
+      } catch (error) {
+        if (!(error instanceof PassStopped) || error.reason.code !== 'INPUT_REFUSED') throw error;
+        refused ??= error;
+      }
+    if (refused !== null) throw refused;
   }
 
   private async sendSong(
@@ -2472,6 +2494,7 @@ export class SyncEngine {
       activity: {
         busy: this.busy,
         offline: this.offline,
+        outOfDate: this.outOfDate,
         // A wait that counts no failure is a limit on calls, met in this tab or another.
         limited:
           this.limited || (account !== null && account.retryAt > now && account.failures === 0),

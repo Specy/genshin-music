@@ -24,7 +24,7 @@ import {music} from '../src/lib/music/switch.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {SIGNED_OUT_STATE, type SyncState} from '../src/lib/sync/engine'
 import type {SongMark} from '../src/lib/sync/rules'
-import {statusLines, withPlaces} from '../src/lib/music/places'
+import {saveText, statusLines, withPlaces} from '../src/lib/music/places'
 import {placeMarkOf} from '../src/lib/music/placeMarks.svelte'
 import {listenToLibrary, syncHooks} from '../src/lib/sync/hooks'
 import {observeSignal, flushEffects} from './signals.svelte'
@@ -464,7 +464,7 @@ describe('the status line', () => {
         const limited = (retryAt: number) => signedIn({
             waiting: 1,
             songs: new Map([['song-1', WAITING]]),
-            activity: {busy: false, offline: false, limited: true, retryAt},
+            activity: {busy: false, offline: false, limited: true, outOfDate: false, retryAt},
         })
         expect(statusLines(limited(at + 90_000), 3, false)).toEqual([
             {kind: 'limited', retryAt: at + 90_000},
@@ -474,6 +474,16 @@ describe('the status line', () => {
         expect(said).toContain('Sync paused after too many requests. It resumes in 2 minutes.')
         // Nothing waits: nothing to say.
         expect(statusLines({...limited(at + 90_000), waiting: 0, songs: new Map()}, 3, false)).toEqual([{kind: 'saved', allowance: {allowed: 50, used: 12}}])
+    })
+
+    it('says that this version is out of date once the service serves it no more, and never that all is saved', async () => {
+        const activity = {busy: false, offline: false, limited: false, outOfDate: true, retryAt: null}
+        expect(statusLines(signedIn({activity}), 3, false)).toEqual([{kind: 'out-of-date'}])
+        const said = await status(signedIn({waiting: 1, songs: new Map([['song-1', WAITING]]), activity}))
+        expect(said).toContain('This version of the app is out of date')
+        expect(said).toContain('Update the app')
+        const waiting = {kind: 'waiting', refusal: null, used: 0, allowed: 0} as const
+        expect(saveText(waiting, 'Starfall', activity)).toContain('out of date')
     })
 
     it('signed out, says once the person has songs that they are on this device only, until crossed out for good', async () => {

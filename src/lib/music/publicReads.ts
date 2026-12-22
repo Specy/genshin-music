@@ -14,31 +14,48 @@ import type { AuthorPageInput, LibraryQuery } from './contract';
 
 export { MUSIC_PUBLIC_PATH, musicPublicContract };
 
-/** A schema of a procedure's answer, as the Contract holds it (Standard Schema). */
-interface OutputSchema {
-  readonly '~standard': { validate(value: unknown): unknown };
+/** A schema of the Contract, as it holds one (Standard Schema), whose value is a `T`. */
+interface Schema<T> {
+  readonly '~standard': {
+    validate(value: unknown): SchemaResult<T> | Promise<SchemaResult<T>>;
+  };
+}
+type SchemaResult<T> =
+  | { readonly value: T; readonly issues?: undefined }
+  | { readonly issues: readonly unknown[] };
+
+/** An error a procedure declares: its message, and the schema of its data when it has any. */
+interface ContractErrorItem {
+  readonly message?: string | undefined;
+  readonly data?: Schema<unknown> | undefined;
 }
 
-/** What of a procedure's Contract an answer is checked against: the schemas of its output. */
-export interface ContractProcedure {
-  readonly '~orpc': { readonly outputSchemas?: readonly OutputSchema[] | undefined };
+/** What of a procedure's Contract an answer is read with: the schemas of its output and its errors. */
+export interface ContractProcedure<T> {
+  readonly '~orpc': {
+    readonly outputSchemas?: readonly Schema<T>[] | undefined;
+    readonly errorMap: Readonly<Record<string, ContractErrorItem | undefined>>;
+  };
 }
 
 /**
- * Whether `value` is an answer the procedure's Contract allows: the client reads an answer back as
- * it came, with no check of its own, so that an answer with a field missing, or a date the client
- * could not put back, would reach the App as if it were one.
+ * What this App reads of an answer to the procedure, or null when it is none: the client gives an
+ * answer back as it came, so one with a field missing, or a date the client could not put back,
+ * would reach the App as if it were one. The App takes what the Contract read and never the answer as
+ * it came: a service newer than this build may have added to it, and the Contract leaves out, or reads
+ * as something this build has, what the build does not know.
  */
-export async function answersContract(
-  value: unknown,
-  procedure: ContractProcedure
-): Promise<boolean> {
-  const schemas = procedure['~orpc'].outputSchemas ?? [];
-  for (const schema of schemas) {
-    const result: unknown = await schema['~standard'].validate(value);
-    if (!isRecord(result) || result['issues'] !== undefined) return false;
+export async function readAnswer<T>(
+  value: T,
+  procedure: ContractProcedure<NoInfer<T>>
+): Promise<{ readonly value: T } | null> {
+  let read = value;
+  for (const schema of procedure['~orpc'].outputSchemas ?? []) {
+    const result = await schema['~standard'].validate(read);
+    if (result.issues !== undefined) return null;
+    read = result.value;
   }
-  return true;
+  return { value: read };
 }
 
 /**
@@ -144,14 +161,14 @@ const NOT_FOUND_CODES: ReadonlySet<unknown> = new Set([
  */
 export async function readPublic<T, E>(
   read: Promise<T> & { readonly __error?: { readonly type: E } },
-  procedure: ContractProcedure
+  procedure: ContractProcedure<NoInfer<T>>
 ): Promise<PublicRead<T>> {
   const result = await safe(read);
   // Every answer of the Contract is a plain object of its output's shape; anything else, such as a
   // page put in the service's place, is no answer.
   if (result.isSuccess) {
-    if (isPlainObject(result.data) && (await answersContract(result.data, procedure)))
-      return { kind: 'found', value: result.data };
+    const answer = isPlainObject(result.data) ? await readAnswer(result.data, procedure) : null;
+    if (answer !== null) return { kind: 'found', value: answer.value };
     console.error('music: a public read gave an answer the Contract does not allow');
     return { kind: 'unavailable' };
   }
