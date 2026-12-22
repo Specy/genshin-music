@@ -66,6 +66,7 @@
   import IconMessage from '~icons/fa6-solid/message';
   import IconDownload from '~icons/fa6-solid/download';
   import { inkScale, type Ink } from '../utility/inkFit';
+  import { FIRST_VISIT_MARK, firstVisitKeys, isFirstVisit } from './firstVisit';
   import HomeComposerCardArt from './HomeComposerCardArt.svelte';
   import HomePlayerCardArt from './HomePlayerCardArt.svelte';
   import HomeLibraryCardArt from './HomeLibraryCardArt.svelte';
@@ -121,19 +122,11 @@
   // shared store: nothing else in the app reads them (AppInit.svelte owns
   // every other piece of shared init state - homeStore's hasPersistentStorage,
   // update-check, language detection).
-  // DEFAULTS TO VISITED, i.e. to the returning user. This value is only truthful once onMount has
-  // read localStorage, so whatever it starts as is what the prerendered HTML and the first paint
-  // commit to. Two blocks below swing on it in opposite directions - the welcome card
-  // ({#if !hasVisited}) and the PromotionCard ({#if hasVisited}) - so starting at false shipped
-  // every load a tall welcome card that then vanished and a promotion card that then appeared,
-  // shoving the card grid twice. Measured on the dev server: CLS 0.074 before, 0.0005 after.
-  //
-  // Guessing wrong now costs a first-time visitor one shift, once, on the only load where they
-  // have never seen the app anyway. Guessing wrong the other way cost every returning user a
-  // shift on every load.
-  const firstVisitKey = APP_NAME + '_Visited';
-  const welcomeNoticeKey = APP_NAME + '_WelcomeNotice_2';
-  let hasVisited = $state(true);
+  // NULL UNTIL onMount HAS READ localStorage: the prerendered page cannot know who is a newcomer. It
+  // holds the welcome all the same, hidden, and app.html marks a first visit before the first paint,
+  // which shows it (firstVisit.ts; `home-welcome-undecided` below). So nothing moves for a newcomer
+  // or for anyone else: a welcome added or taken away here pushed the cards on one of the two.
+  let hasVisited = $state<boolean | null>(null);
   let isTwa = $state(false);
   // Browsers with no install prompt to offer get the Install button anyway, pointing at the
   // add-to-home-screen guide instead (PwaStore's wantsInstallGuide says which).
@@ -167,8 +160,10 @@
   );
 
   function continueFromWelcome() {
-    localStorage.setItem(firstVisitKey, 'true');
-    localStorage.setItem(welcomeNoticeKey, 'true');
+    const keys = firstVisitKeys(APP_NAME);
+    localStorage.setItem(keys.visited, 'true');
+    localStorage.setItem(keys.notice, 'true');
+    document.documentElement.removeAttribute(FIRST_VISIT_MARK);
     hasVisited = true;
     // Asked here, on the person's click, and on every save (keepStorage.ts); never at start.
     void askForStorage();
@@ -200,10 +195,7 @@
   }
 
   onMount(() => {
-    hasVisited =
-      localStorage.getItem(firstVisitKey) === 'true' ||
-      localStorage.getItem(welcomeNoticeKey) === 'true';
-
+    hasVisited = !isFirstVisit(localStorage, APP_NAME);
     isTwa = isTWA();
     showInstallGuide = wantsInstallGuide();
     appScale = readStoredAppScale();
@@ -370,7 +362,7 @@
 {/snippet}
 
 <div class="home-padded column">
-  {#if alwaysShowTitle || breakpoint || !hasVisited}
+  {#if alwaysShowTitle || breakpoint || hasVisited === false}
     <div class="home-top">
       <h1 class="home-title">
         {game.meta.title}
@@ -382,7 +374,7 @@
   {/if}
 
   {#if !hasVisited}
-    <section class="home-welcome">
+    <section class={['home-welcome', hasVisited === null && 'home-welcome-undecided']}>
       <ul class="home-welcome-list">
         {#if !isTwa}
           <li class="home-welcome-item home-welcome-item-info">
@@ -407,7 +399,8 @@
           </div>
         </li>
         <!-- hasPersistentStorage is still seeded by AppInit.svelte - it is a browser-capability
-             probe, not part of the auto-open wiring that block lost. -->
+             probe, not part of the auto-open wiring that block lost. True until it has looked, as it
+             is in every current browser, so that the line is there from the first paint. -->
         {#if homeStore.state.hasPersistentStorage}
           <li class="home-welcome-item home-welcome-item-warning">
             <IconHardDrive class="home-welcome-icon" />
@@ -814,6 +807,11 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+  }
+
+  /* Before the App has started, app.html's mark says whether this is a first visit. */
+  :global(html:not([data-first-visit])) .home-welcome-undecided {
+    display: none;
   }
 
   .home-welcome-list {

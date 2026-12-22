@@ -29,6 +29,20 @@
         } catch (e) {}
       })('%app.theme_key%');
     </script>
+    <!-- Marks a first visit before the first paint, for Home's welcome
+         (src/lib/components/shell/firstVisit.ts, which says why; isFirstVisit there is this check,
+         which a test runs against it). The App's name is put in by src/hooks.server.ts. -->
+    <script>
+      (function (app) {
+        try {
+          if (
+            localStorage.getItem(app + '_Visited') !== 'true' &&
+            localStorage.getItem(app + '_WelcomeNotice_2') !== 'true'
+          )
+            document.documentElement.setAttribute('data-first-visit', '');
+        } catch (e) {}
+      })('%app.name%');
+    </script>
     <link rel="icon" href="%sveltekit.assets%/favicon.ico" />
     <!-- P5 Task 4: full byte-match of old rootViewport (src/app/site-metadata.ts:23-29 on
          migration/next16-react19), incl. minimum-scale/maximum-scale/user-scalable=no (pinch-zoom

@@ -6,7 +6,7 @@ references survive edits.
 
 **Update, December 10:** findings 1, 2, 4, 6 and 7 are fixed, finding 9 in part, and reduced motion now
 follows the OS setting. Each carries a **Done** line and an **After** line measured the same way, one run
-each. Finding 3 is in the backlog. The plan is `docs/superpowers/plans/2026-12-10-performance-fixes.md`.
+each. Finding 3 is in the backlog. Finding 8 was fixed on December 22. The plan is `docs/superpowers/plans/2026-12-10-performance-fixes.md`.
 
 ## How it was measured
 
@@ -266,6 +266,15 @@ time recalculating style (1.66 s) as running script (1.59 s).
 - **Fix that removes it for both groups:** `app.html` already has an inline pre-paint script that reads
   `localStorage`. Set a `data-visited` attribute on `<html>` there, render both blocks in the prerendered
   HTML, and let CSS show the right one. Nobody shifts.
+- **Done:** as above (`src/lib/components/shell/firstVisit.ts`). The mark is set on a first visit, so without
+  JavaScript the welcome stays hidden, as before. Its storage line is in the page from the start too.
+- **After (December 22):** measured again on 844×390, 4× CPU slowdown and no network slowdown, medians of five
+  loads in turn with the build before. CLS on a first visit went from 0.179 to 0 (portrait: 0.318 to 0), and
+  stays 0 on later visits.
+- **LCP in landscape is still about 1.6 s, against a first paint at 0.3 s, and only a number:** Chromium
+  reports the background's pattern (`reading-background-tile`) as the largest paint once the App has taken
+  the page over. The pattern is painted before that: with the App's scripts missing the page looks the same,
+  pixel for pixel. Preloading or inlining the pattern changes nothing. In portrait the LCP is the first paint.
 - **Design note:** on a 412 px-tall phone, the first-visit block fills the whole first screen before any app
   card is visible. The two warnings could be merged into one line with the persistent-storage button.
 

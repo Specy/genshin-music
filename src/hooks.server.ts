@@ -32,7 +32,7 @@ const FIRST_SCREEN_FONT = /\/(Vollkorn|SourceSans3)-latin\.woff2$/;
 // The language a page is rendered in ($i18n/languageChoice.ts): its strings read before the page
 // is rendered, and the page's <html lang> set to it. A prerendered page is rendered at build time
 // with no cookie and no Accept-Language, in English, as it always was. Every page, prerendered too,
-// gets the key of the theme's copy its first-paint script reads (app.html).
+// gets what its first-paint scripts read by: the key of the theme's copy and the App's name (app.html).
 export const handle: Handle = async ({ event, resolve }) => {
   const chosen = chooseLanguage(
     event.cookies.get(LANGUAGE_COOKIE),
@@ -56,7 +56,10 @@ export const handle: Handle = async ({ event, resolve }) => {
     // The library's shell marks itself, so that a page the App draws in it with no connection reads
     // nothing for the server's page (src/lib/music/library/pageLoads.ts).
     transformPageChunk: ({ html }) => {
-      const page = html.replace('%app.lang%', lang).replace('%app.theme_key%', THEME_KEY);
+      const page = html
+        .replace('%app.lang%', lang)
+        .replace('%app.theme_key%', THEME_KEY)
+        .replace('%app.name%', APP_NAME);
       return event.route.id === LIBRARY_SHELL_ROUTE
         ? page.replace('<html ', `<html ${LIBRARY_SHELL_MARK} `)
         : page;
