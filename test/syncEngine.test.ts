@@ -2480,7 +2480,7 @@ describe('an editor that holds a song open [0037]', () => {
             await w.b.engine.syncNow()
             const versions = await w.b.engine.versions('s1')
             if (versions === null) throw new Error('not marked')
-            return {...w, question: {account: versions.account, held: versions.held.version, edit: versions.edit}}
+            return {...w, question: {account: versions.account, song: versions.device.song, held: versions.held.version, edit: versions.edit}}
         }
 
         it('and does nothing once this device\'s version changed since', async () => {

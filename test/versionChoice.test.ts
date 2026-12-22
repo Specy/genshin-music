@@ -277,6 +277,22 @@ describe('the choice between the two versions', () => {
         expect((await harness.device.song('song-1'))?.bpm).toBe(300)
     })
 
+    it('picks nothing over a song an older build in another tab wrote meanwhile, and shows it', async () => {
+        harness = await startHarness()
+        await marked(harness)
+        await openFromMark()
+        const song = await harness.device.song('song-1')
+        if (song === null) throw new Error('no song')
+        // Sync hears nothing of it.
+        await harness.device.writeSong({...song, bpm: 77})
+        answer('Keep the account\'s')
+        await vi.waitFor(() => expect(target.querySelector('.version-changed')).not.toBeNull())
+        expect((await harness.device.song('song-1'))?.bpm).toBe(77)
+        answer('Keep the account\'s')
+        await vi.waitFor(() => expect(dialog()).toBeNull())
+        expect((await harness.device.song('song-1'))?.bpm).toBe(300)
+    })
+
     it('goes away, saying so, when the versions were picked in another tab meanwhile', async () => {
         const tabs = inMemoryTabs()
         harness = await startHarness({tabs: tabs.channel()})

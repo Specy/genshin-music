@@ -334,6 +334,8 @@ export interface HeldVersions {
 /** The versions the person was shown as they picked one (resolveConflict). */
 export interface ConflictQuestion {
   readonly account: ProfileId;
+  /** This device's version shown, which a build that tells sync nothing may write over (noticed). */
+  readonly song: SerializedSong;
   /** The Account's version shown. */
   readonly held: SongVersion;
   /** The device's edit counter as shown. */
@@ -798,7 +800,7 @@ export class SyncEngine {
     let saved: EditedSave;
     try {
       saved = await this.songLock.run(async (): Promise<EditedSave> => {
-        const record = await this.memory.song(id);
+        const record = await this.noticed(id);
         const deviceSong = await this.device.song(id);
         const writes = await this.memory.writes(id);
         const deletedElsewhere = (await this.memory.device()).deletedElsewhere.includes(id);
@@ -821,13 +823,13 @@ export class SyncEngine {
             copy,
             name,
             song: copied,
-            opened: openedVersion(copy, copied, copyWrites),
+            opened: openedVersion(copy, await this.asHeld(copy, copied), copyWrites),
           };
         }
         const written = mergedSave(song, opened, deviceSong);
         // The mark first, then the song: a write that fails between the two leaves a mark newer than
         // any editor's, so that an older save is kept apart rather than written over this one.
-        const next = openedVersion(id, written, await this.noteWrite(id, true, null));
+        const writesNow = await this.noteWrite(id, true, null);
         step.wrote = true;
         await this.device.writeSong(written);
         const now = this.clock.now();
@@ -838,6 +840,7 @@ export class SyncEngine {
             ? { ...edited, other: effect.other, refusal: null }
             : edited;
         });
+        const next = openedVersion(id, await this.asHeld(id, written), writesNow);
         if (effect.kind === 'hold') return { kind: 'kept-apart', opened: next };
         if (deletedElsewhere && record === undefined) {
           await this.forgetDeletedElsewhere(id);
@@ -852,6 +855,18 @@ export class SyncEngine {
     if (refresh) this.device.refreshed();
     await this.publish();
     return saved;
+  }
+
+  /**
+   * The song `id` as the device holds it now that `written` is written: read back, as the editor may
+   * go on changing what it handed over. A read that fails takes nothing from a save that was made.
+   */
+  private async asHeld(id: string, written: SerializedSong): Promise<SerializedSong> {
+    try {
+      return (await this.device.song(id)) ?? written;
+    } catch {
+      return written;
+    }
   }
 
   /**
@@ -1331,6 +1346,8 @@ export class SyncEngine {
             return { kind: 'changed' };
         }
         const deviceSong = await this.device.song(id);
+        if (question !== undefined && deviceSong !== null && !sameSong(deviceSong, question.song))
+          return { kind: 'changed' };
         let copy: string | null = null;
         let replaced = false;
         try {

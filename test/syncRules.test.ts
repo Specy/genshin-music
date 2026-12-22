@@ -488,8 +488,10 @@ describe('an editor that holds a song open', () => {
     const edited = (name = 'Song') => ({...song(name), bpm: 999})
 
     it('knows whether anyone wrote the song\'s content since it opened it, by the mark it opened it under', () => {
-        expect(opened).toEqual({id: 's1', content: 'm1', name: 'Song', folderId: null, base: null})
+        expect(opened).toEqual({id: 's1', content: 'm1', name: 'Song', folderId: null, base: song('Song')})
         expect(contentSince(opened, writes(), song())).toBe(false)
+        // Written under the same mark by what notes none: the content tells.
+        expect(contentSince(opened, writes(), {...song(), bpm: 199})).toBe(true)
         // A rename or a move to a folder is a write with a new mark, but not of the content.
         expect(contentSince(opened, writes({mark: 'm2'}), song())).toBe(false)
         expect(contentSince(opened, writes({mark: 'm2', content: 'm2'}), song())).toBe(true)

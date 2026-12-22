@@ -473,8 +473,8 @@ export interface OpenedVersion {
   readonly name: string;
   readonly folderId: string | null;
   /**
-   * The song as it was opened, while no write of its content had been noted (`content` null): with
-   * no mark to compare, a save compares it with what the device holds (contentSince). null otherwise.
+   * The song as the device held it then: a build that notes no write (SyncEngine.noticed) may write
+   * it under the same mark, so a save compares the two (contentSince). null when it is not known.
    */
   readonly base: SerializedSong | null;
 }
@@ -484,29 +484,27 @@ export function openedVersion(
   song: SerializedSong,
   writes: SongWrites | undefined
 ): OpenedVersion {
-  const content = writes?.content ?? null;
   return {
     id,
-    content,
+    content: writes?.content ?? null,
     name: song.name,
     folderId: song.folderId,
-    base: content === null ? song : null,
+    base: song,
   };
 }
 
 /**
  * Whether the song's content was written since an editor opened it at `opened`, by anyone: its
- * mark moved; or, with no write noted then nor since, the device holds (`deviceSong`) another
- * content than the editor opened, written by what notes no mark.
+ * mark moved, or the device holds (`deviceSong`) another content than the editor opened, written by
+ * what notes no mark.
  */
 export function contentSince(
   opened: OpenedVersion,
   writes: SongWrites | undefined,
   deviceSong: SerializedSong | null
 ): boolean {
-  const now = writes?.content ?? null;
-  if (now !== opened.content) return true;
-  if (now !== null || deviceSong === null) return false;
+  if ((writes?.content ?? null) !== opened.content) return true;
+  if (deviceSong === null) return false;
   return opened.base === null || !sameContent(opened.base, deviceSong);
 }
 

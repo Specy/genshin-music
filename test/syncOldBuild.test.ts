@@ -162,6 +162,74 @@ describe('a Synced Song edited by a build that tells sync nothing', () => {
     })
 })
 
+describe('a song edited by a build that tells sync nothing while something here is about to write it', () => {
+    const copyName = (name: string) => `${name} (this device)`
+
+    /** An editor holds the song `id`, the old build saves it, then the editor does: the two songs' tempos. */
+    async function savedOver(a: Awaited<ReturnType<typeof world>>['a'], id: string) {
+        const opened = await a.engine.openSong(id)
+        if (opened === null) throw new Error(`no song ${id}`)
+        // The editor's own save first: its next one is made from what that wrote.
+        const first = await a.engine.saveEdited({...opened.song, bpm: 98}, opened.opened, copyName)
+        expect(first.kind).toBe('saved')
+        await a.oldBuildSaves(id, {bpm: 77})
+        const saved = await a.engine.saveEdited({...opened.song, bpm: 99}, first.opened, copyName)
+        expect(saved).toMatchObject({kind: 'copied', why: 'changed'})
+        return (await a.library.songs()).map(song => song.bpm).sort((x, y) => x - y)
+    }
+
+    it('keeps an editor\'s save apart from the edit, whether the song waits to be sent or is only on this device', async () => {
+        const {a} = await world()
+        expect(await savedOver(a, 'one')).toEqual([77, 99])
+        const {a: other} = await world()
+        await other.engine.moveToDevice(['one'])
+        expect(await savedOver(other, 'one')).toEqual([77, 99])
+    })
+
+    it('keeps an editor\'s save apart from an edit of a song the Account holds as it was, and sends the edit', async () => {
+        const {a, standIn, later} = await world()
+        const opened = await a.engine.openSong('one')
+        if (opened === null) throw new Error('no song')
+        await a.oldBuildSaves('one', {bpm: 77})
+        const saved = await a.engine.saveEdited({...opened.song, bpm: 99}, opened.opened, copyName)
+        expect(saved).toMatchObject({kind: 'copied', why: 'changed'})
+        expect((await a.song('one')).bpm).toBe(77)
+        later(SEND_GAP_MS)
+        await a.engine.nudge()
+        expect(standIn.song('one')?.song?.bpm).toBe(77)
+    })
+
+    it('does not hold the edit beside an editor\'s save as if it were the Account\'s version', async () => {
+        const {a, b} = await world()
+        const opened = await a.engine.openSong('one')
+        if (opened === null) throw new Error('no song')
+        await b.library.writeSong({...(await b.song('one')), bpm: 98})
+        await b.engine.songSaved('one')
+        await b.engine.syncNow()
+        await a.engine.syncNow()
+        await a.oldBuildSaves('one', {bpm: 77})
+        const saved = await a.engine.saveEdited({...opened.song, bpm: 99}, opened.opened, copyName)
+        expect(saved.kind).toBe('copied')
+        expect(a.engine.state.changedElsewhere).toEqual([])
+        expect((await a.song('one')).bpm).toBe(77)
+    })
+
+    it('picks nothing once the version shown of this device was written over', async () => {
+        const {a, b} = await world()
+        for (const [device, bpm] of [[b, 98], [a, 99]] as const) {
+            await device.library.writeSong({...(await device.song('one')), bpm})
+            await device.engine.songSaved('one')
+            await device.engine.syncNow()
+        }
+        const shown = await a.engine.versions('one')
+        if (shown === null) throw new Error('not marked')
+        const question = {account: shown.account, song: shown.device.song, held: shown.held.version, edit: shown.edit}
+        await a.oldBuildSaves('one', {bpm: 77})
+        expect(await a.engine.resolveConflict('one', 'account', copyName, question)).toEqual({kind: 'changed'})
+        expect((await a.song('one')).bpm).toBe(77)
+    })
+})
+
 describe('a Synced Song nobody edited', () => {
     it('is not sent because the old build opened and saved it, leaving out what it does not know', async () => {
         const {a, standIn, puts, later} = await world()

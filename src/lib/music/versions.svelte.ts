@@ -16,6 +16,7 @@ import { logger } from '$stores/LoggerStore.svelte';
 import { PickFailed, type HeldVersions, type SyncEngine } from '$lib/sync/engine';
 import type { ConflictChoice } from '$lib/sync/rules';
 import type { ProfileId } from '$lib/sync/service';
+import { sameSong } from '$lib/sync/songFile';
 import { t } from '$i18n/binding.svelte';
 import { emit } from '$lib/telemetry';
 import { dialogTurn } from './noticeDialogs.svelte';
@@ -167,6 +168,7 @@ export class OpenChoice {
     try {
       const outcome = await this.#engine.resolveConflict(this.id, choice, copyName, {
         account: versions.account,
+        song: versions.device.song,
         held: versions.held.version,
         edit: versions.edit,
       });
@@ -264,7 +266,12 @@ function stillFor(engine: SyncEngine, account: ProfileId): boolean {
 }
 
 function sameVersions(a: HeldVersions, b: HeldVersions): boolean {
-  return a.account === b.account && a.edit === b.edit && a.held.version === b.held.version;
+  return (
+    a.account === b.account &&
+    a.edit === b.edit &&
+    a.held.version === b.held.version &&
+    sameSong(a.device.song, b.device.song)
+  );
 }
 
 function shownOf(versions: HeldVersions): ShownVersions {
