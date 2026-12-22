@@ -185,6 +185,10 @@ export type SongEffect =
   | { readonly kind: 'start-from'; readonly version: SongVersion };
 
 export function songChangeEffect(record: SongRecord | undefined, change: SongChange): SongEffect {
+  // The service was put back to an earlier time, before the song came back to the Account: it does
+  // not hold what this device agreed on since, as when a read of everything does not name the song.
+  if (change.kind !== 'song-synced' && record !== undefined && change.version < record.version)
+    return unnamedSongEffect(record);
   // A change the device already agrees with, or one older than it: its own put coming back.
   if (record !== undefined && change.version <= record.version) return { kind: 'nothing' };
   // The song left the Account before the person moved it there from this device, this device's own
@@ -791,10 +795,10 @@ export type UnnamedSongEffect = Extract<
  * after it or sooner. A device keeps its copy of a song moved back elsewhere [0037], which may be the
  * last one there is, so the song stays, as a Local Song: a deleted one is deleted here once more by
  * the person, and a lost one could not be brought back. A song that never reached the service is on
- * its way, not gone.
+ * its way, not gone, unless the Account held one beside it, which it holds no more.
  */
 export function unnamedSongEffect(record: SongRecord): UnnamedSongEffect {
-  if (record.version === 0) return { kind: 'nothing' };
+  if (record.version === 0 && record.other === null) return { kind: 'nothing' };
   return { kind: contentWaiting(record) ? 'keep-as-local' : 'forget' };
 }
 

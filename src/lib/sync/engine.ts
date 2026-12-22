@@ -2454,11 +2454,9 @@ export class SyncEngine {
     if (got.ok) return this.fetched(profile, id, got.value);
     if (got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
     // The Account holds no Synced Song under this ID (it was deleted, or moved back to a device,
-    // at that version): the put goes again from its version.
-    await this.memory.changeSong(
-      id,
-      (stored) => stored && { ...stored, version: Math.max(stored.version, serverVersion) }
-    );
+    // at that version): the put goes again from its version, also when that is an earlier one than
+    // the device agreed on, or none, as the service forgets a song in time.
+    await this.memory.changeSong(id, (stored) => stored && { ...stored, version: serverVersion });
     if (triesLeft > 0) await this.sendSong(profile, id, true, triesLeft - 1);
   }
 

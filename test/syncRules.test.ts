@@ -103,7 +103,15 @@ describe('what a change read from the service does', () => {
 
     it('does nothing with a version the device already agrees with, as its own put coming back', () => {
         expect(songChangeEffect(record(), synced(3)).kind).toBe('nothing')
-        expect(songChangeEffect(record({version: 5}), deleted(4)).kind).toBe('nothing')
+        expect(songChangeEffect(record({version: 5}), synced(4)).kind).toBe('nothing')
+        expect(songChangeEffect(record({version: 5}), deleted(5)).kind).toBe('nothing')
+    })
+
+    it('keeps a song that left the Account at a version before the one agreed on, as a service put back to an earlier time says', () => {
+        for (const left of [deleted(4), madeLocal(4)]) {
+            expect(songChangeEffect(record({version: 5}), left).kind).toBe('forget')
+            expect(songChangeEffect(record({version: 5, changed: true}), left).kind).toBe('keep-as-local')
+        }
     })
 
     it('fetches the newer version of a song whose move back to the device waits, which goes on from it', () => {
@@ -461,6 +469,9 @@ describe('a read of the whole collection after the service forgot the place', ()
 
     it('leaves a song that never reached the service, which is on its way', () => {
         expect(unnamedSongEffect(newSongRecord('s1', 'p1', 0)).kind).toBe('nothing')
+        // One that waits for a pick beside the Account's is not: the Account holds none any more.
+        const held = {version: 4, song: song('Theirs'), changedAt: null, local: null}
+        expect(unnamedSongEffect({...newSongRecord('s1', 'p1', 0), other: held}).kind).toBe('keep-as-local')
     })
 
     it('removes a folder it does not name, unless a change of the device\'s own waits to be sent', () => {

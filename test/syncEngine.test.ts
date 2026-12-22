@@ -1131,6 +1131,35 @@ describe('a device away longer than the service keeps deletions', () => {
     })
 })
 
+describe('a song that waits for a pick since a sign-in, gone from the Account while the device was away', () => {
+    it('stays on the device as a Local Song, also through a sign-out', async () => {
+        const {a, b, standIn, later} = await signedIn()
+        await a.add('s1', 'Shared', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await b.edit('s1', 'Mine')
+        standIn.setOffline(true)
+        expect(await b.engine.signOut()).toMatchObject({kind: 'waiting'})
+        await b.engine.finishSignOut(true)
+        standIn.setOffline(false)
+        await b.engine.refreshSignIn()
+        standIn.signInAs(PROFILE)
+        await b.engine.refreshSignIn()
+        await b.engine.syncNow()
+        expect(b.engine.state.changedElsewhere).toEqual(['s1'])
+        await a.library.removeSong('s1')
+        await a.engine.songRemoved('s1')
+        await a.engine.syncNow()
+        later((CHANGES_KEPT_DAYS + 1) * 24 * 60 * 60_000)
+        await a.add('later', 'Later', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(b.engine.state.songs.has('s1')).toBe(false)
+        await b.engine.signOut()
+        expect(await b.name('s1')).toBe('Mine')
+    })
+})
+
 describe('a service put back to an earlier time after a fault', () => {
     it('is read again from the start by a device that is ahead of it, which then hears every change', async () => {
         const {a, b, standIn} = await signedIn()
@@ -1161,6 +1190,47 @@ describe('a service put back to an earlier time after a fault', () => {
         await b.engine.syncNow()
         await a.engine.syncNow()
         expect(await a.name('from-b')).toBe('From B, better')
+    })
+
+    it('leaves a song on the device that was deleted or moved out of the Account then, and is back in it since', async () => {
+        const {a, standIn} = await signedIn()
+        for (const id of ['deleted', 'moved']) await a.add(id, id, 'account')
+        await a.engine.syncNow()
+        await a.library.removeSong('deleted')
+        await a.engine.songRemoved('deleted')
+        await a.engine.moveToDevice(['moved'])
+        const restore = standIn.bookmark()
+        await a.engine.restoreDeleted('deleted')
+        await a.engine.moveToAccount(['moved'])
+        await a.edit('deleted', 'Edited since')
+        await a.engine.syncNow()
+        await a.engine.syncNow()
+        restore()
+        await a.engine.syncNow()
+        // The Account holds neither: they are Local Songs, which a sign-out leaves alone.
+        expect([...a.engine.state.songs.keys()]).toEqual([])
+        expect(await a.engine.signOut()).toEqual({kind: 'signed-out', kept: []})
+        expect(await a.name('deleted')).toBe('Edited since')
+        expect(await a.name('moved')).toBe('moved')
+    })
+
+    it('takes an edit of a song it no longer knows, at the version it knows', async () => {
+        const {a, b, standIn} = await signedIn()
+        const restore = standIn.bookmark()
+        await a.add('s1', 'Song', 'account')
+        await a.engine.syncNow()
+        await a.edit('s1', 'Edited')
+        await a.engine.syncNow()
+        restore()
+        // Another device's songs take every place this one has passed: it does not hear of the restore.
+        for (const id of ['b1', 'b2', 'b3']) await b.add(id, id, 'account')
+        await b.engine.syncNow()
+        await a.edit('s1', 'Edited again')
+        const from = standIn.calls.length
+        await a.engine.syncNow()
+        expect(standIn.song('s1')).toMatchObject({version: 1, state: 'synced', song: {name: 'Edited again'}})
+        expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+        expect(standIn.calls.slice(from).filter(call => call === 'songs.put')).toHaveLength(2)
     })
 })
 
