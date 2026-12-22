@@ -563,6 +563,20 @@ describe('deleting and moving between the two kinds', () => {
         expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
     })
 
+    it('a song moved back to the Account before the device read its own move is put there at once', async () => {
+        const {a, b, standIn} = await signedIn()
+        await a.add('s1', 'Back and forth', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await a.engine.moveToDevice(['s1'])).toMatchObject({done: ['s1']})
+        const from = standIn.calls.length
+        expect(await a.engine.moveToAccount(['s1'])).toMatchObject({done: ['s1']})
+        expect(standIn.calls.slice(from)).toEqual(['changes.read', 'songs.put', 'changes.read'])
+        expect(standIn.song('s1')).toMatchObject({state: 'synced', version: 3})
+        expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+        expect(a.engine.state.allowance).toEqual(standIn.allowance())
+    })
+
     it('a chart moves to the Account with the song it is played over', async () => {
         const {a, standIn} = await signedIn()
         await a.add('tune', 'Tune', 'device')

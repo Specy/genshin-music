@@ -1847,6 +1847,12 @@ export class SyncEngine {
     switch (effect.kind) {
       case 'nothing':
         return;
+      case 'start-from':
+        await this.memory.changeSong(
+          id,
+          (stored) => stored && { ...stored, version: effect.version }
+        );
+        return;
       case 'keep-as-local':
         this.keptAsLocal = [...this.keptAsLocal, id];
         await this.rememberDeletedElsewhere(id);
@@ -2378,9 +2384,10 @@ export class SyncEngine {
     }
     if (answer.ok) {
       const { version } = answer.value;
-      // A new song counts against the Allowance; an edit of a song the Account held changes
-      // nothing a read would bring back but this device's own put (ADR-0025).
-      if (startedFrom === 0) this.readAfter = true;
+      // A song new to the Account counts against the Allowance, and none was agreed on with it yet
+      // (digest); an edit of a song the Account held changes nothing a read would bring back but
+      // this device's own put (ADR-0025).
+      if (record.digest === null) this.readAfter = true;
       const digest = await songDigest(song);
       const now = this.clock.now();
       await this.memory.changeSong(

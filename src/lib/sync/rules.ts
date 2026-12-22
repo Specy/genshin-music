@@ -180,11 +180,22 @@ export type SongEffect =
   /** Forget the record: the song stays on the device as a Local Song. */
   | { readonly kind: 'forget' }
   /** Forget the record and keep the song as a Local Song, because it has an edit not sent. */
-  | { readonly kind: 'keep-as-local' };
+  | { readonly kind: 'keep-as-local' }
+  /** The song is on its way to the Account, which held it before: it goes from this version. */
+  | { readonly kind: 'start-from'; readonly version: SongVersion };
 
 export function songChangeEffect(record: SongRecord | undefined, change: SongChange): SongEffect {
   // A change the device already agrees with, or one older than it: its own put coming back.
   if (record !== undefined && change.version <= record.version) return { kind: 'nothing' };
+  // The song left the Account before the person moved it there from this device, this device's own
+  // move back read only now included: it goes, over what is left of it there.
+  if (
+    change.kind !== 'song-synced' &&
+    record?.intent === 'synced' &&
+    record.version === 0 &&
+    record.other === null
+  )
+    return { kind: 'start-from', version: change.version };
   switch (change.kind) {
     case 'song-synced':
       // Waiting or not, with an edit of its own or not, the device looks at the new version: a

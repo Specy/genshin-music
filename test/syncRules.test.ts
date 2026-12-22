@@ -123,6 +123,12 @@ describe('what a change read from the service does', () => {
         expect(songChangeEffect(undefined, deleted(4)).kind).toBe('nothing')
     })
 
+    it('sends a song on its way to the Account over a move or a deletion from before', () => {
+        const onItsWay = newSongRecord('s1', 'p1', 0)
+        for (const left of [madeLocal(2), deleted(2)])
+            expect(songChangeEffect(onItsWay, left)).toEqual({kind: 'start-from', version: 2})
+    })
+
     it('keeps the device\'s copy as a Local Song when the song was moved back to another device', () => {
         expect(songChangeEffect(record(), madeLocal(4)).kind).toBe('forget')
         expect(songChangeEffect(record({changed: true}), madeLocal(4)).kind).toBe('forget')
