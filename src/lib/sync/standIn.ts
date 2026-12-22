@@ -5,7 +5,8 @@
  * Allowance, a deleted song kept for 30 days and brought back, and no more of them than the
  * Allowance, a song moved back to its device, folders, the notice of a deletion or of a song moved
  * back removed for good after CHANGES_KEPT_DAYS or past STAND_IN_NOTICES_KEPT_MAX so that a read
- * that started from an older place is answered PLACE_FORGOTTEN, input the Contract's schemas refuse
+ * that started from an older place, or from one past the collection's own, is answered
+ * PLACE_FORGOTTEN, input the Contract's schemas refuse
  * answered INPUT_REFUSED, and calls refused for a while, one by one, or never answered. It keeps
  * each song's Share Link too [0047], which the music stand-in's calls make, end and read
  * (src/lib/music/standIn.ts): a link ends with its song's deletion or move back to its device, and
@@ -205,6 +206,11 @@ export interface MusicServiceStandIn {
   keepNotices(max: number): void;
   /** No call is answered while offline. */
   setOffline(offline: boolean): void;
+  /**
+   * Notes what the service holds now. What it answers with puts that back, as the service's database
+   * put back to an earlier time after a fault: what was written since is gone, for every device.
+   */
+  bookmark(): () => void;
   /** The next call that changes something does it, and its answer is lost. */
   loseNextAnswer(): void;
   /** A song as the service holds it, with its file read back. */
@@ -592,13 +598,15 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
           return INPUT_REFUSED;
         // As the server answers (its changes/rules.ts, pageForgotten). A later page of a read from
         // the start, which carries what its first page noted: nothing may have been removed for
-        // good since. Any other page: its own place must not be behind the place forgotten.
+        // good since. Any other page: its own place must not be behind the place forgotten. And no
+        // page asks from past the collection's own place: the service was put back to an earlier time.
         const carried = readingOf(reading, profile?.id ?? '', after);
         const forgotten = mine().forgotten;
         const missed =
-          carried !== null && carried.startedFrom === 0 && after > 0
+          after > mine().top ||
+          (carried !== null && carried.startedFrom === 0 && after > 0
             ? forgotten > carried.forgotten
-            : after > 0 && after < forgotten;
+            : after > 0 && after < forgotten);
         if (missed) return { ok: false, error: { code: 'PLACE_FORGOTTEN' } };
         const all: Change[] = [];
         for (const [id, held] of mine().songs) {
@@ -637,7 +645,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
         const changes = all.slice(0, limit);
         const more = all.length > limit;
         const last = changes.at(-1);
-        const next = more && last !== undefined ? last.position : Math.max(after, mine().top);
+        const next = more && last !== undefined ? last.position : mine().top;
         const noted = carried ?? { startedFrom: after, forgotten };
         return {
           ok: true,
@@ -681,6 +689,22 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
     },
     setOffline(next) {
       offline = next;
+    },
+    bookmark() {
+      const copy = (held: Collection): Collection => ({
+        ...held,
+        songs: new Map(held.songs),
+        folders: new Map(held.folders),
+        shares: new Map(held.shares),
+      });
+      const kept = [...collections].map(([account, held]) => [account, copy(held)] as const);
+      const linksThen = [...links];
+      return () => {
+        collections.clear();
+        for (const [account, held] of kept) collections.set(account, copy(held));
+        links.clear();
+        for (const [link, shared] of linksThen) links.set(link, shared);
+      };
     },
     loseNextAnswer() {
       loseAnswer = true;

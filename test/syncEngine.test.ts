@@ -1044,6 +1044,35 @@ describe('a device away longer than the service keeps deletions', () => {
     })
 })
 
+describe('a service put back to an earlier time after a fault', () => {
+    it('is read again from the start by a device that is ahead of it, which then hears every change', async () => {
+        const {a, b, standIn} = await signedIn()
+        await a.add('before', 'Before', 'account')
+        await a.engine.syncNow()
+        const restore = standIn.bookmark()
+        await a.edit('before', 'Edited once more')
+        await a.engine.syncNow()
+        await a.edit('before', 'And again')
+        await a.engine.syncNow()
+        // It hears its own change back, and so has read to the end of the order.
+        await a.engine.syncNow()
+        restore()
+        // Another device's song takes a place that this one has passed already.
+        await b.add('from-b', 'From B', 'account')
+        await b.engine.syncNow()
+        expect(standIn.song('from-b')?.version).toBe(1)
+        await a.engine.syncNow()
+        expect(await a.name('from-b')).toBe('From B')
+        expect(await a.name('before')).toBe('And again')
+        const {allowance: _allowance, ...place} = await a.memory.account(PROFILE.id)
+        expect(place).toMatchObject({position: 2, catchUp: null})
+        await b.edit('from-b', 'From B, better')
+        await b.engine.syncNow()
+        await a.engine.syncNow()
+        expect(await a.name('from-b')).toBe('From B, better')
+    })
+})
+
 describe('when the service refuses the Account, or another signs in', () => {
     it('an Account refused is said so, and nothing is removed', async () => {
         const {a, standIn} = await signedIn()
