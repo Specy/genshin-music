@@ -1,0 +1,30 @@
+name: Health check
+# Asks the production servers whether they answer (scripts/healthCheck.js), every 15 minutes, and
+# fails when one does not, so that GitHub's own notification says so. GitHub runs a schedule from the
+# default branch only. The schedule does nothing until the repository variable HEALTH_CHECK is `on`,
+# which is set once the servers are live, and is taken away to silence it; a run started by hand
+# always asks.
+on:
+  schedule:
+    # Off the full hour, when GitHub delays schedules the most.
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: health-check
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || vars.HEALTH_CHECK == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    name: Ask each server
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      # The runner's own Node: the script needs nothing installed.
+      - run: node scripts/healthCheck.js
