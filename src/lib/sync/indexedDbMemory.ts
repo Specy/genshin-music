@@ -4,6 +4,15 @@
  * because it holds whole songs (a version changed on another device) and every tab shares it,
  * and a change to one record is one transaction; and in a database of its own so that the songs'
  * database, its version and the tabs still open on an older build are never touched.
+ *
+ * ITS SHAPE NEVER CHANGES IN PLACE. Records that the readers in ./memory.ts can still read may gain
+ * fields; anything more (another store, key or meaning) goes into a database of a NEW NAME
+ * (syncDatabaseName), never into a higher VERSION of this one. A browser keeps a version change
+ * waiting until every other page of the site has closed the database, and every later open waits
+ * behind it: one tab stopped in the background, which cannot close it, would leave the App with no
+ * sync, and songs of signed-in people that do not open (docs/bugs-backlog.md), for as long as that tab
+ * is there. A new database is read again from the Account; the edits not sent yet have to be carried
+ * over from the old one, those included that a tab on the older build still notes there.
  */
 import {
   NEW_DEVICE_RECORD,
@@ -19,11 +28,11 @@ import {
 import { MemoryGivenUp, MemoryReplaced } from './replaced';
 
 /**
- * The database's version. Every store is made in one step, at the first version a build for people
- * has; versions 1 and 2 were only ever in developers' browsers, before anything was published, and
- * a database of theirs is made anew, its stores dropped (onupgradeneeded below). A later version
- * changes the database in place, and a tab still open on an older build lets it go and writes no
- * more songs through sync (MemoryReplaced).
+ * The database's version, which stays as it is (above). Every store is made in one step, at the first
+ * version a build for people has; versions 1 and 2 were only ever in developers' browsers, before
+ * anything was published, and a database of theirs is made anew, its stores dropped (onupgradeneeded
+ * below). Should a later build raise it all the same, a tab still open on this one lets the database
+ * go and writes no more songs through sync (MemoryReplaced).
  */
 const VERSION = 3;
 const DEVICE_KEY = 'device';
