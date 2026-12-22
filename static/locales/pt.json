@@ -112,6 +112,7 @@
   "common": {
     "legal_links": "Informações legais",
     "terms_of_service": "Termos de Serviço",
+    "music_terms": "Termos dos aplicativos de música",
     "copyright_and_legal": "Direitos autorais e remoções por motivos legais",
     "warning": "Aviso",
     "error": "Erro",
@@ -1696,7 +1697,7 @@
   "library": {
     "title": "Biblioteca de músicas",
     "title_short": "Biblioteca",
-    "terms_apply": "Ao usar a Biblioteca de músicas, você concorda com os Termos de Serviço dela.",
+    "terms_apply": "Ao usar a Biblioteca de músicas, você concorda com os Termos dos aplicativos de música.",
     "publish_song": "Publicar uma música",
     "publish_short": "Publicar",
     "your_published_songs": "Suas músicas publicadas",

@@ -104,6 +104,7 @@
   "common": {
     "legal_links": "法律資訊",
     "terms_of_service": "服務條款",
+    "music_terms": "音樂應用程式使用條款",
     "copyright_and_legal": "著作權與依法移除內容",
     "warning": "警告",
     "error": "錯誤",
@@ -1682,7 +1683,7 @@
   "library": {
     "title": "曲庫",
     "title_short": "曲庫",
-    "terms_apply": "使用曲庫即表示你同意其服務條款。",
+    "terms_apply": "使用曲庫即表示你同意音樂應用程式使用條款。",
     "publish_song": "發布歌曲",
     "publish_short": "發布",
     "your_published_songs": "你發布的歌曲",

@@ -112,6 +112,7 @@
   "common": {
     "legal_links": "Informazioni legali",
     "terms_of_service": "Termini di servizio",
+    "music_terms": "Termini delle app musicali",
     "copyright_and_legal": "Diritto d’autore e rimozioni per motivi legali",
     "warning": "Avviso",
     "error": "Errore",
@@ -1696,7 +1697,7 @@
   "library": {
     "title": "Libreria dei brani",
     "title_short": "Libreria",
-    "terms_apply": "Usando la Libreria dei brani accetti i suoi Termini di servizio.",
+    "terms_apply": "Usando la Libreria dei brani accetti i Termini delle app musicali.",
     "publish_song": "Pubblica un brano",
     "publish_short": "Pubblica",
     "your_published_songs": "I tuoi brani pubblicati",

@@ -108,6 +108,7 @@
   "common": {
     "legal_links": "Yasal bilgiler",
     "terms_of_service": "Hizmet Koşulları",
+    "music_terms": "Müzik uygulamalarının kullanım koşulları",
     "copyright_and_legal": "Telif hakkı ve yasal içerik kaldırma",
     "warning": "Uyarı",
     "error": "Hata",
@@ -1689,7 +1690,7 @@
   "library": {
     "title": "Şarkı Kütüphanesi",
     "title_short": "Kütüphane",
-    "terms_apply": "Şarkı Kütüphanesi’ni kullanarak Hizmet Koşulları’nı kabul etmiş olursun.",
+    "terms_apply": "Şarkı Kütüphanesi’ni kullanarak müzik uygulamalarının kullanım koşullarını kabul etmiş olursun.",
     "publish_song": "Şarkı yayınla",
     "publish_short": "Yayınla",
     "your_published_songs": "Yayınladığınız şarkılar",

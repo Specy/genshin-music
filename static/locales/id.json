@@ -104,6 +104,7 @@
   "common": {
     "legal_links": "Informasi hukum",
     "terms_of_service": "Ketentuan Layanan",
+    "music_terms": "Ketentuan aplikasi musik",
     "copyright_and_legal": "Hak cipta dan penghapusan konten atas dasar hukum",
     "warning": "Peringatan",
     "error": "Error",
@@ -1682,7 +1683,7 @@
   "library": {
     "title": "Perpustakaan Lagu",
     "title_short": "Perpustakaan",
-    "terms_apply": "Dengan menggunakan Perpustakaan Lagu, kamu menyetujui Ketentuan Layanannya.",
+    "terms_apply": "Dengan menggunakan Perpustakaan Lagu, kamu menyetujui Ketentuan aplikasi musik.",
     "publish_song": "Terbitkan lagu",
     "publish_short": "Terbitkan",
     "your_published_songs": "Lagu yang Anda terbitkan",

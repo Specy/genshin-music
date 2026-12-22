@@ -9,6 +9,7 @@ import {music} from '../src/lib/music/switch.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 
 import Privacy from '../src/routes/privacy/+page.svelte'
+import LibraryFooter from '../src/lib/components/music/library/LibraryFooter.svelte'
 import {telemetryConsent} from '../src/lib/telemetry/consent.svelte'
 
 it('keeps the deletion instructions, Music policies and device choice available without signing in', () => {
@@ -19,7 +20,7 @@ it('keeps the deletion instructions, Music policies and device choice available 
         expect(target.querySelector('a[href="#delete-data"]')).not.toBeNull()
         expect(target.querySelector('#delete-data')?.textContent).toContain('Delete your data')
         expect(target.querySelector('a[href="https://specy.app/legal/music/privacy"]')).not.toBeNull()
-        expect(target.querySelector('a[href="https://specy.app/legal/music/terms"]')).not.toBeNull()
+        expect(target.querySelector('a[href="https://specy.app/legal/music/terms"]')?.textContent).toBe('Music Terms')
         expect(target.querySelector('.privacy-notice a[href^="/account"]')).toBeNull()
         expect(target.querySelector('a[href="mailto:privacy@specy.app"]')).not.toBeNull()
         expect(target.textContent).not.toContain('Google Analytics')
@@ -44,5 +45,18 @@ it('keeps the deletion instructions, Music policies and device choice available 
         music.service = null
         target.remove()
         localStorage.clear()
+    }
+})
+
+it('names the Music Terms in the line readers of the Song Library accept, and on the link to them', () => {
+    const target = document.body.appendChild(document.createElement('div'))
+    const footer = mount(LibraryFooter, {target})
+    try {
+        flushSync()
+        expect(target.querySelector('a[href="https://specy.app/legal/music/terms"]')?.textContent).toBe('Music Terms')
+        expect(target.querySelector('.terms-apply')?.textContent).toBe('By using the Song Library, you agree to the Music Terms.')
+    } finally {
+        unmount(footer)
+        target.remove()
     }
 })

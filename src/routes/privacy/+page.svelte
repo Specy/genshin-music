@@ -39,7 +39,7 @@
   />
   <article class="privacy-notice" lang="en">
     <h1>Privacy Policy for {appName}</h1>
-    <p>Updated <time datetime="2026-12-18">18 December 2026</time></p>
+    <p>Updated <time datetime="2026-12-22">22 December 2026</time></p>
     <p>
       For privacy questions or requests, email
       {@render contact()}. <a href="#delete-data">How to delete your data</a>
@@ -47,8 +47,8 @@
 
     <h2>What the app sends automatically</h2>
     <p>
-      The app may send us usage events and error reports even if you’re signed out or have optional
-      analytics turned off. We store them with Cloudflare.
+      The app may send us usage events and error reports even if you’re signed out or Remember this
+      device is off. We store them with Cloudflare.
     </p>
     <p>
       To fix problems, we receive error messages, recent actions and browser details. We keep
@@ -160,7 +160,7 @@
     <h2>Full policies</h2>
     <ul class="legal-links">
       <li><AppLink href={LEGAL_MUSIC_PRIVACY}>Music Privacy Policy</AppLink></li>
-      <li><AppLink href={LEGAL_MUSIC_TERMS}>Music Terms of Service</AppLink></li>
+      <li><AppLink href={LEGAL_MUSIC_TERMS}>Music Terms</AppLink></li>
       <li><AppLink href={LEGAL_PRIVACY}>General Privacy Policy</AppLink></li>
       <li><AppLink href={LEGAL_TERMS}>General Terms of Service</AppLink></li>
       <li><AppLink href={LEGAL_COPYRIGHT}>Copyright and legal takedowns</AppLink></li>

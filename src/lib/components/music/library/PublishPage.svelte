@@ -1538,7 +1538,7 @@
         </label>
         <div class="publish-rights-links">
           <AppLink href={`${LEGAL_MUSIC_TERMS}#publishing`} target="_blank" rel="noreferrer">
-            {t('common:terms_of_service')}
+            {t('common:music_terms')}
           </AppLink>
           <AppLink href={LEGAL_COPYRIGHT} target="_blank" rel="noreferrer">
             {t('common:copyright_and_legal')}

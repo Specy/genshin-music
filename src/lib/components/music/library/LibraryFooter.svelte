@@ -10,7 +10,7 @@
   <p>{t('home:no_affiliation', { company_name: game.display.company.name })}</p>
   <p class="terms-apply">{t('library:terms_apply')}</p>
   <nav aria-label={t('common:legal_links')}>
-    <AppLink href={LEGAL_MUSIC_TERMS}>{t('common:terms_of_service')}</AppLink>
+    <AppLink href={LEGAL_MUSIC_TERMS}>{t('common:music_terms')}</AppLink>
     <AppLink href={LEGAL_MUSIC_PRIVACY}>{t('common:privacy')}</AppLink>
     <AppLink href={LEGAL_COPYRIGHT}>{t('report:legal_takedown')}</AppLink>
   </nav>

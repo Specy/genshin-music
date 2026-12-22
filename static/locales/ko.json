@@ -104,6 +104,7 @@
   "common": {
     "legal_links": "법적 정보",
     "terms_of_service": "서비스 이용약관",
+    "music_terms": "음악 앱 이용약관",
     "copyright_and_legal": "저작권 및 법적 삭제 요청",
     "warning": "경고",
     "error": "에러",
@@ -1682,7 +1683,7 @@
   "library": {
     "title": "노래 라이브러리",
     "title_short": "라이브러리",
-    "terms_apply": "노래 라이브러리를 이용하면 해당 서비스 이용약관에 동의하는 것으로 간주됩니다.",
+    "terms_apply": "노래 라이브러리를 이용하면 음악 앱 이용약관에 동의하는 것으로 간주됩니다.",
     "publish_song": "노래 게시",
     "publish_short": "게시",
     "your_published_songs": "내가 게시한 노래",

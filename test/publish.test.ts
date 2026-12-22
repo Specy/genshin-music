@@ -276,6 +276,7 @@ describe('publishing a song', () => {
             'https://specy.app/legal/music/terms#publishing',
             'https://specy.app/legal/copyright',
         ])
+        expect(field('.publish-rights a')?.textContent?.trim()).toBe('Music Terms')
         publishButton()?.dispatchEvent(new MouseEvent('click', {bubbles: true}))
         expect(publish).not.toHaveBeenCalled()
 

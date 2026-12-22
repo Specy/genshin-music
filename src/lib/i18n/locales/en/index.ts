@@ -169,7 +169,11 @@ export const i18n_en = {
     loading: 'Loading',
     privacy: 'Privacy',
     legal_links: 'Legal',
+    // The general Terms, of the account and every app.
     terms_of_service: 'Terms of Service',
+    // The name of the Music Terms, the music apps' own document, as the account site shows it where
+    // the person accepts them (music_terms_title).
+    music_terms: 'Music Terms',
     copyright_and_legal: 'Copyright & Legal Takedown',
     donate: 'Donate',
     open: 'Open',
@@ -2169,9 +2173,9 @@ export const i18n_en = {
     title: 'Song Library',
     // The page's title where there is room for one word only, as on a phone held sideways.
     title_short: 'Library',
-    // In the footer of the Song Library's pages, over the link named "Terms of Service", which opens
-    // the Music Terms: reading the Song Library, signed in or not, is under those terms.
-    terms_apply: 'By using the Song Library, you agree to its Terms of Service.',
+    // In the footer of the Song Library's pages, over the link named common:music_terms, which opens
+    // them: reading the Song Library, signed in or not, is under those terms. Name them as there.
+    terms_apply: 'By using the Song Library, you agree to the Music Terms.',
     // The page's main button, which opens the page that publishes one of the person's songs; and
     // its shorter words on a phone.
     publish_song: 'Publish a song',

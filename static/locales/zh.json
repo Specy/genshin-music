@@ -104,6 +104,7 @@
   "common": {
     "legal_links": "法律信息",
     "terms_of_service": "服务条款",
+    "music_terms": "音乐应用使用条款",
     "copyright_and_legal": "版权与依法移除内容",
     "warning": "警告",
     "error": "错误",
@@ -1682,7 +1683,7 @@
   "library": {
     "title": "曲库",
     "title_short": "曲库",
-    "terms_apply": "使用曲库即表示你同意其服务条款。",
+    "terms_apply": "使用曲库即表示你同意音乐应用使用条款。",
     "publish_song": "发布歌曲",
     "publish_short": "发布",
     "your_published_songs": "你发布的歌曲",
