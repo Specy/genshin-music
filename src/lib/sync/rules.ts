@@ -193,6 +193,17 @@ export function savedEdit(record: SongRecord, now: number): SongRecord {
   };
 }
 
+/**
+ * The record once the person deleted the song or moved it back to this device: sent at once, whatever
+ * was refused before. With no version agreed on yet, one that did not read stays noted, as the service
+ * is asked for it first (whatToSend): the Account holds a song this device would hear no more of.
+ */
+export function leaving(record: SongRecord, intent: 'deleted' | 'local'): SongRecord {
+  const { refusal, version } = record;
+  const unread = version === 0 && refusal?.code === 'VERSION_NOT_READ';
+  return { ...record, intent, refusal: unread ? { ...refusal, until: 0 } : null };
+}
+
 /** What a song change read from the service does to the device, before anything is fetched. */
 export type SongEffect =
   | { readonly kind: 'nothing' }
@@ -371,6 +382,9 @@ export function whatToSend(
   const retried = refusal !== null && 'until' in refusal;
   if (retried && stillWaits(refusal.until, now, RETRY_MOST_MS))
     return { kind: 'later', at: refusal.until };
+  // Nothing was agreed on yet, and the Account holds a version that did not read: it is not forgotten.
+  const unread = refusal?.code === 'VERSION_NOT_READ';
+  if (unread && record.version === 0) return { kind: 'fetch' };
   switch (record.intent) {
     case 'deleted':
       return record.version === 0
@@ -383,7 +397,7 @@ export function whatToSend(
     case 'synced':
       break;
   }
-  if (refusal?.code === 'VERSION_NOT_READ') return { kind: 'fetch' };
+  if (unread) return { kind: 'fetch' };
   if (!onDevice) return record.version === 0 ? { kind: 'forget' } : { kind: 'fetch' };
   if (record.other !== null || !record.changed) return { kind: 'none' };
   if (refusal !== null && !retried) return { kind: 'none' };

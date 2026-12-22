@@ -47,6 +47,7 @@ import {
   holding,
   linksAfter,
   mergedSave,
+  leaving,
   movingTogether,
   newSongRecord,
   nextTry,
@@ -1214,7 +1215,7 @@ export class SyncEngine {
   private async recordRemoved(id: string): Promise<void> {
     await this.memory.changeSong(
       id,
-      (stored) => stored && { ...stored, intent: 'deleted', other: null, refusal: null }
+      (stored) => stored && { ...leaving(stored, 'deleted'), other: null }
     );
     await this.memory.changeWrites(id, () => undefined);
   }
@@ -1314,7 +1315,7 @@ export class SyncEngine {
       for (const id of moving)
         await this.memory.changeSong(id, (stored) =>
           stored?.intent === 'synced' && stored.account === account
-            ? { ...stored, intent: 'local', refusal: null }
+            ? leaving(stored, 'local')
             : stored
         );
       return { kind: 'recorded', profile: account, songs: moving };
@@ -2333,6 +2334,9 @@ export class SyncEngine {
         const { refusal, version } = record;
         const held = refusal?.code === 'VERSION_NOT_READ' ? refusal.version : version;
         await this.fetchAccountVersion(profile, id, held);
+        // A move back to this device goes on from what came.
+        if (record.intent === 'local' && triesLeft > 0)
+          await this.sendSong(profile, id, flush, triesLeft - 1);
         return;
       }
       case 'delete': {

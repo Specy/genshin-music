@@ -147,6 +147,32 @@ describe('an error this build does not know', () => {
             expect([(await b.library.song('s1'))?.bpm, (await b.engine.heldVersion('s1'))?.bpm]).toEqual([77, 200])
         })
 
+        it('forgets neither a deletion nor a move of a song no version of which was agreed on yet', async () => {
+            for (const leave of ['delete', 'move'] as const) {
+                const {a, b, standIn, newer, pass} = await twoDevices()
+                await a.add('s1')
+                await a.engine.syncNow()
+                newer.instead = (path) => path === 'songs/get' ? missing() : null
+                // The same song, as a put whose answer was lost leaves it: no version agreed on yet.
+                await b.add('s1')
+                await b.engine.syncNow()
+                expect(b.engine.state.songs.get('s1')?.refusal).toMatchObject({code: 'VERSION_NOT_READ', version: 1})
+                if (leave === 'delete') await b.remove('s1')
+                else expect(await b.engine.moveToDevice(['s1'])).toMatchObject({kind: 'moved', done: []})
+                await pass(60 * MINUTE)
+                expect(standIn.song('s1')?.state).toBe('synced')
+                expect(await b.memory.song('s1')).toBeDefined()
+                newer.instead = () => null
+                await pass(24 * 60 * MINUTE)
+                // It comes back rather than being deleted unseen, or is up to date.
+                expect(await b.names()).toEqual(['s1'])
+                expect(b.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+                // And it moves, now that what the Account holds is known.
+                expect(await b.engine.moveToDevice(['s1'])).toMatchObject({done: ['s1']})
+                expect(standIn.song('s1')?.state).toBe('local')
+            }
+        })
+
         it('leaves a Local Song under the same ID waiting for a pick, and in no Account it left', async () => {
             const {a, b, standIn, newer, pass} = await twoDevices()
             await a.add('s1')
