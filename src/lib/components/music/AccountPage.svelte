@@ -233,11 +233,10 @@
         </p>
         <!-- `source` only where the statement says one this build knows: an older or a newer service
              may not. -->
-        {@const source = 'source' in statement ? statement.source : undefined}
         <p>
-          {#if source === 'report'}
+          {#if statement.source === 'report'}
             {t('account:notice_source_report')}
-          {:else if source === 'own'}
+          {:else if statement.source === 'own'}
             {t('account:notice_source_own')}
           {/if}
           {t(statement.automated ? 'account:notice_automated' : 'account:notice_manual')}
