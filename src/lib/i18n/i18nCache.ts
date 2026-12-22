@@ -10,18 +10,18 @@ export type SerializedLocale = {
 };
 
 export const I18N_VERSIONS = {
-  en: 16,
-  es: 36,
-  zh: 36,
-  id: 36,
-  it: 36,
-  pt: 36,
-  ru: 36,
-  tr: 36,
-  'zh-HK': 36,
-  'zh-TW': 36,
-  ja: 36,
-  ko: 36,
+  en: 17,
+  es: 37,
+  zh: 37,
+  id: 37,
+  it: 37,
+  pt: 37,
+  ru: 37,
+  tr: 37,
+  'zh-HK': 37,
+  'zh-TW': 37,
+  ja: 37,
+  ko: 37,
 } satisfies Record<AppLanguage, number>;
 
 /** Where the locales are kept on the device: the App's database. */
