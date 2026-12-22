@@ -321,8 +321,19 @@ input[type='number'] {
   -ms-user-select: none;
   user-select: none;
   box-sizing: border-box;
-  outline: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* No ring on a press, and one for whoever moves with Tab (`data-tabbing`, markTabbing in
+   shell/tabbing.ts). Both weigh nothing, so that a component's own ring, or its choice to have none,
+   always wins. A text field shows its caret instead. */
+:where(*:not(input)) {
+  outline: none;
+}
+
+:where([data-tabbing] :focus-visible:not(input, textarea)) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 p {

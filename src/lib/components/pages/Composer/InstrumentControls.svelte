@@ -755,6 +755,8 @@
     position: relative;
     padding: 0;
     font-size: 0.8rem;
+    /* The list clips what is outside its rows: App.css's focus ring goes inside this one. */
+    outline-offset: -2px;
   }
   /* With the icon in the marks line (LAYER_ICON_PLACEMENT `marks`), the name sits under that line,
      centred in what is left of the row. The selected row has no marks line, so its name keeps the

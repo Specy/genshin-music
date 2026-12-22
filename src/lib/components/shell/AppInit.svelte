@@ -33,6 +33,7 @@
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { isLandscapeOnlyPath } from './landscapeOnlyRoutes';
   import { REMINDER_EVERY_MS, rememberStorageNotKept, sayStorageNotKept } from './storageNotice';
+  import { markTabbing } from './tabbing';
   import { sayUpdated } from './updateNotice';
   import { browserFullscreen } from './browserFullscreen.svelte';
   import IconExpand from '~icons/fa6-solid/expand';
@@ -261,6 +262,9 @@
 
     checkUpdate();
   });
+
+  // The focus ring, for whoever moves with Tab.
+  onMount(markTabbing);
 
   // Usage telemetry ($lib/telemetry, ADR-0022): the person's answer, the sinks, `app.started`.
   // Before the first afterNavigate below runs, so that the first screen's view has somewhere to go.
