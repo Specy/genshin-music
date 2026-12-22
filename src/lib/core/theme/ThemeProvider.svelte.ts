@@ -3,7 +3,7 @@ import {BASE_THEME_CONFIG} from '$core/legacyConfig'
 import {createDebouncer} from '$core/utils/Utilities'
 import cloneDeep from 'lodash.clonedeep'
 import Color, { type ColorInstance } from 'color'
-import {baseThemes} from "./defaultThemes";
+import {baseThemes, retiredThemes} from "./defaultThemes";
 import {currentThemeImage} from "./themeImages";
 import {_themeService} from "../Services/ThemeService";
 // Core importing a store: the old code had the same coupling (ThemeProvider.ts imported
@@ -97,7 +97,7 @@ export class Theme {
         try {
             const themeId = _themeService.getCurrentThemeId()
             if (themeId !== null) {
-                const defaultTheme = defaultThemes.find(t => t.id === themeId)
+                const defaultTheme = [...defaultThemes, ...retiredThemes].find(t => t.id === themeId)
                 if (defaultTheme) return this.loadFromTheme(defaultTheme)
                 const theme = await _themeService.getTheme(themeId)
                 if (theme) return this.loadFromTheme(theme)

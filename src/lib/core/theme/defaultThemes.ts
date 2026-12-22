@@ -683,9 +683,42 @@ const baseThemes: SerializedTheme[] = [
     }
 ]
 
+/**
+ * Presets the App no longer offers. Whoever had chosen one keeps it: Theme.load finds it by the id
+ * stored, and the Themes page shows it to that person alone, until they leave it for another.
+ */
+const retiredThemes: SerializedTheme[] = [
+    flatTheme("Pink", "Pink", {
+        background: "rgb(48, 49, 64)",
+        primary: "rgb(23, 14, 46)",
+        secondary: "rgb(212, 171, 171)",
+        accent: "#DC45B4",
+        composerAccent: "rgb(132, 28, 104)",
+        icon: "#FBDDFF",
+        menu: "rgb(212, 173, 194)",
+        notesFramed: "rgb(13, 6, 33)",
+        notesPlain: "rgb(13, 6, 33)",
+        mainLayer: "#d3bd8e",
+        secondaryLayer: "#de6b45",
+    }),
+    flatTheme("Blue", "Blue", {
+        background: "rgb(48, 49, 64)",
+        primary: "rgb(14, 32, 46)",
+        secondary: "rgb(171, 212, 206)",
+        accent: "rgb(56, 94, 201)",
+        composerAccent: "rgb(56, 94, 201)",
+        icon: "rgb(135, 179, 255)",
+        menu: "#c4cfd4",
+        notesFramed: "rgb(14, 32, 46)",
+        notesPlain: "rgb(14, 32, 46)",
+        mainLayer: "#d3bd8e",
+        secondaryLayer: "#de6b45",
+    }),
+]
 
 export {
-    baseThemes
+    baseThemes,
+    retiredThemes
 }
 
 

@@ -25,6 +25,7 @@
     type SerializedTheme,
     type ThemeKeys,
   } from '$core/theme/ThemeProvider.svelte';
+  import { retiredThemes } from '$core/theme/defaultThemes';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { themeStore } from '$stores/ThemeStore.svelte';
@@ -37,8 +38,13 @@
   import { tabChosen } from '$lib/telemetry/surfaces';
   import { emit } from '$lib/telemetry';
 
+  /** The preset no longer offered that this person came to the page with, if any. */
+  let retiredInUse = $state.raw<SerializedTheme[]>([]);
+
   onMount(() => {
     setPageVisited('theme');
+    const current = themeStore.getCurrentThemeId();
+    retiredInUse = retiredThemes.filter((retired) => retired.id === current);
   });
 
   let selectedProp = $state<ThemeKeys | ''>('');
@@ -169,7 +175,7 @@
         {t('theme:default_themes')}
       </Header>
       <div class="theme-preview-wrapper">
-        {#each defaultThemes as savedTheme (savedTheme.id)}
+        {#each [...defaultThemes, ...retiredInUse] as savedTheme (savedTheme.id)}
           <ThemePreview
             theme={savedTheme}
             current={savedTheme.id === theme.getId()}
