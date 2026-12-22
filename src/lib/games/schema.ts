@@ -188,16 +188,8 @@ export type GameJson = {
   display: {
     name: string;
     company: { name: string; shortName: string };
-    /**
-     * The old addresses people bring their songs from: the transfer page offers these, and
-     * an App answers another page's request for its data only when it runs at one of them.
-     */
-    transferOrigins: string[];
-    /**
-     * This game's production and Beta Apps: the only pages its copy at an old address
-     * answers. Origins, with no path.
-     */
-    appOrigins: string[];
+    /** Where the App used to live, with no slash at the end: the transfer page says how to bring songs from there. */
+    oldAddress: string;
   };
 
   meta: {

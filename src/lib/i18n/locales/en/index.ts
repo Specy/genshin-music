@@ -201,7 +201,6 @@ export const i18n_en = {
     download_midi: 'Download MIDI',
     pitch: 'Pitch', //audio pitch
     bpm: 'Tempo (BPM)',
-    connect: 'Connect',
     import: 'Import',
     border: 'Border',
     line: 'Line',
@@ -760,18 +759,25 @@ export const i18n_en = {
     timing_helper_apply: 'Set timing offset', //sets Timing offset to the measured result
     timing_helper_again: 'Try again',
   },
+  // The page that says how to bring songs from the address where the app used to live.
+  // old_site is that address, as "specy.github.io/genshinMusic".
   transfer: {
-    connecting_please_wait: 'Connecting please wait...',
-    error_connecting: 'Error connecting, please visit the domain, there might be changelog.',
-    import_data_from_other_domains_title: 'Import data from other domains',
-    import_data_from_other_domains_description: `Here you can import data from other existing domains of the app, select the domain you want to import
-                from and click import.
-                You will be shown all the data from the other domain, and you can select to import it all at once or
-                only what you need.`,
-    select_a_website_to_import_data: 'Select a website to import data from',
-    data: 'Data', //data to import
-    import_all: 'Import all',
-    no_data_to_import: 'No data to import',
+    title: 'Move your songs from the old site',
+    intro:
+      'Songs you saved on {{old_site}} are still there. Bring them here with a backup file, along with your folders and themes.',
+    // Three numbered steps, each a title, a sentence or two, and a button in the first and the last.
+    open_title: 'Open the old site',
+    // The old site opens the new app by itself for a browser that has nothing saved there.
+    open_description:
+      'Use the browser or installed app where you saved your songs. If the old site takes you to the new app, nothing is saved in that browser.',
+    open_button: 'Go to the old site',
+    download_title: 'Download a backup',
+    // button is the name of the old site's button, backup:download_all_backup.
+    download_description:
+      'On the old site, press "{{button}}". This downloads a file with your songs, folders and themes.',
+    import_title: 'Import the backup here',
+    import_description:
+      'Come back to this page and choose the file. Anything already on this device is skipped.',
   },
   theme: {
     error_importing_theme: 'There was an error importing this theme, is it the correct file?',
@@ -1007,10 +1013,10 @@ export const i18n_en = {
     validating_themes: 'Validating themes',
     action_cancelled: 'Action cancelled',
     zipping_files: 'Zipping files',
-    transfer_from_other_domain: 'Transfer from other domain',
-    transfer_data_notice:
-      'If you want to transfer your data from another domain of the app, click here',
-    transfer: 'Transfer',
+    // A card that leads to the transfer page. old_site is the address where the app used to live.
+    transfer_from_other_domain: 'Songs from the old site',
+    transfer_data_notice: 'Did you save songs on {{old_site}}? You can bring them here.',
+    transfer: 'Move songs',
     backup_as: 'Backup as',
     backup_advice:
       'Download a backup regularly, especially after finishing a song. Clearing browsing data or running low on space can erase the songs, folders, and themes stored in this browser. Safari can also clear data for sites you haven’t visited in a while unless you’ve added them to your home screen. Installing the app reduces the risk of losing browser data.',
@@ -3348,7 +3354,6 @@ export const i18n_en = {
     folder_kept_here: 'Folder kept on this device',
     logs_not_copied: 'Logs not copied',
     sheet_not_shown: "Can't show this sheet",
-    cant_connect: "Couldn't connect",
     song_not_downloaded: 'Song not downloaded',
     already_downloaded: 'Already in your songs',
     songs_not_loaded: 'Songs not loaded',

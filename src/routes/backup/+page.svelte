@@ -10,7 +10,7 @@
   import Row from '$cmp/layout/Row.svelte';
   import Column from '$cmp/layout/Column.svelte';
   import PanelCard from '$cmp/layout/PanelCard.svelte';
-  import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
+  import BackupPicker from '$cmp/utility/BackupPicker.svelte';
   import MultipleOptionSlider from '$cmp/MultipleOptionSlider.svelte';
   import BackupPlaceLine from '$cmp/music/BackupPlaceLine.svelte';
   import { music } from '$lib/music/switch.svelte';
@@ -148,23 +148,6 @@
     return [...themes];
   }
 
-  async function onFilePick(files: FileElement<UnknownFileTypes[] | UnknownFileTypes>[]) {
-    for (const file of files) {
-      try {
-        const fileArray = (
-          Array.isArray(file.data) ? file.data : [file.data]
-        ) as UnknownFileTypes[];
-        await fileService.importAndLog(fileArray);
-      } catch (e) {
-        console.error(e);
-        logger.error(
-          t('toast:file_not_imported'),
-          t('logs:error_importing_file', { file_name: file?.file?.name })
-        );
-      }
-    }
-  }
-
   async function deleteAllSongsAndFolders() {
     const confirm = await asyncPrompt(t('backup:confirm_delete_songs_step_1'));
     if (confirm !== 'delete') return logger.warn(t('backup:action_cancelled'));
@@ -294,7 +277,9 @@
       <PanelCard title={t('backup:transfer_from_other_domain')}>
         <Row class="backup-transfer-row">
           <div>
-            {t('backup:transfer_data_notice')}
+            {t('backup:transfer_data_notice', {
+              old_site: game.display.oldAddress.replace(/^https:\/\//, ''),
+            })}
           </div>
           <AppLink href="/transfer" class="backup-action-link">
             <AppButton class="backup-action" cssVar="accent" style="gap:0.2rem">
@@ -419,21 +404,7 @@
         </div>
         <Row class="backup-import-row">
           <div class="backup-import-picker">
-            <FilePicker
-              onPick={onFilePick}
-              as="json"
-              onError={() => logger.error(t('toast:file_not_opened'))}
-            >
-              <AppButton
-                class="flex-centered backup-action"
-                cssVar="accent"
-                tooltip={t('backup:import_backup_tooltip')}
-                style="padding:0.8rem"
-              >
-                {@render importIcon()}
-                {t('backup:import_backup')}
-              </AppButton>
-            </FilePicker>
+            <BackupPicker class="backup-action" icon={importIcon} />
           </div>
           <Column class="backup-counts">
             <span>

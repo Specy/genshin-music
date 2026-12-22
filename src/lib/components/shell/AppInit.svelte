@@ -19,7 +19,6 @@
   import { AudioProvider } from '$lib/providers/AudioProvider';
   import { MIDIProvider } from '$lib/providers/MIDIProvider';
   import { metronome } from '$lib/audio/Metronome';
-  import { setupProtocol } from '$lib/protocol/appProtocol';
   import { browserHistoryStore } from '$stores/BrowserHistoryStore';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -335,9 +334,6 @@
     keyBinds.load();
     pwaStore.load();
     ThemeProvider.load().catch(console.error);
-    // QUIRK: setupProtocol() has no matching cleanup below, unlike
-    // Audio/Keyboard/MIDI - preserved as-is, not an oversight.
-    setupProtocol().catch(console.error);
     return () => {
       disposeTeardown();
       disposeRebuilt();

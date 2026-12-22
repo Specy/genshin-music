@@ -7,8 +7,7 @@
       "name": "thatgamecompany",
       "shortName": "TGC"
     },
-    "transferOrigins": ["https://specy.github.io/skyMusic"],
-    "appOrigins": ["https://sky-music.specy.app", "https://beta.sky-music.specy.app"]
+    "oldAddress": "https://specy.github.io/skyMusic"
   },
   "meta": {
     "title": "Sky Music Nightly",
