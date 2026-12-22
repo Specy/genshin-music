@@ -3284,6 +3284,21 @@ describe('how often sync calls the service (ADR-0025)', () => {
         expect(d.engine.state.allowance).toEqual(d.standIn.allowance())
     })
 
+    it('asks once for a song neither the device nor the Account holds, as after "Delete all songs"', async () => {
+        const d = timedDevice()
+        await d.engine.start()
+        await d.add('s1', 'Song')
+        await d.engine.syncNow()
+        await d.save('s1', {name: 'Edited'})
+        await d.standIn.service.songs.delete({id: 's1', startedFrom: 1})
+        await d.engine.songsCleared(async () => { d.library.songsById.clear() })
+        const from = d.standIn.calls.length
+        await d.run(20 * 60_000)
+        expect(d.count('songs.get', from)).toBe(1)
+        expect(d.engine.state.songs.size).toBe(0)
+        expect(d.engine.state.waiting).toBe(0)
+    })
+
     it('reads once for two tabs of one device', async () => {
         const d = timedDevice()
         await d.engine.start()

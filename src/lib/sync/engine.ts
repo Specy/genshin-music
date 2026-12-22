@@ -2078,10 +2078,13 @@ export class SyncEngine {
     if (got.ok) return this.fetched(profile, id, got.value);
     if (got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
     // Gone since: the change that removed it comes later in the order, and nothing is left to read, to
-    // let go, or to delete.
-    await this.memory.changeSong(id, (stored) => {
-      if (stored?.intent !== 'synced') return undefined;
-      return stored.refusal?.code === 'VERSION_NOT_READ' ? { ...stored, refusal: null } : stored;
+    // let go, or to delete, nor to bring back to a device without the song.
+    await this.songLock.run(async () => {
+      const onDevice = (await this.device.song(id)) !== null;
+      await this.memory.changeSong(id, (stored) => {
+        if (stored?.intent !== 'synced' || !onDevice) return undefined;
+        return stored.refusal?.code === 'VERSION_NOT_READ' ? { ...stored, refusal: null } : stored;
+      });
     });
   }
 
