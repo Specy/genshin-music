@@ -6,6 +6,10 @@ on:
         description: Void
         default: v0
         required: false
+      without-accounts:
+        description: Deploy without Accounts, sync and the Song Library
+        type: boolean
+        default: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -33,6 +37,14 @@ jobs:
         with:
           node-version: 24.18.0
           cache: 'pnpm'
+      # An empty variable builds an App without that part and says nothing (scripts/deploySettings.js).
+      - name: Refuse a half-configured build
+        run: node scripts/deploySettings.js
+        env:
+          MUSIC_SERVICE_ORIGIN: ${{ vars.MUSIC_SERVICE_ORIGIN }}
+          COLLECTOR_ORIGIN: ${{ vars.COLLECTOR_ORIGIN }}
+          MUSIC_TURNSTILE_SITE_KEY: ${{ vars.MUSIC_TURNSTILE_SITE_KEY }}
+          WITHOUT_ACCOUNTS: ${{ inputs.without-accounts }}
       - name: Build
         run: pnpm install --frozen-lockfile && pnpm run build:all
         env:
@@ -46,14 +58,14 @@ jobs:
           # The Collector's address (src/lib/telemetry/config.ts), where Usage Events go, https://collector.specy.app;
           # empty until the variable is set, which keeps every event in the page.
           PUBLIC_COLLECTOR_ORIGIN: ${{ vars.COLLECTOR_ORIGIN }}
-      - name: Publish Genshin Music Nightly
+      - name: Publish Genshin Music
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
           # With no music service (MUSIC_SERVICE_ORIGIN unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
           command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN != '' && 'genshin' || 'genshin-off' }}
-      - name: Publish Sky Music Nightly
+      - name: Publish Sky Music
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
