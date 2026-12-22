@@ -2542,6 +2542,13 @@
     .publish-button {
       font-size: 1rem;
     }
+
+    /* "Sign in to publish" is long in some languages: two lines rather than cut. */
+    .publish-button-words {
+      line-height: 1.15;
+      text-wrap: balance;
+      white-space: normal;
+    }
   }
 
   /* A phone held upright: the figures two by two, with no lines between them; and the bar on

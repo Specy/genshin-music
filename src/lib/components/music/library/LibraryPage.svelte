@@ -1756,12 +1756,24 @@
     }
   }
 
-  /* A phone held upright: the title on a line with "Publish", its line under them. */
+  /* A phone, either way: the title in one word, as "Song Library" would be cut beside "Publish". */
+  @media only screen and (max-width: 920px) {
+    .library-title-long {
+      display: none;
+    }
+
+    .library-title-short {
+      display: inline;
+    }
+  }
+
+  /* A phone held upright: the title on a line with "Publish", which goes under a title too long to
+     stand beside it (never cut), and the page's line under them. */
   @media only screen and (max-width: 920px) and (orientation: portrait) {
     .library-head {
-      grid-template-areas:
-        'icon title publish'
-        'description description description';
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       gap: 0.375rem 0.625rem;
       padding-bottom: 0;
     }
@@ -1773,23 +1785,18 @@
 
     .library-head-title {
       align-self: center;
-      overflow: hidden;
       font-size: 1.75rem;
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
 
+    .library-head-actions {
+      margin-left: auto;
+    }
+
     .library-head-description {
+      order: 1;
+      width: 100%;
       font-size: 0.90625rem;
-    }
-
-    /* With "Your published songs" beside "Publish", "Song Library" would be cut: one word. */
-    .library-head:has(:global(.library-own)) .library-title-long {
-      display: none;
-    }
-
-    .library-head:has(:global(.library-own)) .library-title-short {
-      display: inline;
     }
   }
 
@@ -1821,13 +1828,8 @@
       font-size: 1.25rem;
     }
 
-    .library-title-long,
     .library-head-description {
       display: none;
-    }
-
-    .library-title-short {
-      display: inline;
     }
 
     .library-search {
