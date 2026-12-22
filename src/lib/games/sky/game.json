@@ -167,8 +167,5 @@
     "hasNoteFrame": false,
     "legacySheetExport": true,
     "feedback": true
-  },
-  "i18n": {
-    "updateMessage": "Sign in to save songs in your account and sync them on every device\nFind and download songs in the new Song Library, and publish your own\nCheck the changelog for everything new"
   }
 }

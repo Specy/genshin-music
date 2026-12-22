@@ -114,8 +114,6 @@ export function defineGame(
     i18n: {
       // APP_NAME is always the display name — derived, never authored (schema.ts).
       interpolation: { APP_NAME: gameJson.display.name },
-      updateMessage: gameJson.i18n.updateMessage,
-      overrides: gameJson.i18n.overrides,
     },
   };
 }

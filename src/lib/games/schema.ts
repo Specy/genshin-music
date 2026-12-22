@@ -300,9 +300,4 @@ export type GameJson = {
     legacySheetExport: boolean;
     feedback: boolean;
   };
-
-  i18n: {
-    updateMessage: string;
-    overrides?: Record<string, string>;
-  };
 };

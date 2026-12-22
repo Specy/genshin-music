@@ -517,7 +517,5 @@ export interface GameDefinition {
     interpolation: {
       APP_NAME: string; // {{APP_NAME}} var (= display.name)
     };
-    updateMessage: string; // UPDATE_MESSAGE (changelog toast body)
-    overrides?: Partial<Record<string, string>>; // game-conditional strings (e.g. PagesVersions line)
   };
 }

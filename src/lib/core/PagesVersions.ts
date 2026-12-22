@@ -44,7 +44,8 @@ export const PAGES_VERSIONS = {
         "Fixed selecting hit objects and switching between the horizontal and vertical editor",
         "New layers now get a different color",
     ]),
-    vsrgPlayer: makePageVersion('vsrgPlayer', 0),
+    // Version 1 with nothing to tell, as the library's: Home marks the redesigned page "New!".
+    vsrgPlayer: makePageVersion('vsrgPlayer', 1),
     zenKeyboard: makePageVersion('zenKeyboard', 1, ["Hold a note to sustain it, on the instruments that support it"]),
 } as const
 

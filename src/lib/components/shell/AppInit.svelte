@@ -32,15 +32,11 @@
   import { whenStorageNotKept } from '$core/Services/Database/keepStorage';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { isLandscapeOnlyPath } from './landscapeOnlyRoutes';
+  import { sayUpdated } from './updateNotice';
   import { browserFullscreen } from './browserFullscreen.svelte';
   import IconExpand from '~icons/fa6-solid/expand';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
-  import {
-    APP_NAME,
-    APP_VERSION,
-    LANG_PREFERENCE_KEY_NAME,
-    UPDATE_MESSAGE,
-  } from '$core/legacyConfig';
+  import { APP_NAME, APP_VERSION, LANG_PREFERENCE_KEY_NAME } from '$core/legacyConfig';
   import { AVAILABLE_LANGUAGES, i18n, setI18nLanguage, type AppLanguage } from '$i18n/i18n';
   import { cookieLanguage } from '$i18n/languageChoice';
   import { t } from '$i18n/binding.svelte';
@@ -220,6 +216,7 @@
   // Stored preference -> the cookie the server rendered the page in ($i18n/languageChoice) ->
   // navigator -> exact-then-root match -> 'en'. setI18nLanguage writes the cookie, so the next page
   // the server renders is in this language.
+  let languageSet: Promise<unknown> = Promise.resolve();
   onMount(() => {
     try {
       const lang = (localStorage.getItem(LANG_PREFERENCE_KEY_NAME) ??
@@ -234,7 +231,7 @@
           ? (rootLang as AppLanguage)
           : 'en';
       window.document.documentElement.lang = langToUse;
-      setI18nLanguage(i18n, langToUse);
+      languageSet = setI18nLanguage(i18n, langToUse).catch(console.error);
     } catch (e) {
       console.error(e);
     }
@@ -248,7 +245,8 @@
 
   onMount(() => {
     async function checkUpdate() {
-      await delay(1000);
+      // In the person's language, whose words can take longer to come than the second.
+      await Promise.all([delay(1000), languageSet]);
       const visited = localStorage.getItem(APP_NAME + '_Visited');
       const storedVersion = localStorage.getItem(APP_NAME + '_Version');
       const repeatNotice = localStorage.getItem(APP_NAME + '_repeat_update_notice') === 'true';
@@ -257,7 +255,7 @@
         return;
       }
       if (APP_VERSION !== storedVersion || repeatNotice) {
-        logger.info(t('toast:app_updated', { version: APP_VERSION }), UPDATE_MESSAGE);
+        sayUpdated(APP_VERSION);
         localStorage.setItem(APP_NAME + '_repeat_update_notice', 'false');
         localStorage.setItem(APP_NAME + '_Version', APP_VERSION);
       }

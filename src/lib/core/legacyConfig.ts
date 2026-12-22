@@ -8,7 +8,7 @@
 // VSRG_TEMPO_CHANGER/DEFAULT_VSRG_KEYS_MAP/VSRG_SCORE_COLOR_MAP/PIXI_VERTICAL_ALIGN/
 // PIXI_HORIZONTAL_ALIGN/PIXI_CENTER_X_END_Y/PIXI_CENTER_ALIGN added Phase-4c Task 1): UI code MAY
 // import IDENTITY/SHARED constants from this adapter — APP_NAME, APP_VERSION,
-// LANG_PREFERENCE_KEY_NAME, UPDATE_MESSAGE, IS_DEV, BASE_LAYER_LIMIT, FOLDER_FILTER_TYPES,
+// LANG_PREFERENCE_KEY_NAME, IS_DEV, BASE_LAYER_LIMIT, FOLDER_FILTER_TYPES,
 // SPEED_CHANGERS, DEFAULT_DOM_RECT, COMPOSER_CACHE_DATA, VSRG_TEMPO_CHANGER,
 // DEFAULT_VSRG_KEYS_MAP, VSRG_SCORE_COLOR_MAP, PIXI_VERTICAL_ALIGN, PIXI_HORIZONTAL_ALIGN,
 // PIXI_CENTER_X_END_Y, PIXI_CENTER_ALIGN — because they are identity-locked
@@ -151,12 +151,6 @@ export const MIDI_PRESETS = game.midi.presets
 export const IS_DEV = import.meta.env.DEV
 // old Config.ts:888 — `export const LANG_PREFERENCE_KEY_NAME = APP_NAME + "_Lang"`
 export const LANG_PREFERENCE_KEY_NAME = APP_NAME + '_Lang'
-// old Config.ts:7-15 — `export const UPDATE_MESSAGE = (APP_NAME === 'Genshin' ? \`...\` :
-// \`...\`).trim()` (legacy changelog text). Game-DEPENDENT (unlike the rest
-// of this section) - both games' literal text already collapsed to one string during the
-// GameDefinition port (P2 Task 2/3 note: pre-existing upstream copy-paste artifact, byte-identical
-// both games), stored as game.i18n.updateMessage.
-export const UPDATE_MESSAGE = game.i18n.updateMessage
 // Whether song downloads carry the legacy sheet fields beside the current format (ADR-0007
 // addendum; see core/Songs/legacySheetExport.ts).
 export const LEGACY_SHEET_EXPORT = game.features.legacySheetExport
