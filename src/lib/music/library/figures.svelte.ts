@@ -1,6 +1,6 @@
 /**
  * One's own Published Songs with their figures (the owner's choice 12; the interface study, 3.2 and
- * 3.9), apart from the account page's card and the page /account/songs that show them: reading
+ * 3.9), apart from the account page's card and the page /account/published that show them: reading
  * them for the session signed in, what each state shows, the totals for all of them, and what the
  * chart of Downloads by day draws and says. A person's figures are theirs alone: nothing of them is
  * kept on the device, each reading belongs to the session it was started in, and with no answer

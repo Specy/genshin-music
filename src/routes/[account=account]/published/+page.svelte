@@ -11,7 +11,7 @@
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
-  // One's own Published Songs with their figures, /account/songs: there only where /account is
+  // One's own Published Songs with their figures, /account/published: there only where /account is
   // (src/lib/music/musicPagesBuilt.ts). Until the start ends the page shows its header and the
   // shape of its cards (the same OwnSongsPage shows until the songs are read, so nothing jumps
   // between them), and with the switch off it is the App's "page not found". The page itself is

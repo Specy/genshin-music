@@ -27,7 +27,7 @@ const ONE_SCREEN_BELOW: readonly (readonly [prefix: string, screen: string])[] =
  * The screen of a SvelteKit route id: its static segments joined by ".", a matched parameter
  * (`[library=library]`) by its matcher's name, other parameters and layout groups left out, and
  * `home` for the root. `/[library=library]/song/[id]/[[slug]]` → `library.song`,
- * `/[account=account]/songs` → `account.songs`, `/vsrg-composer` → `vsrg-composer`,
+ * `/[account=account]/published` → `account.published`, `/vsrg-composer` → `vsrg-composer`,
  * `/blog/posts/how-to-use-player` → `blog.post`.
  */
 export function screenOf(routeId: string | null | undefined): string {

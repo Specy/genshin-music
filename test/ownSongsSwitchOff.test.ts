@@ -4,7 +4,7 @@ import {readdirSync, readFileSync} from 'node:fs'
 import {join, relative} from 'node:path'
 
 // With the switch off (every build with no music service, src/lib/music/switch.svelte.ts), each
-// place this phase touched looks and behaves as it did before: the address /account/songs is "page
+// place this phase touched looks and behaves as it did before: the address /account/published is "page
 // not found", neither matched in a build for people nor prerendered there, nothing of one's figures
 // is loaded, the new page marks nothing new on Home, and the account page's card is placed only as
 // a part. Each module below says when it is loaded.
@@ -28,11 +28,11 @@ vi.mock('../src/lib/stores/AccountStore.svelte', track('AccountStore'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
 vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
-vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/account/songs'), state: {}, status: 200}}))
+vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/account/published'), state: {}, status: 200}}))
 vi.mock('$app/env', () => ({browser: true, dev: true, building: false}))
 
-import SongsRoute from '../src/routes/[account=account]/songs/+page.svelte'
-import * as songsRouteOptions from '../src/routes/[account=account]/songs/+page'
+import SongsRoute from '../src/routes/[account=account]/published/+page.svelte'
+import * as songsRouteOptions from '../src/routes/[account=account]/published/+page'
 import {musicPagesBuilt} from '../src/lib/music/musicPagesBuilt'
 import {music, startMusic} from '../src/lib/music/switch.svelte'
 import {hasVisitedPage} from '../src/lib/stores/PageVisitStore.svelte'
@@ -69,7 +69,7 @@ afterEach(() => {
 })
 
 describe('one\'s published songs and their figures, with the switch off', () => {
-    it('/account/songs on the development server with the demo off is the App\'s "page not found" and marks no page visited', async () => {
+    it('/account/published on the development server with the demo off is the App\'s "page not found" and marks no page visited', async () => {
         show(SongsRoute)
         await vi.dynamicImportSettled()
         expect(target.textContent).toContain('404')
@@ -83,7 +83,7 @@ describe('one\'s published songs and their figures, with the switch off', () => 
         vi.resetModules()
         try {
             const params = await import('../src/lib/music/musicPagesBuilt')
-            const options = await import('../src/routes/[account=account]/songs/+page')
+            const options = await import('../src/routes/[account=account]/published/+page')
             expect(params.musicPagesBuilt()).toBe(false)
             expect(params.matchAccount('account')).toBe(false)
             expect(options.prerender).toBe(false)
@@ -113,12 +113,12 @@ describe('one\'s published songs and their figures, with the switch off', () => 
         expect(importers.length).toBeGreaterThan(0)
         for (const importer of importers)
             expect(
-                importer.startsWith('lib/components/music/') || importer === 'routes/[account=account]/songs/+page.svelte',
+                importer.startsWith('lib/components/music/') || importer === 'routes/[account=account]/published/+page.svelte',
                 importer
             ).toBe(true)
         const accountPage = readFileSync(join(root, 'lib/components/music/AccountPage.svelte'), 'utf8')
         expect(accountPage).toMatch(/\{#if[^}]*music\.on && music\.signedIn\}[\s\S]*?<OwnSongsCard\s*\/>/)
-        const route = readFileSync(join(root, 'routes/[account=account]/songs/+page.svelte'), 'utf8')
+        const route = readFileSync(join(root, 'routes/[account=account]/published/+page.svelte'), 'utf8')
         expect(route).toMatch(/\{#if music\.on\}[\s\S]*?<OwnSongsPage\s*\/>/)
     })
 })

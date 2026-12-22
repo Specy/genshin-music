@@ -2,7 +2,7 @@
 
 <script lang="ts">
   /**
-   * The page of one's own Published Songs with their figures, /account/songs (the owner's choice
+   * The page of one's own Published Songs with their figures, /account/published (the owner's choice
    * 12; the interface study, 3.2, 3.9 and 3.14). Under the title, a line says how many days the
    * charts show, and once there are more than a few songs, the order they are listed in (newest,
    * most downloaded, best rated). Then one card of every song together: the Downloads of those days
@@ -18,7 +18,7 @@
    * its title. Signed out, the address goes to the account page.
    * Nothing of it is kept on the device: with no answer the page says it is offline, or that the
    * service did not answer, with "Try again". Loaded only while the music switch is on (MusicOnly,
-   * in src/routes/[account=account]/songs).
+   * in src/routes/[account=account]/published).
    *
    * Under the title, the Song Library's search and Filters (LibraryFilters, without its order: the
    * page has its own): the songs of the App's own game first, every game when the person asks, and

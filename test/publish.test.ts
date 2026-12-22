@@ -1445,7 +1445,7 @@ describe('taking down', () => {
         await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" was taken down.'))
         expect((await harness.standIn.service.library.getOwn({id: publishedId})).ok).toBe(false)
         // The page it was on is no more: the person's Published Songs take its place, the toast there.
-        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/account/songs', {replace: true}))
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/account/published', {replace: true}))
         expect(rememberedOf((await stored(id)).library)).toEqual({downloadedFrom: {id: 'some-original-000001', version: 2}})
     })
 
@@ -1890,14 +1890,14 @@ describe('Cancel on the form', () => {
         closePage()
 
         // Opened by the App: back to the page that opened it.
-        browser = browserHistory('/account/songs')
+        browser = browserHistory('/account/published')
         show(PublishPage, {})
         await openPublishPage(id, 'published-song-chosen-1')
         await vi.waitFor(() => expect(hasButton('Publish update')).toBe(true))
         button('Publish update').click()
         await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish an update to "Starfall Overture (published)"'))
         cancel().click()
-        await vi.waitFor(() => expect(browser.address).toBe('/account/songs'))
+        await vi.waitFor(() => expect(browser.address).toBe('/account/published'))
         expect(browser.left).toBe(false)
     })
 

@@ -170,7 +170,7 @@ describe('a link that preloads no data', () => {
     })
 
     it('is no other page, nor an address that only starts with the same letters', () => {
-        for (const href of ['/', '/player', '/composer', '/account', '/account/songs', '/librarything', '/library-old', '/sharedx', '/blog?from=/library', 'https://specy.app/library', '#library']) {
+        for (const href of ['/', '/player', '/composer', '/account', '/account/published', '/librarything', '/library-old', '/sharedx', '/blog?from=/library', 'https://specy.app/library', '#library']) {
             expect(isLibraryPageHref(href), href).toBe(false)
         }
     })

@@ -3,7 +3,7 @@ import {render} from 'svelte/server'
 import {describe, expect, it, vi} from 'vite-plus/test'
 
 // The pages of accounts and of the Song Library as the server gives them: rendered for a request,
-// or prerendered at build time (/account, /account/profile, /account/songs, /library/publish), with
+// or prerendered at build time (/account, /account/profile, /account/published, /library/publish), with
 // no browser and so before the music switch can start. They are there only in a build that can turn
 // the switch on (src/lib/music/musicPagesBuilt.ts), so the page the server gives draws the shape of what comes,
 // and never the App's "page not found": the browser shows that first, until it takes the page over,
@@ -16,7 +16,7 @@ vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), before
 
 import AccountRoute from '../src/routes/[account=account]/+page.svelte'
 import ProfileRoute from '../src/routes/[account=account]/profile/+page.svelte'
-import SongsRoute from '../src/routes/[account=account]/songs/+page.svelte'
+import SongsRoute from '../src/routes/[account=account]/published/+page.svelte'
 import PublishRoute from '../src/routes/[library=library]/publish/+page.svelte'
 import {musicStarting, music} from '../src/lib/music/switch.svelte'
 import {i18n} from '$i18n/i18n'
@@ -40,7 +40,7 @@ describe('a page of accounts or of the Song Library, as the server gives it', ()
 
     for (const [address, route] of [
         ['/account/profile', ProfileRoute],
-        ['/account/songs', SongsRoute],
+        ['/account/published', SongsRoute],
         ['/library/publish', PublishRoute],
     ] as const) {
         it(`${address} draws its page, not "page not found"`, () => {

@@ -127,7 +127,7 @@ beforeEach(() => {
     document.body.append(target)
     logger.clearToasts()
     localStorage.clear()
-    openAt('/account/songs')
+    openAt('/account/published')
 })
 
 /**
@@ -280,7 +280,7 @@ describe('the account page\'s card', () => {
         expect(field('.own-songs-head')?.contains(button('View stats'))).toBe(true)
         expect(all('.own-songs-head a').map(link => [text(link), link.getAttribute('href')])).toEqual([['Publish a song', '/library/publish']])
         button('View stats').click()
-        expect(goto).toHaveBeenCalledWith('/account/songs')
+        expect(goto).toHaveBeenCalledWith('/account/published')
     })
 
     it('with no song published, says how one is published, and offers no page of figures', async () => {

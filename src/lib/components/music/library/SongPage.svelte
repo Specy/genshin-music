@@ -657,7 +657,7 @@
     if ((await takeDown(service, taken)) !== 'gone') return;
     await waitForSurfaceHistory();
     if (!alive || id !== taken.id) return;
-    await goto(resolve('/[account=account]/songs', { account: 'account' }), { replace: true });
+    await goto(resolve('/[account=account]/published', { account: 'account' }), { replace: true });
   }
 
   /** The page's "⋯", where focus goes back once a report started from it ends. */

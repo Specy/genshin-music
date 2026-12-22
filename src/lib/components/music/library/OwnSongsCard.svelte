@@ -71,7 +71,7 @@
     short: new Intl.NumberFormat(language(), { notation: 'compact', maximumFractionDigits: 1 }),
   });
   const away = $derived(online ? null : t('publish:offline'));
-  const songsPath = resolve('/[account=account]/songs', { account: 'account' });
+  const songsPath = resolve('/[account=account]/published', { account: 'account' });
 
   onMount(() => () => figures.stop());
 

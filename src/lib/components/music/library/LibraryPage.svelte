@@ -5,7 +5,7 @@
    * The Song Library's page (the interface study, 3.4 and 3.14; the owner's choices 6, 7 and 14,
    * and the additions A3 and A4; its look is the redesign in HANDOFF.md, 8.1). Its header offers
    * "Publish a song", and beside it, to someone signed in, "Your published songs"
-   * (/account/songs); under it, the search and the Filters button, whose panel floats over the
+   * (/account/published); under it, the search and the Filters button, whose panel floats over the
    * songs (LibraryFilters) and holds the order too. The search, the order and the filters are in
    * the page and in its address. With none of them, the page shows two sections: "Best rated", the
    * first songs of the library's own order, as many as two rows of cards hold (three on a phone
@@ -849,7 +849,7 @@
         <!-- One's own Published Songs and their figures: only for someone signed in. On a phone
              only its icon, its words kept for screen readers. -->
         {#if accountStore.state.kind === 'signed-in'}
-          <AppLink class="library-own glass" href="/account/songs">
+          <AppLink class="library-own glass" href="/account/published">
             <IconChart aria-hidden="true" />
             <span class="library-own-word">{t('library:your_published_songs')}</span>
           </AppLink>

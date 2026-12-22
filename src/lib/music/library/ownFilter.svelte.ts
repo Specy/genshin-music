@@ -1,5 +1,5 @@
 /**
- * The Song Library's search and filters on the page of one's own Published Songs (/account/songs):
+ * The Song Library's search and filters on the page of one's own Published Songs (/account/published):
  * the songs of the App's own game first, every game when the person asks, and the filters by a
  * song's kind, Complexity, length, instruments, categories and whether it fits one keyboard. The
  * figures carry the title, the artist and the game; the rest comes from the person's list of their
