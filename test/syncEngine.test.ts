@@ -1164,6 +1164,17 @@ describe('signing out [0037]', () => {
         expect(standIn.calls.at(-2)).toBe('signIn.end')
     })
 
+    it('brings the songs back at once when the person signs in again a moment later', async () => {
+        const {a, standIn, later} = await signedIn()
+        await a.add('s1', 'Mine', 'account')
+        await a.engine.signOut()
+        expect(await a.library.song('s1')).toBeNull()
+        later(60_000)
+        standIn.signInAs(PROFILE)
+        await a.engine.start(true)
+        expect(await a.name('s1')).toBe('Mine')
+    })
+
     // The deletion of an Account ends its sign-ins: the App hears that the sign-in ended, or that the
     // Account is refused, and cannot tell what the Account still holds.
     for (const [heard, stop] of [

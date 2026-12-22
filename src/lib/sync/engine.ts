@@ -2566,8 +2566,9 @@ export class SyncEngine {
       position: 0,
       catchUp: null,
       allowance: null,
-      // Read again from the start with the songs, at the next sign-in.
+      // Read again from the start with the songs, at the next sign-in, however soon that is.
       links: [],
+      readAt: 0,
       retryAt: 0,
       failures: 0,
     }));
