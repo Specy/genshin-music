@@ -258,11 +258,17 @@ export const syncHooks = {
   },
   /** The same for `clear`, the person's deletion of every folder on the device. */
   clearingFolders: async (clear: () => Promise<unknown>): Promise<void> => {
-    if (listener === null) {
+    const to = listener;
+    if (to === null) {
       await clear();
       return;
     }
-    await listener.foldersCleared(clear);
+    await unlessGivenUp(
+      clear,
+      (clearing) => to.foldersCleared(clearing),
+      (clearing) => clearing(),
+      undefined
+    );
   },
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),
   folderRemoved: (id: string) => tell((to) => to.folderRemoved(id)),

@@ -15,6 +15,7 @@ vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/composer'), 
 import {editorProbe} from './editorProbe.svelte'
 import {buildComposedSong} from './builders'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
+import {_folderService} from '../src/lib/core/Services/FolderService'
 import {songService} from '../src/lib/core/Services/SongService'
 import {ComposedSong, type SerializedComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
 import {storageNameOf} from '../src/lib/music/demoChoice'
@@ -23,6 +24,7 @@ import {OPEN_WAIT_MS} from '../src/lib/music/editorSession.svelte'
 import {FIRST_READ_SLOW_MS} from '../src/lib/sync/firstReadWatch'
 import {syncDatabaseName} from '../src/lib/sync/indexedDbMemory'
 import {missedWrites, signedOutMark} from '../src/lib/sync/outsideMemory'
+import {folderStore} from '../src/lib/stores/FoldersStore.svelte'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {accountStore} from '../src/lib/stores/AccountStore.svelte'
 import {syncStore} from '../src/lib/stores/SyncStore.svelte'
@@ -170,6 +172,22 @@ describe('a start whose database does not answer, on a device where nobody was s
         await soon(() => expect(syncStore.engine?.stateRead).toBe(true))
         expect(await nameOf(id)).toBe('Third')
         await songService.removeSong(id)
+    })
+
+    it('deletes every song and every folder asked for during the wait once it gives up', async () => {
+        const id = await store('Starfall Overture')
+        await folderStore.createFolder('Overtures')
+        void startMusic()
+        await soon(() => expect(syncStore.engine).not.toBeNull())
+        const songs = songsStore._DANGEROUS_CLEAR_ALL_SONGS()
+        const folders = folderStore._DANGEROUS_CLEAR_ALL_FOLDERS()
+        await vi.advanceTimersByTimeAsync(FIRST_READ_SLOW_MS)
+        await Promise.all([songs, folders])
+        expect(await songService.getSongById(id)).toBeNull()
+        expect(await _folderService.getFolders()).toEqual([])
+        vi.useRealTimers()
+        await release()
+        await soon(() => expect(syncStore.engine?.stateRead).toBe(true))
     })
 
     it('does not start again by itself once the App was closed', async () => {
