@@ -65,15 +65,17 @@
       anonymous summary totals longer.
     </p>
     <p>
-      We also use Cloudflare Web Analytics to count visits. It tells us which pages people open,
-      which site they came from, their country, browser and type of device, and how fast pages load.
+      We also use Cloudflare Web Analytics to count visits. It shows us visit totals by page,
+      country, browser and type of device. It also shows us which sites people came from and how
+      fast pages load. These figures don’t tell us who you are.
       It uses no cookies and saves nothing in your browser. It doesn’t load when you open a shared
       link.
     </p>
     <p>
-      Both are on by default. Turn this off to stop both in this browser. If the app is open in
-      other tabs, reload them to stop Cloudflare Web Analytics there. The app still sends error
-      reports so we can fix problems.
+      By default, the app sends usage events and loads Cloudflare Web Analytics. Turn off
+      “Send usage counts” to stop both in this browser. If the app is open in other tabs, reload
+      them to stop Cloudflare Web Analytics there. The app still sends error reports so we can
+      fix problems.
     </p>
     <label class="choice" for="usage-counts">
       <span>Send usage counts</span>
