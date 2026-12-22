@@ -18,6 +18,15 @@ class PageVisitStore {
 
 const store = new PageVisitStore();
 
+/** Keeps the record. With storage full the pages still open: what is new may only be said again. */
+function writeVisited(visited: Record<string, number>): void {
+  try {
+    localStorage.setItem(localStorageKey, JSON.stringify(visited));
+  } catch (e) {
+    console.error('The visited pages could not be saved', e);
+  }
+}
+
 /**
  * The versions of the pages the person has seen. "New" (the home page's tags, the toast of a page's
  * changes) is for someone who comes back after an update, never for a first visit: so the first
@@ -32,7 +41,7 @@ function readVisited(): Record<string, number> {
   const seeded = Object.fromEntries(
     Object.entries(PAGES_VERSIONS).map(([key, page]) => [key, page.version])
   );
-  localStorage.setItem(localStorageKey, JSON.stringify(seeded));
+  writeVisited(seeded);
   return seeded;
 }
 
@@ -69,6 +78,6 @@ export function setPageVisited(key: PagesVersionsKeys) {
     }
   }
   visitedPages[key] = PAGES_VERSIONS[key].version;
-  localStorage.setItem(localStorageKey, JSON.stringify(visitedPages));
+  writeVisited(visitedPages);
   store.refreshKey();
 }
