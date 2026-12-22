@@ -14,7 +14,11 @@ const KEY = `${APP_NAME}_StorageNotKept`;
  * is saved, and a warning over "Song downloaded" or "Published" reads as if that had failed.
  */
 export function rememberStorageNotKept(): void {
-  if (localStorage.getItem(KEY) === null) localStorage.setItem(KEY, '0');
+  try {
+    if (localStorage.getItem(KEY) === null) localStorage.setItem(KEY, '0');
+  } catch {
+    // The device is full: the browser refuses again at a later save.
+  }
 }
 
 /** Says at the App's start that the browser may delete the songs, at most every three weeks. */
