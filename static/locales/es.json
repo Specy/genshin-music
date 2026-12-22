@@ -1090,7 +1090,7 @@
       "change-4": "Mira lo difícil que es tocar una canción y qué la hace complicada",
       "change-5": "Comparte una canción con un enlace",
       "change-6": "Selecciona varias canciones para moverlas, descargarlas o eliminarlas",
-      "change-7": "Nuevo tema predeterminado, Midnight Gold",
+      "change-7": "Nuevo tema predeterminado, Midnight Gold. El anterior ahora se llama Classic",
       "change-8": "Nuevo diseño en toda la aplicación, con página de inicio, menús y ajustes rediseñados",
       "change-9": "Ahora puedes escuchar la canción en el Visualizador de partituras",
       "change-10": "Reproductor VSRG rediseñado: juega cualquier canción, con récords personales y calibración de pulsaciones",
@@ -1099,7 +1099,13 @@
       "change-13": "El botón Atrás y Escape cierran menús y cuadros de diálogo",
       "change-14": "Al importar una copia de seguridad se omite lo que ya está en este dispositivo",
       "change-15": "Actualizar la aplicación ya no restablece tus ajustes",
-      "change-16": "Otras correcciones de errores y mejoras"
+      "change-16": "Envía comentarios, informa de un error o pide ayuda desde la página de inicio",
+      "change-17": "Las páginas de la aplicación se abren sin conexión, incluso las que nunca habías abierto",
+      "change-18": "En el compositor, elige uno de seis colores para el icono de nota de cada capa",
+      "change-19": "VSRG Compositor: deshacer y rehacer, desplazamiento y zoom más fluidos y una regla de tiempo",
+      "change-20": "Los teléfonos con iOS 15 vuelven a mostrar el diseño para teléfonos",
+      "change-21": "Tres temas claros nuevos: Forest Pine, Deep Burgundy y Espresso Ink. Los temas Pink y Blue ya no se ofrecen",
+      "change-22": "Otras correcciones de errores y mejoras"
     },
     "5-0-0": {
       "title": "Nueva aplicación, notas sostenidas, desplazamiento suave, nuevos instrumentos",

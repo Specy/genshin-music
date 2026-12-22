@@ -39,4 +39,13 @@ describe('the notice of an update', () => {
         const changes = spanish.versions['6-0-0']
         expect(logger.toasts[0].text).toBe([1, 2, 3].map(at => `- ${changes[`change-${at}`]}`).join('\n'))
     })
+
+    it('has every change of the latest version in the words the changelog page reads, and no others', () => {
+        const [latest] = CHANGELOG
+        const words: unknown = i18n.getResourceBundle('en', 'versions')[latest.version.replaceAll('.', '-')]
+        expect(words).toEqual({
+            title: latest.title,
+            ...Object.fromEntries(latest.changes.map((change, at) => [`change-${at + 1}`, change])),
+        })
+    })
 })

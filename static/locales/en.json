@@ -1086,7 +1086,7 @@
       "change-4": "See how hard a song is to play and what makes it difficult",
       "change-5": "Share a song with a link",
       "change-6": "Select several songs to move, download or delete",
-      "change-7": "New default theme, Midnight Gold",
+      "change-7": "New default theme, Midnight Gold. The old one is now called Classic",
       "change-8": "A new look across the app, with a redrawn home page, menus and settings",
       "change-9": "In the Sheet Visualizer you can now listen to the song",
       "change-10": "Redesigned VSRG Player: play any song, with personal bests and timing setup",
@@ -1095,7 +1095,13 @@
       "change-13": "Back and Escape close menus and dialogs",
       "change-14": "Importing a backup skips what is already on this device",
       "change-15": "Updating the app no longer resets your settings",
-      "change-16": "Other bug fixes and improvements"
+      "change-16": "Send feedback, report a bug or ask for help from the home page",
+      "change-17": "The app's pages open offline, even ones you have not opened before",
+      "change-18": "In the composer, give each layer's note icon one of six colors",
+      "change-19": "VSRG Composer: undo and redo, smoother scrolling and zoom, and a time ruler",
+      "change-20": "Phones on iOS 15 get the phone layout again",
+      "change-21": "Three new light themes: Forest Pine, Deep Burgundy and Espresso Ink. The Pink and Blue themes are no longer offered",
+      "change-22": "Other bug fixes and improvements"
     },
     "5-0-0": {
       "title": "New app, sustained notes, smooth scrolling, new instruments",

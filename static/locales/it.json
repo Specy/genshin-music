@@ -1090,7 +1090,7 @@
       "change-4": "Scopri quanto è difficile suonare un brano e cosa lo rende impegnativo",
       "change-5": "Condividi un brano con un link",
       "change-6": "Seleziona più brani per spostarli, scaricarli o eliminarli",
-      "change-7": "Nuovo tema predefinito, Midnight Gold",
+      "change-7": "Nuovo tema predefinito, Midnight Gold. Quello precedente ora si chiama Classic",
       "change-8": "Nuovo aspetto in tutta l'app, con pagina iniziale, menu e impostazioni ridisegnati",
       "change-9": "Nel Visualizzatore spartiti ora puoi ascoltare il brano",
       "change-10": "Lettore VSRG ridisegnato: gioca con qualsiasi brano, con record personali e calibrazione del tempo di risposta",
@@ -1099,7 +1099,13 @@
       "change-13": "Il tasto Indietro ed Escape chiudono menu e finestre di dialogo",
       "change-14": "L'importazione di un backup salta ciò che è già presente su questo dispositivo",
       "change-15": "Aggiornare l'app non reimposta più le tue impostazioni",
-      "change-16": "Altre correzioni di bug e migliorie"
+      "change-16": "Invia un feedback, segnala un problema o chiedi aiuto dalla pagina iniziale",
+      "change-17": "Le pagine dell'app si aprono offline, anche quelle che non avevi mai aperto",
+      "change-18": "Nel compositore, scegli uno tra sei colori per l'icona delle note di ogni livello",
+      "change-19": "Compositore VSRG: annulla e ripeti, scorrimento e zoom più fluidi e un righello del tempo",
+      "change-20": "I telefoni con iOS 15 mostrano di nuovo il layout per telefoni",
+      "change-21": "Tre nuovi temi chiari: Forest Pine, Deep Burgundy ed Espresso Ink. I temi Pink e Blue non sono più proposti",
+      "change-22": "Altre correzioni di bug e migliorie"
     },
     "5-0-0": {
       "title": "Nuova app, note sostenute, scorrimento fluido e nuovi strumenti",

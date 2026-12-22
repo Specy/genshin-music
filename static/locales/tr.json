@@ -1086,7 +1086,7 @@
       "change-4": "Bir şarkının çalmasının ne kadar zor olduğunu ve onu neyin zorlaştırdığını görün",
       "change-5": "Bir şarkıyı bağlantıyla paylaşın",
       "change-6": "Taşımak, indirmek veya silmek için birden fazla şarkı seçin",
-      "change-7": "Yeni varsayılan tema: Midnight Gold",
+      "change-7": "Yeni varsayılan tema: Midnight Gold. Eskisinin adı artık Classic",
       "change-8": "Yeniden çizilmiş ana sayfa, menüler ve ayarlarla uygulama genelinde yeni bir görünüm",
       "change-9": "Nota görselleştiricide artık şarkıyı dinleyebilirsiniz",
       "change-10": "Yeniden tasarlanan VSRG oynatıcı: kişisel rekorlar ve zamanlama ayarıyla herhangi bir şarkıyı oynayın",
@@ -1095,7 +1095,13 @@
       "change-13": "Geri tuşu ve Escape, menüleri ve iletişim kutularını kapatır",
       "change-14": "Yedek içe aktarılırken bu cihazda zaten bulunanlar atlanır",
       "change-15": "Uygulamayı güncellemek artık ayarlarınızı sıfırlamıyor",
-      "change-16": "Diğer hata düzeltmeleri ve iyileştirmeler"
+      "change-16": "Ana sayfadan geri bildirim gönderin, hata bildirin veya yardım isteyin",
+      "change-17": "Uygulamanın sayfaları, daha önce açmadıklarınız bile, çevrimdışı açılır",
+      "change-18": "Besteleyicide her katmanın nota simgesi için altı renkten birini seçin",
+      "change-19": "VSRG besteleyici: geri alma ve yineleme, daha akıcı kaydırma ve yakınlaştırma, zaman cetveli",
+      "change-20": "iOS 15 yüklü telefonlarda telefon düzeni yeniden gösteriliyor",
+      "change-21": "Üç yeni açık tema: Forest Pine, Deep Burgundy ve Espresso Ink. Pink ve Blue temaları artık sunulmuyor",
+      "change-22": "Diğer hata düzeltmeleri ve iyileştirmeler"
     },
     "5-0-0": {
       "title": "Yeni uygulama, uzatılan notalar, yumuşak kaydırma, yeni enstrümanlar",

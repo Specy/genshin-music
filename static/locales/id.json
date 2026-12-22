@@ -1082,7 +1082,7 @@
       "change-4": "Lihat seberapa sulit sebuah lagu dimainkan dan apa yang membuatnya sulit",
       "change-5": "Bagikan lagu dengan tautan",
       "change-6": "Pilih beberapa lagu sekaligus untuk dipindahkan, diunduh, atau dihapus",
-      "change-7": "Tema default baru, Midnight Gold",
+      "change-7": "Tema default baru, Midnight Gold. Tema yang lama kini bernama Classic",
       "change-8": "Tampilan baru di seluruh aplikasi, dengan halaman beranda, menu, dan pengaturan yang dirancang ulang",
       "change-9": "Di Lembar Visualisator, kini Anda bisa mendengarkan lagunya",
       "change-10": "Pemutar VSRG dirancang ulang: mainkan lagu apa saja, dengan rekor pribadi dan kalibrasi timing",
@@ -1091,7 +1091,13 @@
       "change-13": "Tombol Kembali dan Escape menutup menu dan dialog",
       "change-14": "Mengimpor cadangan kini melewati data yang sudah ada di perangkat ini",
       "change-15": "Memperbarui aplikasi tidak lagi mereset pengaturan Anda",
-      "change-16": "Perbaikan bug dan peningkatan lainnya"
+      "change-16": "Kirim masukan, laporkan bug, atau minta bantuan dari halaman beranda",
+      "change-17": "Halaman aplikasi bisa dibuka secara offline, bahkan yang belum pernah Anda buka",
+      "change-18": "Di komposer, pilih salah satu dari enam warna untuk ikon nada setiap lapisan",
+      "change-19": "Komposer VSRG: urungkan dan ulangi, gulir dan zoom yang lebih mulus, serta penggaris waktu",
+      "change-20": "Ponsel dengan iOS 15 kembali memakai tata letak ponsel",
+      "change-21": "Tiga tema terang baru: Forest Pine, Deep Burgundy, dan Espresso Ink. Tema Pink dan Blue tidak lagi ditawarkan",
+      "change-22": "Perbaikan bug dan peningkatan lainnya"
     },
     "5-0-0": {
       "title": "Aplikasi baru, note tertahan, scroll halus, instrumen baru",
