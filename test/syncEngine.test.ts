@@ -1053,6 +1053,7 @@ describe('a service put back to an earlier time after a fault', () => {
         await a.edit('before', 'Edited once more')
         await a.engine.syncNow()
         await a.edit('before', 'And again')
+        await a.add('after', 'After', 'account')
         await a.engine.syncNow()
         // It hears its own change back, and so has read to the end of the order.
         await a.engine.syncNow()
@@ -1064,6 +1065,9 @@ describe('a service put back to an earlier time after a fault', () => {
         await a.engine.syncNow()
         expect(await a.name('from-b')).toBe('From B')
         expect(await a.name('before')).toBe('And again')
+        // The service no longer knows it: the device's copy is the only one left, and stays.
+        expect(await a.name('after')).toBe('After')
+        expect(await a.memory.song('after')).toBeUndefined()
         const {allowance: _allowance, ...place} = await a.memory.account(PROFILE.id)
         expect(place).toMatchObject({position: 2, catchUp: null})
         await b.edit('from-b', 'From B, better')
