@@ -85,6 +85,7 @@
       months, the app turns it off automatically. It works only while Send usage counts is on. If you
       turn off Send usage counts, the app turns this off too.
     </p>
+    <p>Turn it on only if you are 16 or over, or if a parent or guardian agrees.</p>
     <label class="choice" for="remember-device">
       <span>Remember this device</span>
       <RememberDeviceSwitch />
