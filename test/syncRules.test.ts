@@ -3,6 +3,7 @@ import {
     SEND_GAP_MS,
     SEND_HOLD_MS,
     afterPut,
+    agreed,
     catchUpAfter,
     contentSince,
     editorSaveEffect,
@@ -12,6 +13,7 @@ import {
     folderLeftEffect,
     folderNameForService,
     foldersOfSyncedSongs,
+    holding,
     linksAfter,
     mergedSave,
     movingTogether,
@@ -104,8 +106,15 @@ describe('what a change read from the service does', () => {
         expect(songChangeEffect(record({version: 5}), deleted(4)).kind).toBe('nothing')
     })
 
-    it('sends a move back to the device from the newer version, rather than fetching it', () => {
-        expect(songChangeEffect(record({intent: 'local'}), synced(5))).toEqual({kind: 'raise', version: 5})
+    it('fetches the newer version of a song whose move back to the device waits, which goes on from it', () => {
+        const moving = record({intent: 'local'})
+        expect(songChangeEffect(moving, synced(5)).kind).toBe('fetch')
+        expect(fetchedEffect(moving, song('old'), song('new')).kind).toBe('take')
+        expect(agreed(moving, 'p', 's1', 5, moving.edit, 'digest')).toMatchObject({intent: 'local', version: 5, changed: false})
+        // With an edit here it does not move: the person picks a version first.
+        const edited = record({intent: 'local', changed: true})
+        expect(fetchedEffect(edited, song('mine'), song('theirs')).kind).toBe('hold')
+        expect(holding(edited, 'p', 's1', {version: 5, song: song('theirs'), changedAt: null, local: null}).intent).toBe('synced')
     })
 
     it('removes a deleted song with nothing waiting, and keeps one with an edit as a Local Song', () => {

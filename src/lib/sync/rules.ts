@@ -180,21 +180,16 @@ export type SongEffect =
   /** Forget the record: the song stays on the device as a Local Song. */
   | { readonly kind: 'forget' }
   /** Forget the record and keep the song as a Local Song, because it has an edit not sent. */
-  | { readonly kind: 'keep-as-local' }
-  /** The service moved on while a move back to the device waits: send it from this version. */
-  | { readonly kind: 'raise'; readonly version: SongVersion };
+  | { readonly kind: 'keep-as-local' };
 
 export function songChangeEffect(record: SongRecord | undefined, change: SongChange): SongEffect {
   // A change the device already agrees with, or one older than it: its own put coming back.
   if (record !== undefined && change.version <= record.version) return { kind: 'nothing' };
   switch (change.kind) {
     case 'song-synced':
-      if (record === undefined) return { kind: 'fetch' };
-      // The person moved it back to this device: the move goes ahead from the new version, and
-      // the other device's edit stays there as a Local Song, so nothing is lost (chosen).
-      if (record.intent === 'local') return { kind: 'raise', version: change.version };
-      // Waiting or not, with an edit of its own or not, the device looks at the new version;
-      // a deletion here comes back when another device changed the song meanwhile (chosen).
+      // Waiting or not, with an edit of its own or not, the device looks at the new version: a
+      // deletion here comes back when another device changed the song meanwhile (chosen), and a move
+      // back to this device goes ahead with the version it fetched (agreed).
       return { kind: 'fetch' };
     case 'song-deleted':
       if (record === undefined) return { kind: 'nothing' };
@@ -219,7 +214,8 @@ export type FetchedEffect =
 
 /**
  * What the Account's version of a song does to the device [0037]: a device that is only behind
- * takes it without asking; one with an edit of its own keeps it and holds the Account's beside it.
+ * takes it without asking, also while a move back to it waits; one with an edit of its own keeps it
+ * and holds the Account's beside it.
  * A device that holds the very same song is not in conflict with it, whoever wrote it (chosen: it
  * also settles a put whose answer was lost). `deviceAsSent` is the device's song as this device
  * sends it (serviceSong.ts songAsSent: in the current format, its name cut), which is what such a
@@ -243,7 +239,7 @@ export function fetchedEffect(
 
 /**
  * The record once the device agrees with the Account's `version`, holding the same song, whose
- * digest is `digest`.
+ * digest is `digest`. A move back to this device waits still, to go from that version.
  */
 export function agreed(
   record: SongRecord | undefined,
@@ -257,7 +253,7 @@ export function agreed(
   return {
     ...base,
     account,
-    intent: 'synced',
+    intent: base.intent === 'local' ? 'local' : 'synced',
     version,
     // An edit made after the decision is still to be sent, from the version agreed now.
     changed: base.edit !== seenEdit,
@@ -267,7 +263,10 @@ export function agreed(
   };
 }
 
-/** The record once the Account's version is held beside the device's own. */
+/**
+ * The record once the Account's version is held beside the device's own. A move back to this device is
+ * given up: the person picks a version first, as for any song changed on another device.
+ */
 export function holding(
   record: SongRecord | undefined,
   account: ProfileId,
@@ -591,6 +590,14 @@ export function editorSaveEffect(
 /** Whether a song's own content is not in the Account yet: it would be lost by removing it. */
 export function contentWaiting(record: SongRecord): boolean {
   return record.intent === 'synced' && (record.changed || record.other !== null);
+}
+
+/**
+ * Whether the device is to hold the song as it was last agreed on: no edit, no version held beside it
+ * and no deletion is noted. An edit made around sync shows as another song (SyncEngine.noticed).
+ */
+export function asAgreed(record: SongRecord): boolean {
+  return record.intent !== 'deleted' && !record.changed && record.other === null;
 }
 
 /** Whether anything about a song waits to be sent: its content, a deletion or a move. */

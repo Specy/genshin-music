@@ -117,6 +117,22 @@ describe('a Synced Song edited by a build that tells sync nothing', () => {
         expect((await a.engine.heldVersion('one'))?.bpm).toBe(99)
     })
 
+    it('is held beside an edit made on another device also while a move back to the device waits', async () => {
+        const {a, b, standIn, later} = await world()
+        standIn.setOffline(true)
+        expect(await a.engine.moveToDevice(['one'])).toMatchObject({waiting: ['one']})
+        await a.oldBuildSaves('one', {bpm: 77})
+        standIn.setOffline(false)
+        await b.library.writeSong({...(await b.song('one')), bpm: 99})
+        await b.engine.songSaved('one')
+        await b.engine.syncNow()
+        later(SEND_GAP_MS)
+        await a.engine.syncNow()
+        expect((await a.song('one')).bpm).toBe(77)
+        expect((await a.engine.heldVersion('one'))?.bpm).toBe(99)
+        expect(standIn.song('one')?.state).toBe('synced')
+    })
+
     it('stays as a Local Song when the song was deleted on another device', async () => {
         const {a, b} = await world()
         await b.library.removeSong('one')

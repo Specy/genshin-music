@@ -478,6 +478,79 @@ describe('deleting and moving between the two kinds', () => {
         }
     })
 
+    describe('a move back to a device that has not heard of a newer version', () => {
+        /** Both hold s1; B then changes it, and signs out: the Account holds the only copy of the change. */
+        async function changedAndSignedOut() {
+            const w = await signedIn()
+            await w.a.add('s1', 'Shared', 'account')
+            await w.a.engine.syncNow()
+            await w.b.engine.syncNow()
+            await w.b.edit('s1', 'Better')
+            expect(await w.b.engine.signOut()).toEqual({kind: 'signed-out', kept: []})
+            w.standIn.signInAs(PROFILE)
+            return w
+        }
+
+        it('moves the newer version, not the one it had', async () => {
+            const {a, standIn} = await changedAndSignedOut()
+            expect(await a.engine.moveToDevice(['s1'])).toMatchObject({kind: 'moved', done: ['s1']})
+            expect(standIn.song('s1')?.state).toBe('local')
+            expect(await a.name('s1')).toBe('Better')
+            expect(a.engine.state.songs.has('s1')).toBe(false)
+        })
+
+        it('does so too when the change lands just before the move is sent', async () => {
+            const w = await signedIn()
+            const {songs} = w.standIn.service
+            let raced = false
+            const c = w.device({service: {...w.standIn.service, songs: {...songs, makeLocal: async (input) => {
+                if (!raced) {
+                    raced = true
+                    await w.b.edit('s1', 'Better')
+                    await w.b.engine.syncNow()
+                }
+                return songs.makeLocal(input)
+            }}}})
+            await c.engine.start()
+            await c.add('s1', 'Shared', 'account')
+            await c.engine.syncNow()
+            await w.b.engine.syncNow()
+            expect(await c.engine.moveToDevice(['s1'])).toMatchObject({kind: 'moved', done: ['s1']})
+            expect(w.standIn.song('s1')).toMatchObject({state: 'local', version: 3})
+            expect(await c.name('s1')).toBe('Better')
+        })
+
+        it('moves nothing with an edit not sent here, and the person picks a version first', async () => {
+            const {a, standIn} = await changedAndSignedOut()
+            await a.edit('s1', 'Mine')
+            expect(await a.engine.moveToDevice(['s1'])).toEqual({kind: 'choose-first', songs: ['s1']})
+            expect(standIn.song('s1')).toMatchObject({state: 'synced', song: {name: 'Better'}})
+            expect(await a.name('s1')).toBe('Mine')
+            expect((await a.engine.heldVersion('s1'))?.name).toBe('Better')
+            await a.engine.resolveConflict('s1', 'account', copyName)
+            expect(await a.engine.moveToDevice(['s1'])).toMatchObject({done: ['s1']})
+            expect(await a.name('s1')).toBe('Better')
+        })
+
+        it('holds both when the song was edited here while the move waited for a connection', async () => {
+            const w = await signedIn()
+            await w.a.add('s1', 'Shared', 'account')
+            await w.a.engine.syncNow()
+            await w.b.engine.syncNow()
+            w.standIn.setOffline(true)
+            expect(await w.a.engine.moveToDevice(['s1'])).toMatchObject({waiting: ['s1']})
+            await w.a.edit('s1', 'Mine')
+            w.standIn.setOffline(false)
+            await w.b.edit('s1', 'Better')
+            await w.b.engine.syncNow()
+            w.later(60_000)
+            await w.a.engine.syncNow()
+            expect(w.standIn.song('s1')).toMatchObject({state: 'synced', song: {name: 'Better'}})
+            expect(await w.a.name('s1')).toBe('Mine')
+            expect(w.a.engine.state.changedElsewhere).toEqual(['s1'])
+        })
+    })
+
     it('a song moved back to the Account is put again over its move', async () => {
         const {a, standIn} = await signedIn()
         await a.add('s1', 'Back and forth', 'account')

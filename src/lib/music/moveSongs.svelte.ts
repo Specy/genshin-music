@@ -198,14 +198,17 @@ export function sayMovedSongs(outcome: MoveOutcome, to: SongPlace = 'account'): 
         number: numbers.format(waiting.length),
       })
     );
-  if (refused.length > 0) {
-    lines.push(t('places:not_moved_count', { number: numbers.format(refused.length) }));
+  // Those in none of the three changed on another device before they could move.
+  const notMoved = outcome.songs.length - done.length - waiting.length;
+  if (notMoved > 0 && !toAccount) lines.push(t('places:songs_changed'));
+  else if (notMoved > 0) {
+    lines.push(t('places:not_moved_count', { number: numbers.format(notMoved) }));
     const { allowance } = syncStore.state;
     if (allowance !== null && refused.some((song) => song.refusal.code === 'ALLOWANCE_FULL'))
       lines.push(allowanceFullText(allowance));
   }
   const text = lines.join('\n');
-  if (refused.length > 0) logger.error(t('toast:some_songs_not_moved'), text);
+  if (notMoved > 0) logger.error(t('toast:some_songs_not_moved'), text);
   else if (waiting.length > 0) logger.warn(t('toast:songs_waiting'), text);
   else logger.success(t(toAccount ? 'toast:songs_moved' : 'toast:songs_kept_here'), text);
 }

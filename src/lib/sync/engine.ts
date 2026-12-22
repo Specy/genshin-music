@@ -31,6 +31,7 @@ import {
   SIGNED_OUT_CHECK_EVERY_MS,
   agreed,
   anythingWaiting,
+  asAgreed,
   catchUpAfter,
   contentSince,
   contentWaiting,
@@ -293,7 +294,8 @@ export type MoveOutcome =
    * The move is recorded, and the pass that sends it has ended. `songs` are the songs that moved
    * together; of them, `done` the service has answered for (it holds them, or let them go),
    * `waiting` it has not answered for yet (no answer, or it asked the device to wait), and
-   * `refused` it would not take.
+   * `refused` it would not take, or hold a version this build cannot read. One in none of them did
+   * not move: it was changed on another device meanwhile.
    */
   | {
       readonly kind: 'moved';
@@ -831,7 +833,7 @@ export class SyncEngine {
         const now = this.clock.now();
         await this.memory.changeSong(id, (stored) => {
           if (stored === undefined) return undefined;
-          const edited = stored.intent === 'synced' ? savedEdit(stored, now) : stored;
+          const edited = stored.intent === 'deleted' ? stored : savedEdit(stored, now);
           return effect.kind === 'hold'
             ? { ...edited, other: effect.other, refusal: null }
             : edited;
@@ -1182,7 +1184,7 @@ export class SyncEngine {
   private recordSaved(id: string): Promise<SongRecord | undefined> {
     const now = this.clock.now();
     return this.memory.changeSong(id, (stored) =>
-      stored?.intent === 'synced' ? savedEdit(stored, now) : stored
+      stored === undefined || stored.intent === 'deleted' ? stored : savedEdit(stored, now)
     );
   }
 
@@ -1845,12 +1847,6 @@ export class SyncEngine {
     switch (effect.kind) {
       case 'nothing':
         return;
-      case 'raise':
-        await this.memory.changeSong(
-          id,
-          (stored) => stored && { ...stored, version: Math.max(stored.version, effect.version) }
-        );
-        return;
       case 'keep-as-local':
         this.keptAsLocal = [...this.keptAsLocal, id];
         await this.rememberDeletedElsewhere(id);
@@ -1880,7 +1876,7 @@ export class SyncEngine {
    */
   private async noticed(id: string): Promise<SongRecord | undefined> {
     const record = await this.memory.song(id);
-    if (record === undefined || record.version === 0 || anythingWaiting(record)) return record;
+    if (record === undefined || record.version === 0 || !asAgreed(record)) return record;
     const song = await this.device.song(id);
     if (song === null) return record;
     const digest = await songDigest(song);
@@ -1889,7 +1885,7 @@ export class SyncEngine {
     const now = this.clock.now();
     return this.memory.changeSong(id, (stored) => {
       // Only while the record is the one compared: a put may end meanwhile, in this tab or another.
-      if (stored?.version !== record.version || anythingWaiting(stored)) return stored;
+      if (stored?.version !== record.version || !asAgreed(stored)) return stored;
       return edited ? savedEdit(stored, now) : { ...stored, digest };
     });
   }
@@ -2075,16 +2071,19 @@ export class SyncEngine {
     const got = await this.service.songs.get({ id });
     if (got.ok) return this.fetched(profile, id, got.value);
     if (got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
-    // Gone since: the change that removed it comes later in the order, and nothing is left to read.
-    await this.memory.changeSong(id, (stored) =>
-      stored?.refusal?.code === 'VERSION_NOT_READ' ? { ...stored, refusal: null } : stored
-    );
+    // Gone since: the change that removed it comes later in the order, and nothing is left to read, to
+    // let go, or to delete.
+    await this.memory.changeSong(id, (stored) => {
+      if (stored?.intent !== 'synced') return undefined;
+      return stored.refusal?.code === 'VERSION_NOT_READ' ? { ...stored, refusal: null } : stored;
+    });
   }
 
   /**
    * The Account's song `id`, fetched. A version whose file this build cannot read, as a newer App may
    * save one, is noted and never sent over: it is fetched again later (rules.ts whatToSend), which a
-   * new build does at once, also for a song this device never held.
+   * new build does at once, also for a song this device never held. A move back to this device would
+   * leave that version nowhere: the song stays in the Account.
    */
   private async fetched(profile: ProfileId, id: string, got: AccountVersion): Promise<void> {
     const { version, file, changedAt } = got;
@@ -2092,11 +2091,11 @@ export class SyncEngine {
     if (song !== null) return this.receive(profile, id, version, song, changedAt.getTime());
     console.error('sync: the Account holds a file that this build cannot read', id);
     const onDevice = await this.device.song(id);
-    const record = await this.memory.changeSong(id, (stored) =>
-      stored === undefined && onDevice === null
-        ? { ...newSongRecord(id, profile, 0), version, changed: false, edit: 0 }
-        : stored
-    );
+    const record = await this.memory.changeSong(id, (stored) => {
+      if (stored === undefined && onDevice === null)
+        return { ...newSongRecord(id, profile, 0), version, changed: false, edit: 0 };
+      return stored?.intent === 'local' ? { ...stored, intent: 'synced' } : stored;
+    });
     if (record === undefined) return;
     const before = record.refusal?.code === 'VERSION_NOT_READ' ? record.refusal : null;
     await this.refuse(id, onDevice?.name ?? '', {
@@ -2310,10 +2309,12 @@ export class SyncEngine {
           );
           return;
         }
+        // Changed on another device since: this one is only behind, takes that version, and lets the
+        // Account go from it. With an edit here the two wait for a pick, and a version that does not
+        // read stays in the Account: neither moves.
         if (answer.error.code === 'VERSION_MOVED_ON') {
           this.readAfter = true;
-          const { version } = answer.error;
-          await this.memory.changeSong(id, (stored) => stored && { ...stored, version });
+          await this.fetchAccountVersion(profile, id);
           if (triesLeft > 0) await this.sendSong(profile, id, flush, triesLeft - 1);
           return;
         }
@@ -2497,13 +2498,16 @@ export class SyncEngine {
     const done: string[] = [];
     const waiting: string[] = [];
     const refused: RefusedMove[] = [];
+    const conflicted: string[] = [];
     for (const id of songs) {
       const record = await this.memory.song(id);
       const own = record !== undefined && record.account === profile;
       if (to === 'device') {
-        // Its record goes once the service has let it go; one synced again moved back since.
+        // Its record goes once the service has let it go; one synced again did not move.
         if (!own) done.push(id);
         else if (record.intent === 'local') waiting.push(id);
+        else if (record.other !== null) conflicted.push(id);
+        else if (record.refusal !== null) refused.push({ id, refusal: record.refusal });
         continue;
       }
       if (!own || record.intent !== 'synced') continue;
@@ -2512,6 +2516,8 @@ export class SyncEngine {
         refused.push({ id, refusal: record.refusal });
       else waiting.push(id);
     }
+    if (conflicted.length > 0 && done.length + waiting.length + refused.length === 0)
+      return { kind: 'choose-first', songs: conflicted };
     return { kind: 'moved', songs, done, waiting, refused };
   }
 

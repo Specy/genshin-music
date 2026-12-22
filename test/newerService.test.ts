@@ -258,6 +258,17 @@ describe('a song saved by a newer App in a form this build cannot read', () => {
         expect(next.engine.state.leaving).toBe(0)
     })
 
+    it('does not leave the Account by a move back to this device, which says so', async () => {
+        const {b, standIn, updated} = await savedNewer(forms[0][1])
+        const outcome = await b.engine.moveToDevice(['s1'])
+        expect(outcome).toMatchObject({kind: 'moved', done: [], waiting: [], refused: [{id: 's1', refusal: {code: 'VERSION_NOT_READ', version: 2}}]})
+        expect(standIn.song('s1')).toMatchObject({state: 'synced', version: 2, song: {bpm: 222}})
+        expect(b.engine.state.songs.get('s1')).toMatchObject({status: 'refused', refusal: {code: 'VERSION_NOT_READ'}})
+        const next = await updated()
+        expect((await next.library.song('s1'))?.bpm).toBe(222)
+        expect(await next.engine.moveToDevice(['s1'])).toMatchObject({done: ['s1']})
+    })
+
     it('is sent from here once the Account holds it no more', async () => {
         const {b, standIn, later} = await savedNewer(forms[0][1])
         await b.edit('s1', 77)

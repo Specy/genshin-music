@@ -676,6 +676,28 @@ describe('moving a song', () => {
         expect(harness.standIn.calls).not.toContain('songs.makeLocal')
     })
 
+    it('says why a song did not move once the Account was found to hold a newer version', async () => {
+        harness = await startHarness()
+        await onDevice(harness, 'song-1', 'Starfall Overture')
+        await harness.engine.moveToAccount(['song-1'])
+        const move = vi.spyOn(harness.engine, 'moveToDevice')
+        const none = {kind: 'moved', songs: ['song-1'], done: [], waiting: [], refused: []} as const
+        const said = [
+            [{kind: 'choose-first', songs: ['song-1']}, '"Starfall Overture" changed on another device. Choose which version to keep first.'],
+            [{...none, refused: [{id: 'song-1', refusal: {code: 'VERSION_NOT_READ', version: 2, tries: 1, until: 0}}]}, 'A newer version of the app saved "Starfall Overture"'],
+            [none, '"Starfall Overture" changed before it could move. Try again.'],
+        ] as const
+        for (const [outcome, words] of said) {
+            logger.clearToasts()
+            move.mockResolvedValueOnce(outcome)
+            menu('song-1', 'Starfall Overture')
+            press()
+            await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+            asyncPromptStore.answerConfirm(true)
+            await vi.waitFor(() => expect(toasts().join('\n')).toContain(words))
+        }
+    })
+
     it('closes its menu when pressed, and takes no second press until the first has settled', async () => {
         harness = await startHarness()
         await onDevice(harness, 'song-1', 'Starfall Overture')

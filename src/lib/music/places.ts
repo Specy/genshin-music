@@ -383,6 +383,8 @@ function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace)
         song_name: name,
       })
     );
+  // It did not move: another device changed it, or let go of it, before this one's move was taken.
+  else logger.warn(t('toast:song_not_moved'), t('places:song_changed', { song_name: name }));
 }
 
 /**
