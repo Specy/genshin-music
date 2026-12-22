@@ -1432,6 +1432,73 @@ describe('folders', () => {
         expect(await a.memory.folder('f')).toMatchObject({pending: null, held: true})
     })
 
+    async function inFolders() {
+        const w = await signedIn()
+        await folder(w.a, 'f')
+        await folder(w.a, 'mine')
+        await w.a.addIn('s1', 'One', 'f', 'account')
+        await w.a.addIn('l1', 'Local', 'mine', 'device')
+        await w.a.engine.syncNow()
+        await w.b.engine.syncNow()
+        const clearSongs = () => w.a.engine.songsCleared(async () => w.a.library.songsById.clear())
+        const clearFolders = () => w.a.engine.foldersCleared(async () => w.a.library.foldersById.clear())
+        /** As it was on the Account and on the other device: the song in its folder. */
+        async function untouched() {
+            expect(w.standIn.folder('f')).toMatchObject({removed: false})
+            await w.b.engine.syncNow()
+            expect([...w.b.library.foldersById.keys()]).toEqual(['f'])
+            expect((await w.b.library.song('s1'))?.folderId).toBe('f')
+        }
+        return {...w, clearSongs, clearFolders, untouched}
+    }
+
+    it('"Delete all songs" on one device leaves the folders of the Account, and they come back with its songs', async () => {
+        const {a, clearSongs, clearFolders, untouched} = await inFolders()
+        await clearSongs()
+        await clearFolders()
+        await a.engine.syncNow()
+        await a.engine.syncNow()
+        await untouched()
+        expect([...a.library.foldersById.keys()]).toEqual(['f'])
+        expect([...a.library.songsById.keys()]).toEqual(['s1'])
+        expect((await a.library.song('s1'))?.folderId).toBe('f')
+    })
+
+    it('the same with a pass between the songs and the folders', async () => {
+        const {a, clearSongs, clearFolders, untouched} = await inFolders()
+        await clearSongs()
+        await a.engine.syncNow()
+        await clearFolders()
+        await a.engine.syncNow()
+        await untouched()
+        expect([...a.library.foldersById.keys()]).toEqual(['f'])
+    })
+
+    it('the songs alone deleted, as the error page does, empties no folder of the Account', async () => {
+        const {a, standIn, clearSongs, untouched} = await inFolders()
+        await clearSongs()
+        await a.engine.syncNow()
+        await untouched()
+        await a.engine.syncNow()
+        await untouched()
+        // A folder emptied by hand afterwards leaves the Account as before.
+        await a.file('s1', null)
+        await a.engine.syncNow()
+        expect(standIn.folder('f')).toMatchObject({removed: true})
+    })
+
+    it('a folder removed by hand before everything was deleted still leaves the Account', async () => {
+        const {a, b, standIn, clearSongs, clearFolders} = await inFolders()
+        await a.library.removeFolder('f')
+        await a.engine.folderRemoved('f')
+        await clearSongs()
+        await clearFolders()
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(standIn.folder('f')).toMatchObject({removed: true})
+        expect(a.library.foldersById.has('f')).toBe(false)
+    })
+
     it('a folder emptied on this device by a change read from the Account is not taken off by this device', async () => {
         const w = world()
         w.standIn.signInAs(PROFILE)

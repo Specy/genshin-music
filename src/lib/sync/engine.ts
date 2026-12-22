@@ -976,7 +976,9 @@ export class SyncEngine {
    * The person deleted every song on this device ("Delete all songs"): `clear` removes them, as one
    * step with every other write of songs, and their marks go with them. Their records stay: a
    * Synced Song comes back from the Account, as any song missing from the device does (whatToSend),
-   * and an editor that still holds one keeps its save as a new song only on this device.
+   * and an editor that still holds one keeps its save as a new song only on this device. The
+   * Account's folders are not emptied by it: their songs are coming back, and taking the folders off
+   * the Account (leaveEmptiedFolders) would take the songs of the person's other devices out of them.
    */
   async songsCleared(clear: () => Promise<unknown>): Promise<void> {
     await this.lock.run(() =>
@@ -987,9 +989,32 @@ export class SyncEngine {
         // The marks first: a clear that stops half way leaves songs with no mark, which an editor's
         // save compares with what it opened rather than writing over them.
         for (const id of ids) await this.memory.changeWrites(id, () => undefined);
+        // Before the songs go too, as no folder may count as emptied by a clear that stops half way.
+        for (const { id } of await this.memory.folders())
+          await this.memory.changeFolder(id, (stored) => stored && { ...stored, held: false });
         await clear();
       })
     );
+    this.device.refreshed();
+    await this.publish();
+  }
+
+  /**
+   * The person deleted every folder on this device, with every song ("Delete all songs"): `clear`
+   * removes them. As the Synced Songs do (songsCleared), the Account's folders come back rather than
+   * leave the Account: their records go, all but one of a folder the person had removed by itself,
+   * and the Account is read from the start again, which names them all.
+   */
+  async foldersCleared(clear: () => Promise<unknown>): Promise<void> {
+    await this.lock.run(async () => {
+      for (const { id } of await this.memory.folders())
+        await this.memory.changeFolder(id, (stored) =>
+          stored?.pending === 'remove' ? stored : undefined
+        );
+      const { session } = await this.memory.device();
+      if (session.kind !== 'signed-out') await this.readFromStart(session.profile.id);
+      await clear();
+    });
     this.device.refreshed();
     await this.publish();
   }
@@ -1641,19 +1666,7 @@ export class SyncEngine {
       // at the end what the read did not name. A catch-up cut off before starts again too, with
       // what it holds now.
       if (!answer.ok && answer.error.code === 'PLACE_FORGOTTEN' && position > 0) {
-        const songs = (await this.memory.songs()).filter((record) => record.account === profile);
-        const folders = (await this.memory.folders()).filter(
-          (record) => record.account === profile
-        );
-        await this.memory.changeAccount(profile, (stored) => ({
-          ...stored,
-          position: 0,
-          catchUp: {
-            songs: songs.map((record) => record.id),
-            folders: folders.map((record) => record.id),
-            links: stored.links.map((shared) => shared.song),
-          },
-        }));
+        await this.readFromStart(profile);
         reading = undefined;
         continue;
       }
@@ -1670,6 +1683,24 @@ export class SyncEngine {
       await this.advance(profile, page.next);
       if (!page.more) return this.finishCatchUp(profile);
     }
+  }
+
+  /**
+   * The next read of the Account's changes goes from the start and names everything it holds: noted
+   * with what the device has a record of now, which is settled at its end (finishCatchUp).
+   */
+  private async readFromStart(profile: ProfileId): Promise<void> {
+    const songs = (await this.memory.songs()).filter((record) => record.account === profile);
+    const folders = (await this.memory.folders()).filter((record) => record.account === profile);
+    await this.memory.changeAccount(profile, (stored) => ({
+      ...stored,
+      position: 0,
+      catchUp: {
+        songs: songs.map((record) => record.id),
+        folders: folders.map((record) => record.id),
+        links: stored.links.map((shared) => shared.song),
+      },
+    }));
   }
 
   /**

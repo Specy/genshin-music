@@ -645,6 +645,7 @@ describe('what the stores tell sync', () => {
                 return 'removed' as const
             }),
             songsCleared: vi.fn(async () => {}),
+            foldersCleared: vi.fn(async () => {}),
             folderSaved: vi.fn(async () => {}),
             folderRemoved: vi.fn(async () => {}),
         }
@@ -696,6 +697,13 @@ describe('what the stores tell sync', () => {
         const listener = listen()
         await songsStore._DANGEROUS_CLEAR_ALL_SONGS()
         expect(listener.songsCleared).toHaveBeenCalledTimes(1)
+    })
+
+    it('every folder deleted at once, which takes none off the Account', async () => {
+        const listener = listen()
+        await folderStore._DANGEROUS_CLEAR_ALL_FOLDERS()
+        expect(listener.foldersCleared).toHaveBeenCalledTimes(1)
+        expect(listener.folderRemoved).not.toHaveBeenCalled()
     })
 
     it('nothing at all once sync stops listening', async () => {

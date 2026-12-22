@@ -41,6 +41,8 @@ export interface SyncListener {
   ): Promise<'removed' | 'changed'>;
   /** Runs `clear`, which deletes every song on the device, and records it. */
   songsCleared(clear: () => Promise<unknown>): Promise<void>;
+  /** Runs `clear`, which deletes every folder on the device, and records it. */
+  foldersCleared(clear: () => Promise<unknown>): Promise<void>;
   folderSaved(id: string): Promise<void>;
   folderRemoved(id: string): Promise<void>;
 }
@@ -253,6 +255,14 @@ export const syncHooks = {
       (clearing) => clearing(),
       undefined
     );
+  },
+  /** The same for `clear`, the person's deletion of every folder on the device. */
+  clearingFolders: async (clear: () => Promise<unknown>): Promise<void> => {
+    if (listener === null) {
+      await clear();
+      return;
+    }
+    await listener.foldersCleared(clear);
   },
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),
   folderRemoved: (id: string) => tell((to) => to.folderRemoved(id)),

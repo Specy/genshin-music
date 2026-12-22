@@ -111,7 +111,7 @@ class FolderStore {
     this.sync();
   };
   _DANGEROUS_CLEAR_ALL_FOLDERS = async () => {
-    await _folderService._deleteAllFolders();
+    await syncHooks.clearingFolders(() => _folderService._deleteAllFolders());
     this.sync();
   };
 }
