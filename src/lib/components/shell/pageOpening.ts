@@ -51,13 +51,22 @@ function drawnChildren(parent: Element, levels: Set<Node>): HTMLElement[] {
   return [...parent.children].flatMap((child) => drawn(child, levels));
 }
 
+/**
+ * Whether `element` is a reading veil or holds one. Not `matches(':has(…)')`: Chrome before 105, Safari
+ * before 15.4 and Firefox before 121 throw on `:has()` in a script. The error page is a DefaultPage too,
+ * so it threw again as it opened, without end, and the tab stopped answering.
+ */
+function veiled(element: HTMLElement): boolean {
+  return (
+    element.classList.contains('reading-veil') || element.querySelector('.reading-veil') !== null
+  );
+}
+
 function drawn(element: Element, levels: Set<Node>): HTMLElement[] {
   if (!(element instanceof HTMLElement)) return [];
   const style = getComputedStyle(element);
   if (style.display === 'none' || style.position === 'fixed') return [];
-  if (style.display === 'contents' || element.matches('.reading-veil, :has(.reading-veil)')) {
-    return drawnChildren(element, levels);
-  }
+  if (style.display === 'contents' || veiled(element)) return drawnChildren(element, levels);
   const box = element.getBoundingClientRect();
   return box.width > 1 && box.height > 1 ? [element] : [];
 }

@@ -344,4 +344,22 @@ describe('where the page opening is played', () => {
 
         expect(played.map(({element}) => element.tagName)).toEqual(['HEADER', 'P'])
     })
+
+    it('opens the same page in a browser whose selectors have no `:has()`', () => {
+        // Chrome before 105, Safari before 15.4, Firefox before 121. Thrown here, the error page threw it
+        // again as it opened, and the tab stopped answering.
+        const asked = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+            if (selector.includes(':has(')) throw new DOMException(`'${selector}' is not a valid selector.`, 'SyntaxError')
+            return this.closest(selector) === this
+        })
+        try {
+            browserHistoryStore.hasSettledFirstNavigation = true
+            show(DefaultPage, {
+                children: snippet('<div><header>Title</header><article><div class="reading-veil"><p>Text</p></div></article></div>'),
+            })
+            expect(played.map(({element}) => element.tagName)).toEqual(['HEADER', 'P'])
+        } finally {
+            asked.mockRestore()
+        }
+    })
 })
