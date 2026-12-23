@@ -7,7 +7,6 @@
  * told why in their language (TextFault).
  */
 import {
-  claimsReservedWord,
   Description,
   handleReserved,
   OneLine,
@@ -18,18 +17,28 @@ import {
   readsAsAddress,
   readsAsOutside,
   refusedCharacter,
+  reservedInHandle,
+  reservedWordInName,
   ShownLine,
   TypedText,
 } from '@specy/specy-client/music';
 
-export { claimsReservedWord, handleReserved, readsAsAddress, readsAsOutside, refusedCharacter };
+export {
+  handleReserved,
+  readsAsAddress,
+  readsAsOutside,
+  refusedCharacter,
+  reservedInHandle,
+  reservedWordInName,
+};
+export type { ReservedInHandle } from '@specy/specy-client/music';
 
 /**
  * Why a schema of a typed text would refuse a text, the first reason in the order the schema reads
  * it: its length once trimmed (`empty`, `too-long`), then refusedCharacter (`character`),
- * readsAsAddress (`address`), readsAsOutside (`outside`) and claimsReservedWord (`claims`).
+ * readsAsAddress (`address`) and readsAsOutside (`outside`).
  */
-export type TextFault = 'empty' | 'too-long' | 'character' | 'address' | 'outside' | 'claims';
+export type TextFault = 'empty' | 'too-long' | 'character' | 'address' | 'outside';
 
 function lengthFault(text: string, max: number): TextFault | null {
   if (text.length < 1) return 'empty';
@@ -80,8 +89,11 @@ export function descriptionFault(text: string, max: number): TextFault | null {
   return plainTextFault(text, max) ?? 'outside';
 }
 
+/** Why a profile's own name alone is refused: it holds a reserved word (reservedWordInName). */
+export type NameFault = 'claims';
+
 /** A profile's own name, claiming no reserved word (OwnName). */
-export function ownNameFault(name: string, max: number): TextFault | null {
+export function ownNameFault(name: string, max: number): TextFault | NameFault | null {
   if (OwnName(max).safeParse(name).success) return null;
   return shownLineFault(name, max) ?? 'claims';
 }

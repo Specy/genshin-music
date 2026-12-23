@@ -1422,7 +1422,7 @@
     "text_address": "这里不能使用网址或电子邮件地址。请删除该地址。",
     "text_handle_mark": "请删除 @。在曲库中，@ 用于搜索作者。",
     "text_outside": "简介中不能包含链接、图片、标签或网址。请删除它们。",
-    "text_claims": "名称不能让人以为它属于应用或其工作人员。请换一个名称。",
+    "name_reserved": "名称不能包含“{{word}}”或类似拼写。",
     "text_check_unavailable": "现在无法发布，请稍后重试。",
     "profile_check_unavailable": "现在无法修改您的个人资料，请稍后重试。",
     "publishing_limit_reached": "您一天内发布的歌曲数量已达上限，{{wait}}可以再次发布。",
@@ -1432,6 +1432,9 @@
     "not_a_remix": "这首歌曲不是由其他歌曲改编的。",
     "handle_taken": "此用户名已被使用。",
     "handle_reserved": "此用户名不可用。",
+    "handle_reserved_inside": "用户名不能包含“{{word}}”或类似拼写。",
+    "handle_reserved_start": "用户名不能以“{{word}}”或类似拼写开头。",
+    "handle_reserved_whole": "“{{word}}”或类似拼写不能单独作为用户名。请再加些字符。",
     "handle_rules": "请使用 {{min}} 到 {{max}} 个小写英文字母（a–z）、数字或 _，并以字母开头。",
     "handle_changed_recently": "您可以在 {{date}} 再次更改用户名。"
   },

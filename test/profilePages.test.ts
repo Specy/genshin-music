@@ -656,8 +656,8 @@ describe('editing one\'s profile', () => {
         type(handleInput(), 'admln')
         type(description(), 'Hi\u{202E}there')
         expect(problems()).toEqual([
-            "Choose a name that doesn't look like an official name for the apps or their staff.",
-            'This handle is not available.',
+            'Names can\'t include "specy" or similar spellings.',
+            'Handles can\'t include "admin" or similar spellings.',
             "Remove any tabs or invisible characters, or retype the text.",
         ])
         expect(save().disabled).toBe(true)
@@ -674,7 +674,11 @@ describe('editing one\'s profile', () => {
         await vi.waitFor(() => expect(problems()).toEqual(['This handle is taken.']))
         expect(document.activeElement).toBe(handleInput())
         expect(handleInput()?.value).toBe('MiraLune')
+        // Said before it is sent, and by the service alone when its words are newer than the App's.
         type(handleInput(), 'admin')
+        expect(problems()).toEqual(['Handles can\'t include "admin" or similar spellings.'])
+        vi.spyOn(h.standIn.service.profile, 'update').mockResolvedValueOnce({ok: false, error: {code: 'HANDLE_RESERVED'}})
+        type(handleInput(), 'a_newer_word')
         save().click()
         await vi.waitFor(() => expect(problems()).toEqual(['This handle is not available.']))
         type(handleInput(), 'ana_new')

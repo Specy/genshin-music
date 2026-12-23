@@ -1430,7 +1430,7 @@
     "text_address": "Qui non si possono usare indirizzi web o email. Togli l'indirizzo.",
     "text_handle_mark": "Togli la @. Nella Libreria dei brani, la @ serve a cercare gli autori.",
     "text_outside": "Una descrizione non può contenere link, immagini, tag o indirizzi web. Toglili.",
-    "text_claims": "Un nome non può far pensare che appartenga alle app o al loro staff. Scegline un altro.",
+    "name_reserved": "Il nome non può contenere \"{{word}}\" o sue varianti.",
     "text_check_unavailable": "Al momento non è possibile pubblicare. Riprova più tardi.",
     "profile_check_unavailable": "Al momento non è possibile modificare il tuo profilo. Riprova più tardi.",
     "publishing_limit_reached": "Hai già pubblicato tutti i brani che puoi in un giorno. Potrai pubblicare di nuovo {{wait}}.",
@@ -1440,6 +1440,9 @@
     "not_a_remix": "Questo brano non è stato modificato a partire da un altro brano.",
     "handle_taken": "Questo nome utente è già in uso.",
     "handle_reserved": "Questo nome utente non è disponibile.",
+    "handle_reserved_inside": "Il nome utente non può contenere \"{{word}}\" o sue varianti.",
+    "handle_reserved_start": "Il nome utente non può iniziare con \"{{word}}\" o sue varianti.",
+    "handle_reserved_whole": "Se usi \"{{word}}\" o una sua variante, aggiungi altri caratteri al nome utente.",
     "handle_rules": "Usa da {{min}} a {{max}} lettere minuscole (a–z), numeri o _, iniziando con una lettera.",
     "handle_changed_recently": "Potrai cambiare di nuovo il tuo nome utente il {{date}}."
   },

@@ -2092,15 +2092,15 @@ export class SyncEngine {
 
   /**
    * The Account's song `id`, which holds `version` as far as is known: fetched, and taken as
-   * fetchedEffect says. An error this build does not know holds back that song alone, as one whose
-   * file does not read (notRead). Answers whether the Account holds the song.
+   * fetchedEffect says. A file the service has lost, and an error this build does not know, hold back
+   * that song alone, as one whose file does not read (notRead). Answers whether the Account holds the song.
    */
   private async fetchHeld(profile: ProfileId, id: string, version: SongVersion): Promise<boolean> {
     this.called = true;
     const got = await this.service.songs.get({ id });
     if (got.ok) await this.fetched(profile, id, got.value);
-    else if (got.error.code === 'INPUT_REFUSED') {
-      console.error('sync: the service would not give a song', id);
+    else if (got.error.code === 'SONG_FILE_MISSING' || got.error.code === 'INPUT_REFUSED') {
+      console.error('sync: the service would not give a song', id, got.error.code);
       await this.notRead(profile, id, version, true);
     } else if (got.error.code === 'SONG_NOT_FOUND') return false;
     else throw new PassStopped(got.error);

@@ -146,6 +146,8 @@ type SyncCode =
   | 'ACCOUNT_REFUSED'
   | 'RETURN_NOT_ALLOWED'
   | 'SONG_NOT_FOUND'
+  /** The service holds the song and has lost its file: every other song still syncs. */
+  | 'SONG_FILE_MISSING'
   | 'VERSION_MOVED_ON'
   | 'FILE_TOO_LARGE'
   | 'NOT_A_SONG'
@@ -203,7 +205,9 @@ export interface MusicService {
         Signed | 'VERSION_MOVED_ON' | 'FILE_TOO_LARGE' | 'NOT_A_SONG' | 'ALLOWANCE_FULL'
       >
     >;
-    get(input: { readonly id: SongId }): Promise<Answer<AccountVersion, Signed | 'SONG_NOT_FOUND'>>;
+    get(input: {
+      readonly id: SongId;
+    }): Promise<Answer<AccountVersion, Signed | 'SONG_NOT_FOUND' | 'SONG_FILE_MISSING'>>;
     delete(input: {
       readonly id: SongId;
       readonly startedFrom: SongVersion;
@@ -227,7 +231,12 @@ export interface MusicService {
     list(): Promise<Answer<{ readonly songs: readonly DeletedSong[] }, Signed>>;
     get(input: {
       readonly id: SongId;
-    }): Promise<Answer<SongFileAnswer & { readonly keptUntil: Date }, Signed | 'SONG_NOT_FOUND'>>;
+    }): Promise<
+      Answer<
+        SongFileAnswer & { readonly keptUntil: Date },
+        Signed | 'SONG_NOT_FOUND' | 'SONG_FILE_MISSING'
+      >
+    >;
     restore(input: {
       readonly id: SongId;
     }): Promise<

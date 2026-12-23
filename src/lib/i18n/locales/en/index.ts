@@ -1766,9 +1766,10 @@ export const i18n_en = {
     text_handle_mark: 'Remove the @. In the Song Library, @ is used to search for authors.',
     // A song's description holding a link, a picture, an HTML tag or a web address.
     text_outside: 'Remove any links, images, HTML tags or web addresses.',
-    // A profile's name that reads as Specy's, an app's or their staff's, such as "Specy Team" or "Admin".
-    text_claims:
-      "Choose a name that doesn't look like an official name for the apps or their staff.",
+    // Under a profile's name that holds a word nobody may use, since it reads as an official name of the
+    // apps or their staff. word is that word, always in Latin letters, such as "admin" or "team". The
+    // name can hold it spelled another way, such as "4dmin".
+    name_reserved: 'Names can\'t include "{{word}}" or similar spellings.',
     // The check of a text did not answer; it can stay so until the next day, so these promise no time.
     text_check_unavailable: "Couldn't check the song text. Try again later.",
     profile_check_unavailable: "Couldn't check your profile text. Try again later.",
@@ -1781,6 +1782,13 @@ export const i18n_en = {
     // A handle is the unique @name of a profile in the Song Library.
     handle_taken: 'This handle is taken.',
     handle_reserved: 'This handle is not available.',
+    // The three say which word makes a handle unavailable, word as in name_reserved: one of the words the
+    // handle is made of (mod_team), its start (officially), or the whole handle (library, while
+    // library_fan is fine).
+    handle_reserved_inside: 'Handles can\'t include "{{word}}" or similar spellings.',
+    handle_reserved_start: 'Handles can\'t start with "{{word}}" or similar spellings.',
+    handle_reserved_whole:
+      'Handles can\'t be just "{{word}}" or a similar spelling. Add more characters.',
     handle_rules:
       'Use {{min}} to {{max}} characters: lowercase letters (a–z), digits and underscores. Start with a letter.',
     // date is a date, already written in the language of the page.

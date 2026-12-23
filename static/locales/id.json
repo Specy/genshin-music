@@ -1422,7 +1422,7 @@
     "text_address": "Alamat web dan email tidak boleh dipakai di sini. Hapus alamatnya.",
     "text_handle_mark": "Hapus tanda @. Di Perpustakaan Lagu, @ dipakai untuk mencari pembuat lagu.",
     "text_outside": "Deskripsi tidak boleh berisi tautan, gambar, tag, atau alamat web. Hapus semuanya.",
-    "text_claims": "Nama tidak boleh terkesan milik aplikasi ini atau timnya. Pilih nama lain.",
+    "name_reserved": "Nama tidak boleh mengandung \"{{word}}\" atau ejaan yang mirip.",
     "text_check_unavailable": "Penerbitan sedang tidak tersedia. Coba lagi nanti.",
     "profile_check_unavailable": "Profil Anda tidak bisa diubah saat ini. Coba lagi nanti.",
     "publishing_limit_reached": "Anda sudah menerbitkan lagu sebanyak yang diizinkan dalam satu hari. Anda bisa menerbitkan lagi {{wait}}.",
@@ -1432,6 +1432,9 @@
     "not_a_remix": "Lagu ini tidak disunting dari lagu lain.",
     "handle_taken": "Nama pengguna ini sudah dipakai.",
     "handle_reserved": "Nama pengguna ini tidak tersedia.",
+    "handle_reserved_inside": "Nama pengguna tidak boleh mengandung \"{{word}}\" atau ejaan yang mirip.",
+    "handle_reserved_start": "Nama pengguna tidak boleh diawali \"{{word}}\" atau ejaan yang mirip.",
+    "handle_reserved_whole": "Jika nama pengguna hanya berisi \"{{word}}\" atau ejaan yang mirip, tambahkan karakter lain.",
     "handle_rules": "Gunakan {{min}} sampai {{max}} huruf kecil (a–z), angka, atau _, diawali dengan huruf.",
     "handle_changed_recently": "Anda bisa mengganti nama pengguna lagi pada {{date}}."
   },

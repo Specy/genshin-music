@@ -1430,7 +1430,7 @@
     "text_address": "Aquí no se pueden usar direcciones web ni de correo. Quita la dirección.",
     "text_handle_mark": "Quita la @. En la Biblioteca de canciones, la @ sirve para buscar autores.",
     "text_outside": "Una descripción no puede tener enlaces, imágenes, etiquetas ni direcciones web. Quítalos.",
-    "text_claims": "Un nombre no puede dar a entender que pertenece a las apps o a su equipo. Elige otro.",
+    "name_reserved": "Los nombres no pueden incluir «{{word}}» ni sus variantes.",
     "text_check_unavailable": "No se puede publicar ahora mismo. Inténtalo de nuevo más tarde.",
     "profile_check_unavailable": "Tu perfil no se puede cambiar ahora mismo. Inténtalo de nuevo más tarde.",
     "publishing_limit_reached": "Ya has publicado todas las canciones que puedes en un día. Podrás publicar de nuevo {{wait}}.",
@@ -1440,6 +1440,9 @@
     "not_a_remix": "Esta canción no se editó a partir de otra canción.",
     "handle_taken": "Este nombre de usuario ya está en uso.",
     "handle_reserved": "Este nombre de usuario no está disponible.",
+    "handle_reserved_inside": "El nombre de usuario no puede incluir «{{word}}» ni sus variantes.",
+    "handle_reserved_start": "El nombre de usuario no puede empezar por «{{word}}» ni por sus variantes.",
+    "handle_reserved_whole": "Si tu nombre de usuario es solo «{{word}}» o una variante, añade algún carácter más.",
     "handle_rules": "Usa de {{min}} a {{max}} letras minúsculas (a–z), números o _, empezando por una letra.",
     "handle_changed_recently": "Podrás volver a cambiar tu nombre de usuario el {{date}}."
   },

@@ -21,7 +21,14 @@ import {
   type ProfilePicture,
 } from './contract';
 import { HANDLE_RULES_MESSAGE, messageOf, musicText, textFaultText } from './messages';
-import { descriptionFault, handleReserved, ownNameFault, type TextFault } from './text';
+import {
+  descriptionFault,
+  ownNameFault,
+  reservedInHandle,
+  reservedWordInName,
+  type ReservedInHandle,
+  type TextFault,
+} from './text';
 
 interface LinkSite {
   /** What comes before the name in the address, shown beside the name's input. */
@@ -134,14 +141,14 @@ export function canAddLink(form: ProfileForm): boolean {
 export type ProfileProblem =
   | {
       readonly field: 'name';
-      readonly kind:
-        | Extract<TextFault, 'too-long' | 'character' | 'address' | 'claims'>
-        | 'refused';
+      readonly kind: Extract<TextFault, 'too-long' | 'character' | 'address'> | 'refused';
     }
-  | {
-      readonly field: 'handle';
-      readonly kind: 'rules' | 'taken' | 'reserved';
-    }
+  /** The name holds a word that claims an office, or a name of the apps: `word`, as the rules write it. */
+  | { readonly field: 'name'; readonly kind: 'claims'; readonly word: string }
+  | { readonly field: 'handle'; readonly kind: 'rules' }
+  | { readonly field: 'handle'; readonly kind: 'taken' }
+  /** Nobody may take the handle; `why` is null when only the service says so. */
+  | { readonly field: 'handle'; readonly kind: 'reserved'; readonly why: ReservedInHandle | null }
   | { readonly field: 'handle'; readonly kind: 'changed-recently'; readonly changeAfter: Date }
   | {
       readonly field: 'description';
@@ -158,21 +165,18 @@ export type ProfileProblem =
 export function formProblems(form: ProfileForm): ProfileProblem[] {
   const problems: ProfileProblem[] = [];
   const name = form.name.trim() === '' ? null : ownNameFault(form.name, PROFILE_NAME_MAX);
-  if (name !== null && name !== 'empty' && name !== 'outside')
+  if (name === 'claims')
+    problems.push({ field: 'name', kind: name, word: reservedWordInName(form.name) ?? '' });
+  else if (name !== null && name !== 'empty' && name !== 'outside')
     problems.push({ field: 'name', kind: name });
   const handle = handleOf(form.handle);
+  const reserved = reservedInHandle(handle);
   if (handle !== '' && !HANDLE_PATTERN.test(handle))
     problems.push({ field: 'handle', kind: 'rules' });
-  else if (handle !== '' && handleReserved(handle))
-    problems.push({ field: 'handle', kind: 'reserved' });
+  else if (reserved !== null) problems.push({ field: 'handle', kind: 'reserved', why: reserved });
   const typed = descriptionOf(form.description);
   const description = typed === '' ? null : descriptionFault(typed, PROFILE_DESCRIPTION_MAX);
-  if (
-    description !== null &&
-    description !== 'empty' &&
-    description !== 'address' &&
-    description !== 'claims'
-  )
+  if (description !== null && description !== 'empty' && description !== 'address')
     problems.push({ field: 'description', kind: description });
   for (const [index, link] of form.links.entries()) {
     const name = linkNameOf(link.name);
@@ -230,7 +234,7 @@ export function refusalProblems(error: MusicError): ProfileProblem[] | null {
     case 'HANDLE_TAKEN':
       return [{ field: 'handle', kind: 'taken' }];
     case 'HANDLE_RESERVED':
-      return [{ field: 'handle', kind: 'reserved' }];
+      return [{ field: 'handle', kind: 'reserved', why: null }];
     case 'HANDLE_CHANGED_RECENTLY':
       return [{ field: 'handle', kind: 'changed-recently', changeAfter: error.changeAfter }];
     default:
@@ -244,6 +248,8 @@ export function problemText(problem: ProfileProblem, locale?: string): string {
     case 'name':
       if (problem.kind === 'too-long') return t('profile:name_too_long', { max: PROFILE_NAME_MAX });
       if (problem.kind === 'refused') return musicText({ key: 'profile_text_refused' });
+      if (problem.kind === 'claims')
+        return musicText({ key: 'name_reserved', values: { word: problem.word } });
       return textFaultText(problem.kind);
     case 'handle':
       if (problem.kind === 'changed-recently')
@@ -254,7 +260,12 @@ export function problemText(problem: ProfileProblem, locale?: string): string {
           ) ?? { key: 'no_answer' }
         );
       if (problem.kind === 'rules') return musicText(HANDLE_RULES_MESSAGE);
-      return musicText({ key: problem.kind === 'taken' ? 'handle_taken' : 'handle_reserved' });
+      if (problem.kind === 'taken') return musicText({ key: 'handle_taken' });
+      if (problem.why === null) return musicText({ key: 'handle_reserved' });
+      return musicText({
+        key: `handle_reserved_${problem.why.where}`,
+        values: { word: problem.why.word },
+      });
     case 'description':
       if (problem.kind === 'too-long')
         return t('profile:description_too_long', { max: PROFILE_DESCRIPTION_MAX });

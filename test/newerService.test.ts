@@ -100,16 +100,18 @@ describe('an error this build does not know', () => {
     })
 
     describe('to getting a song', () => {
-        // As the service answers for a file it has lost, by a code later than this build.
+        // As the service answers for a file it has lost.
         const missing = () => declared('SONG_FILE_MISSING', undefined, 500)
+        // And by a code later than this build.
+        const unknown = () => declared('SONG_ASLEEP', undefined, 500)
 
-        it('holds back that song alone, asked for less and less often, until it is given', async () => {
+        it.each([['a lost file', missing], ['an unknown code', unknown]])('holds back that song alone, asked for less and less often, until it is given: %s', async (_name, refused) => {
             const {a, b, standIn, newer, pass} = await twoDevices()
             await b.add('mine')
             await b.engine.syncNow()
             for (const id of ['s1', 's2']) await a.add(id)
             await a.engine.syncNow()
-            newer.instead = (path, id) => path === 'songs/get' && id === 's1' ? missing() : null
+            newer.instead = (path, id) => path === 'songs/get' && id === 's1' ? refused() : null
             await b.engine.syncNow()
             await b.edit('mine', 99)
             await b.add('new')

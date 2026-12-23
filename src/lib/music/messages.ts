@@ -38,6 +38,7 @@ const NO_VALUES = {
   min: '',
   date: '',
   wait: '',
+  word: '',
 } as const satisfies Readonly<Record<string, ''>>;
 
 export type MusicMessageValue = keyof typeof NO_VALUES;
@@ -101,6 +102,7 @@ export function messageOf(error: MusicError, context: MessageContext = {}): Musi
   switch (error.code) {
     case 'VERSION_MOVED_ON':
     case 'SONG_NOT_FOUND':
+    case 'SONG_FILE_MISSING':
     case 'PLACE_FORGOTTEN':
     case 'NOTICE_NOT_FOUND':
     case 'CURSOR_NOT_VALID':
@@ -233,15 +235,12 @@ export const HANDLE_RULES_MESSAGE: MusicMessage = {
 };
 
 /** Why the Contract's rules of text refuse a text the App checks itself (./text.ts), beside its length. */
-export type TextRuleFault =
-  | Extract<TextFault, 'character' | 'address' | 'outside' | 'claims'>
-  | TitleFault;
+export type TextRuleFault = Extract<TextFault, 'character' | 'address' | 'outside'> | TitleFault;
 
 const TEXT_FAULTS = {
   character: 'text_character',
   address: 'text_address',
   outside: 'text_outside',
-  claims: 'text_claims',
   'handle-mark': 'text_handle_mark',
 } as const satisfies Readonly<Record<TextRuleFault, MusicMessageKey>>;
 

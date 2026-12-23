@@ -49,7 +49,6 @@ import type {
   SongVersions,
   SongVersionsInput,
 } from './contract';
-import type { RightsConfirmation } from './library/rightsWording';
 
 /** What a call that needs a sign-in can end with besides. */
 type Signed = 'SIGNED_OUT' | 'ACCOUNT_REFUSED';
@@ -61,9 +60,6 @@ type Signed = 'SIGNED_OUT' | 'ACCOUNT_REFUSED';
 export type Answer<T, C extends MusicErrorCode = never> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: Extract<MusicError, { readonly code: C | AnyCall }> };
-
-/** A publishing with what the person confirmed; the service refuses one without it. */
-type Confirmed<Input> = Input & { readonly rights: RightsConfirmation };
 
 /** Why a publishing, first or again, is refused; in each, nothing changed. */
 export type PublishingRefusal =
@@ -104,9 +100,9 @@ export interface MusicAppService extends MusicService {
       signal?: AbortSignal
     ): Promise<Answer<{ readonly challenge: ReaderChallenge }, 'WORK_NOT_OFFERED'>>;
     /** A first publishing, public at once; it gives the profile a handle and makes it public. */
-    publish(input: Confirmed<PublishInput>): Promise<Answer<Published, Signed | PublishingRefusal>>;
+    publish(input: PublishInput): Promise<Answer<Published, Signed | PublishingRefusal>>;
     publishAgain(
-      input: Confirmed<PublishAgainInput>
+      input: PublishAgainInput
     ): Promise<
       Answer<
         Published,

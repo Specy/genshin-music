@@ -1422,7 +1422,7 @@
     "text_address": "這裡不能使用網址或電子郵件地址。請刪除該地址。",
     "text_handle_mark": "請刪除 @。在曲庫中，@ 用來搜尋作者。",
     "text_outside": "簡介中不能包含連結、圖片、標籤或網址。請刪除它們。",
-    "text_claims": "名稱不能讓人以為它屬於應用程式或其工作人員。請選擇其他名稱。",
+    "name_reserved": "名稱不能包含「{{word}}」或類似拼法。",
     "text_check_unavailable": "現在無法發布，請稍後再試。",
     "profile_check_unavailable": "現在無法修改您的個人檔案，請稍後再試。",
     "publishing_limit_reached": "您一天內發布的歌曲數量已達上限，{{wait}}可以再次發布。",
@@ -1432,6 +1432,9 @@
     "not_a_remix": "這首歌曲不是由其他歌曲改編的。",
     "handle_taken": "此使用者名稱已被使用。",
     "handle_reserved": "此使用者名稱無法使用。",
+    "handle_reserved_inside": "使用者名稱不能包含「{{word}}」或類似拼法。",
+    "handle_reserved_start": "使用者名稱不能以「{{word}}」或類似拼法開頭。",
+    "handle_reserved_whole": "「{{word}}」或類似拼法不能單獨作為使用者名稱。請再加些字元。",
     "handle_rules": "請使用 {{min}} 到 {{max}} 個小寫英文字母（a–z）、數字或 _，並以字母開頭。",
     "handle_changed_recently": "您可以在 {{date}} 再次變更使用者名稱。"
   },

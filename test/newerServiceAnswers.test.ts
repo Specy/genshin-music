@@ -116,7 +116,7 @@ describe("sync's changes", () => {
         await a.engine.syncNow()
         await b.engine.syncNow()
         expect(await b.names()).toEqual(['gone', 's1', 's2', 's3'])
-        // One song is no longer in the Account, and the service no longer says so: only that may go.
+        // One song is no longer in the Account, and the service no longer says so: only that may leave sync.
         Object.assign(newer, {limit, forget: true})
         const kinds = new Map([['s1', 'song-locked'], ['s3', 'song-moved']])
         newer.rewrite = (page) => ({
@@ -127,7 +127,10 @@ describe("sync's changes", () => {
         })
         later(60_000)
         await b.engine.syncNow()
-        expect(await b.names()).toEqual(['s1', 's2', 's3'])
+        // It stays on the device, as a Local Song (rules.ts, unnamedSongEffect).
+        expect(await b.names()).toEqual(['gone', 's1', 's2', 's3'])
+        expect(await b.memory.song('gone')).toBeUndefined()
+        for (const id of ['s1', 's2', 's3']) expect(await b.memory.song(id), id).toBeDefined()
         expect((await b.memory.account(PROFILE.id)).catchUp).toBeNull()
         expect(b.engine.state.activity).toMatchObject({offline: false, retryAt: null})
         // And sync goes on after it.
@@ -135,7 +138,7 @@ describe("sync's changes", () => {
         await a.add('s4')
         await a.engine.syncNow()
         await b.engine.syncNow()
-        expect(await b.names()).toEqual(['s1', 's2', 's3', 's4'])
+        expect(await b.names()).toEqual(['gone', 's1', 's2', 's3', 's4'])
     })
 })
 

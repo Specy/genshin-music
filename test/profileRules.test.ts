@@ -137,18 +137,25 @@ describe('the change sent', () => {
     })
 
     it('refuses first, under its field, what the Contract\'s rules of text refuse, saying what to change', () => {
-        for (const name of ['Specy (Official Team)', 'ADMlN', 'ModTeam', 's p e c y', 'Sky Music fan'])
-            expect(formProblems(formWith({name})), name).toEqual([{field: 'name', kind: 'claims'}])
+        for (const [name, word] of [['Specy (Official Team)', 'specy'], ['ADMlN', 'admin'], ['ModTeam', 'mod'], ['s p e c y', 'specy'], ['Sky Music fan', 'skymusic']] as const)
+            expect(formProblems(formWith({name})), name).toEqual([{field: 'name', kind: 'claims', word}])
         for (const name of ['Dev Patel', 'Mr.Children', 'Ana \u{1F468}\u{200D}\u{1F469}'])
             expect(formProblems(formWith({name})), name).toEqual([])
         for (const name of ['Ana\tLima', 'Ana\u{200B}', 'Ana\u{202E}', 'Ana \u{1F3B5}'.slice(0, -1)])
             expect(formProblems(formWith({name})), name).toEqual([{field: 'name', kind: 'character'}])
         expect(formProblems(formWith({name: 'Ana www.ana.com'}))).toEqual([{field: 'name', kind: 'address'}])
-        for (const handle of ['admln', 'mod_team', 'sky_music_team', 'specyfan'])
-            expect(formProblems(formWith({handle})), handle).toEqual([{field: 'handle', kind: 'reserved'}])
+        for (const [handle, says] of [
+            ['admln', 'Handles can\'t include "admin" or similar spellings.'],
+            ['mod_team', 'Handles can\'t include "mod" or similar spellings.'],
+            ['specyfan', 'Handles can\'t include "specy" or similar spellings.'],
+            ['officially', 'Handles can\'t start with "official" or similar spellings.'],
+            ['library', 'Handles can\'t be just "library" or a similar spelling. Add more characters.'],
+        ] as const)
+            expect(formProblems(formWith({handle})).map(problem => problemText(problem)), handle).toEqual([says])
+        expect(formProblems(formWith({handle: 'library_fan'}))).toEqual([])
         expect(formProblems(formWith({description: 'Hi\u{202E}there'}))).toEqual([{field: 'description', kind: 'character'}])
         expect(formProblems(formWith({description: 'Line one\nLine two'}))).toEqual([])
-        expect(problemText({field: 'name', kind: 'claims'})).toBe("Choose a name that doesn't look like an official name for the apps or their staff.")
+        expect(problemText({field: 'name', kind: 'claims', word: 'admin'})).toBe('Names can\'t include "admin" or similar spellings.')
         expect(problemText({field: 'name', kind: 'character'})).toContain('Remove any tabs or invisible characters')
         expect(problemText({field: 'name', kind: 'address'})).toBe("Remove any web or email addresses.")
         expect(problemText({field: 'description', kind: 'character'})).toContain('Remove any tabs')
@@ -162,13 +169,13 @@ describe('the change sent', () => {
         ])
         expect(refusalProblems({code: 'TEXT_CHECK_UNAVAILABLE'})).toEqual([{field: 'save', kind: 'check-unavailable'}])
         expect(refusalProblems({code: 'HANDLE_TAKEN'})).toEqual([{field: 'handle', kind: 'taken'}])
-        expect(refusalProblems({code: 'HANDLE_RESERVED'})).toEqual([{field: 'handle', kind: 'reserved'}])
+        expect(refusalProblems({code: 'HANDLE_RESERVED'})).toEqual([{field: 'handle', kind: 'reserved', why: null}])
         expect(refusalProblems({code: 'HANDLE_CHANGED_RECENTLY', changeAfter})).toEqual([{field: 'handle', kind: 'changed-recently', changeAfter}])
         expect(refusalProblems({code: 'NO_ANSWER'})).toBeNull()
         expect(refusalProblems({code: 'RATE_LIMITED', retryAfterSeconds: 5})).toBeNull()
 
         expect(problemText({field: 'handle', kind: 'taken'})).toBe('This handle is taken.')
-        expect(problemText({field: 'handle', kind: 'reserved'})).toBe('This handle is not available.')
+        expect(problemText({field: 'handle', kind: 'reserved', why: null})).toBe('This handle is not available.')
         expect(problemText({field: 'handle', kind: 'rules'})).toBe('Use 3 to 20 characters: lowercase letters (a–z), digits and underscores. Start with a letter.')
         expect(problemText({field: 'handle', kind: 'changed-recently', changeAfter}, 'en')).toBe('You can change your handle again on December 12, 2026.')
         expect(problemText({field: 'name', kind: 'refused'})).toBe("This profile text couldn't be published. Change it and try again.")

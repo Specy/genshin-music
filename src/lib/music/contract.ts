@@ -151,7 +151,7 @@ export type PublishInput = Of<typeof Contract.PublishInput>;
  */
 export type PublishAgainInput = Of<typeof Contract.PublishAgainInput>;
 /** What a person types when publishing, first or again. */
-export type PublishedText = Omit<PublishInput, 'file'>;
+export type PublishedText = Omit<PublishInput, 'file' | 'rights'>;
 
 export type CheckedTextField = Of<typeof Contract.CheckedTextField>;
 export type PublishedFacts = Of<typeof Contract.PublishedFacts>;
