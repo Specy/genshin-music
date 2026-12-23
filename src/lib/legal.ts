@@ -38,7 +38,7 @@ export function hubOriginFor({
   if (musicServiceOrigin !== '') {
     try {
       const { hostname } = new URL(musicServiceOrigin);
-      if (hostname === 'beta.music-api.specy.app' || hostname.startsWith('beta.')) {
+      if (hostname === 'beta.nightchime-api.specy.app' || hostname.startsWith('beta.')) {
         return BETA_HUB_ORIGIN;
       }
       if (hostname === 'localhost' || hostname.endsWith('.localhost')) {

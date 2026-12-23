@@ -10,7 +10,12 @@ const PUBLIC_SONGS = `/public/songs/list?data=${encodeURIComponent(JSON.stringif
 
 export const SERVERS = [
   { name: 'Accounts', origin: 'https://accounts.specy.app', path: '/sign-in', status: 200 },
-  { name: 'Music service', origin: 'https://music-api.specy.app', path: PUBLIC_SONGS, status: 200 },
+  {
+    name: 'Music service',
+    origin: 'https://nightchime-api.specy.app',
+    path: PUBLIC_SONGS,
+    status: 200,
+  },
   {
     // A preflight from no App's address, which the Collector refuses whether collection is on or off.
     name: 'Collector',

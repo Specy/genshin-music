@@ -38,7 +38,7 @@ describe('the health check of the production servers', () => {
   it('asks only the servers the Apps call, over https', () => {
     expect(SERVERS.map(({ origin }) => origin)).toEqual([
       'https://accounts.specy.app',
-      'https://music-api.specy.app',
+      'https://nightchime-api.specy.app',
       'https://collector.specy.app',
       'https://feedback.specy.app',
     ]);

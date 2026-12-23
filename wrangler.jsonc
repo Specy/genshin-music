@@ -33,7 +33,7 @@
 // Locally the development server and `wrangler dev` stand a bucket in, which starts empty.
 //
 // Locally (`pnpm run dev:*`, `pnpm run preview:*`) MUSIC is the local music Worker by default:
-// "specy-music" is its name in specy-services, and Wrangler's registry of the Workers running on
+// "specy-nightchime" is its name in specy-services, and Wrangler's registry of the Workers running on
 // this machine connects the binding to the one its `pnpm start` runs. With --music=beta
 // (scripts/musicService.js) the development server and the preview use the *-local-beta
 // environments below instead, whose binding reaches Beta's music Worker at Cloudflare (remote);
@@ -49,7 +49,7 @@
   "observability": { "enabled": true, "logs": { "enabled": true } },
   "assets": { "binding": "ASSETS", "directory": ".svelte-kit/cloudflare" },
   "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews-local" }],
-  "services": [{ "binding": "MUSIC", "service": "specy-music", "entrypoint": "AppPages" }],
+  "services": [{ "binding": "MUSIC", "service": "specy-nightchime", "entrypoint": "AppPages" }],
   "env": {
     // Production's two Workers. The Cloudflare Pages projects that served the Apps before them are
     // called genshin-music-nightly and sky-music-nightly, and stay as the way back.
@@ -58,28 +58,32 @@
       "main": "build/workers/genshinMusic/cloudflare/_worker.js",
       "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
       "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews" }],
-      "services": [{ "binding": "MUSIC", "service": "specy-music", "entrypoint": "AppPages" }],
+      "services": [{ "binding": "MUSIC", "service": "specy-nightchime", "entrypoint": "AppPages" }],
     },
     "sky": {
       "name": "sky-music",
       "main": "build/workers/skyMusic/cloudflare/_worker.js",
       "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
       "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews" }],
-      "services": [{ "binding": "MUSIC", "service": "specy-music", "entrypoint": "AppPages" }],
+      "services": [{ "binding": "MUSIC", "service": "specy-nightchime", "entrypoint": "AppPages" }],
     },
     "genshin-beta": {
       "name": "beta-genshin-music-nightly",
       "main": "build/workers/genshinMusic/cloudflare/_worker.js",
       "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
       "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews-beta" }],
-      "services": [{ "binding": "MUSIC", "service": "specy-music-beta", "entrypoint": "AppPages" }],
+      "services": [
+        { "binding": "MUSIC", "service": "specy-nightchime-beta", "entrypoint": "AppPages" },
+      ],
     },
     "sky-beta": {
       "name": "beta-sky-music-nightly",
       "main": "build/workers/skyMusic/cloudflare/_worker.js",
       "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
       "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews-beta" }],
-      "services": [{ "binding": "MUSIC", "service": "specy-music-beta", "entrypoint": "AppPages" }],
+      "services": [
+        { "binding": "MUSIC", "service": "specy-nightchime-beta", "entrypoint": "AppPages" },
+      ],
     },
     // For a local run against Beta's music service (--music=beta): the development server's
     // binding (svelte.config.js), and each game's preview. Never deployed.
@@ -89,7 +93,7 @@
       "services": [
         {
           "binding": "MUSIC",
-          "service": "specy-music-beta",
+          "service": "specy-nightchime-beta",
           "entrypoint": "AppPages",
           "remote": true,
         },
@@ -103,7 +107,7 @@
       "services": [
         {
           "binding": "MUSIC",
-          "service": "specy-music-beta",
+          "service": "specy-nightchime-beta",
           "entrypoint": "AppPages",
           "remote": true,
         },
@@ -117,7 +121,7 @@
       "services": [
         {
           "binding": "MUSIC",
-          "service": "specy-music-beta",
+          "service": "specy-nightchime-beta",
           "entrypoint": "AppPages",
           "remote": true,
         },
@@ -135,7 +139,7 @@
       "workers_dev": true,
       "preview_urls": false,
       "services": [
-        { "binding": "MUSIC", "service": "specy-music-experiment", "entrypoint": "AppPages" },
+        { "binding": "MUSIC", "service": "specy-nightchime-experiment", "entrypoint": "AppPages" },
       ],
     },
     "genshin-experiment": {
@@ -145,7 +149,7 @@
       "workers_dev": true,
       "preview_urls": false,
       "services": [
-        { "binding": "MUSIC", "service": "specy-music-experiment", "entrypoint": "AppPages" },
+        { "binding": "MUSIC", "service": "specy-nightchime-experiment", "entrypoint": "AppPages" },
       ],
     },
     // build:all-no-root: both Apps under their base paths, from build/ as it is.
@@ -154,7 +158,9 @@
       "main": "build/workers/single-domain.js",
       "assets": { "binding": "ASSETS", "directory": "build" },
       "r2_buckets": [{ "binding": "PREVIEWS", "bucket_name": "specy-link-previews-beta" }],
-      "services": [{ "binding": "MUSIC", "service": "specy-music-beta", "entrypoint": "AppPages" }],
+      "services": [
+        { "binding": "MUSIC", "service": "specy-nightchime-beta", "entrypoint": "AppPages" },
+      ],
     },
     // The same Workers for a build with no music service: no MUSIC binding.
     "genshin-off": {

@@ -1,6 +1,6 @@
 const serviceOrigin: unknown = import.meta.env.PUBLIC_MUSIC_SERVICE_ORIGIN;
 /**
- * The music App Service's origin, such as https://music-api.specy.app: the build's
+ * The music App Service's origin, such as https://nightchime-api.specy.app: the build's
  * PUBLIC_MUSIC_SERVICE_ORIGIN, which the deploy workflows set from the repository's variables
  * (MUSIC_SERVICE_ORIGIN for production, MUSIC_SERVICE_ORIGIN_BETA for the betas). Empty in every
  * build without it: then the music switch is off (src/lib/music/switch.svelte.ts), no sync runs and
@@ -22,9 +22,9 @@ const isLocalDev =
  * The origin of the Platform the music App Service signs in with (accounts.specy.app), where the
  * Account's settings are: the build's PUBLIC_ACCOUNTS_ORIGIN where it is set, and otherwise the
  * Platform beside the music service, as specy-services places them, each environment's servers
- * under one name with `music-api` and `accounts` swapped: https://music-api.specy.app has
- * https://accounts.specy.app, https://beta.music-api.specy.app has https://beta.accounts.specy.app,
- * and a local http://music-api.specy.localhost:86n1 has http://accounts.specy.localhost:88n1. When
+ * under one name with `nightchime-api` and `accounts` swapped: https://nightchime-api.specy.app has
+ * https://accounts.specy.app, https://beta.nightchime-api.specy.app has https://beta.accounts.specy.app,
+ * and a local http://nightchime-api.specy.localhost:86n1 has http://accounts.specy.localhost:88n1. When
  * no music service is set, Beta builds fall back to Beta's Platform, local dev falls back to the
  * local Platform, and production/tests fall back to production's Platform.
  */
@@ -48,7 +48,7 @@ export function accountsOriginBeside(serviceOrigin: string): string {
     return PRODUCTION_ACCOUNTS_ORIGIN;
   }
   const labels = service.hostname.split('.');
-  const at = labels.indexOf('music-api');
+  const at = labels.indexOf('nightchime-api');
   if (at === -1) return PRODUCTION_ACCOUNTS_ORIGIN;
   labels[at] = 'accounts';
   const accounts = new URL(service.origin);

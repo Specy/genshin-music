@@ -5,7 +5,7 @@ import { EXPERIMENT, experimentBuildEnv, experimentProblem } from '../scripts/ex
 
 describe('the experiment environment', () => {
   it('puts each App, the music service and the Collector on the experiment account\'s workers.dev subdomain', () => {
-    expect(EXPERIMENT.musicOrigin).toBe('https://specy-music-experiment.local-579.workers.dev');
+    expect(EXPERIMENT.musicOrigin).toBe('https://specy-nightchime-experiment.local-579.workers.dev');
     expect(EXPERIMENT.collectorOrigin).toBe('https://specy-collector-experiment.local-579.workers.dev');
     expect(EXPERIMENT.apps.map((a) => [a.environment, a.origin])).toEqual([
       ['sky-experiment', 'https://sky-music-experiment.local-579.workers.dev'],
@@ -17,7 +17,7 @@ describe('the experiment environment', () => {
     expect(
       experimentBuildEnv({ PUBLIC_TURNSTILE_SITE_KEY: ' 0x4AAA-key ', PUBLIC_MUSIC_SERVICE_ORIGIN: 'https://x' })
     ).toEqual({
-      PUBLIC_MUSIC_SERVICE_ORIGIN: 'https://specy-music-experiment.local-579.workers.dev',
+      PUBLIC_MUSIC_SERVICE_ORIGIN: 'https://specy-nightchime-experiment.local-579.workers.dev',
       PUBLIC_COLLECTOR_ORIGIN: 'https://specy-collector-experiment.local-579.workers.dev',
       PUBLIC_TURNSTILE_SITE_KEY: '0x4AAA-key',
       PUBLIC_IS_BETA: 'true',

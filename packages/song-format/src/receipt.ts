@@ -31,7 +31,7 @@ export type ReceiptKey = {
 export const LIBRARY_RECEIPT_KEYS: readonly ReceiptKey[] = [
   {
     id: 'beta-1',
-    origin: 'https://beta.music-api.specy.app',
+    origin: 'https://beta.nightchime-api.specy.app',
     jwk: {
       kty: 'EC',
       crv: 'P-256',

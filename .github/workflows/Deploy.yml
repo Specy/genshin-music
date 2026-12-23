@@ -53,7 +53,7 @@ jobs:
           # specy-services' infra:apply; empty until it is set, when a stand-in check is used.
           PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.MUSIC_TURNSTILE_SITE_KEY }}
           # The music App Service's address (src/lib/sync/config.ts), the music Worker's SERVICE_ORIGIN,
-          # https://music-api.specy.app; empty until the variable is set, which keeps accounts, sync and the Song Library off.
+          # https://nightchime-api.specy.app; empty until the variable is set, which keeps accounts, sync and the Song Library off.
           PUBLIC_MUSIC_SERVICE_ORIGIN: ${{ vars.MUSIC_SERVICE_ORIGIN }}
           # The Collector's address (src/lib/telemetry/config.ts), where Usage Events go, https://collector.specy.app;
           # empty until the variable is set, which keeps every event in the page.

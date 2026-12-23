@@ -58,7 +58,7 @@ These need a new or changed call in the Contract, then a change in the App to us
    needed and answers the link would do.
 9. **The library home in one read.** The server render of `/library` reads the main list and the
    "newest" list: two requests to the music service per view. One call answering both halves it.
-10. **Fewer preflights.** Every kind of call from the browser to `music-api.specy.app` is preceded
+10. **Fewer preflights.** Every kind of call from the browser to `nightchime-api.specy.app` is preceded
     by a CORS preflight, which is a request too. The service already answers them with a max age of
     2 hours, Chrome's cap (ADR 0025); Safari keeps them for much less. Ways to cut the rest: send
     reads as simple requests (`GET` with no custom headers), or serve the API from the App's own

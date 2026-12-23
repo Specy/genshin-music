@@ -7,7 +7,7 @@
 // Chosen with --music=<choice> on the command (pnpm run dev:sky --music=beta) or the environment
 // variable MUSIC_SERVICE; --music wins. The choices:
 //   local  the music App Service of specy-services run on this machine (its `pnpm start`), at
-//          http://music-api.specy.localhost:8601, the default for dev:* and preview:*;
+//          http://nightchime-api.specy.localhost:8601, the default for dev:* and preview:*;
 //   beta   Beta's, the music Worker's SERVICE_ORIGIN under env.beta in specy-services'
 //          services/music/wrangler.jsonc. From a local address only public reading works: Beta
 //          takes Contract calls only from the Beta Apps' own addresses, and its sign-in cookie
@@ -22,14 +22,14 @@
 // service, whose Collector takes only the Beta Apps' own addresses, nor with no service.
 export const MUSIC_SERVICES = {
   local: {
-    origin: 'http://music-api.specy.localhost:8601',
-    worker: 'specy-music',
+    origin: 'http://nightchime-api.specy.localhost:8601',
+    worker: 'specy-nightchime',
     remote: false,
     collector: 'http://collector.specy.localhost:8705',
   },
   beta: {
-    origin: 'https://beta.music-api.specy.app',
-    worker: 'specy-music-beta',
+    origin: 'https://beta.nightchime-api.specy.app',
+    worker: 'specy-nightchime-beta',
     remote: true,
     collector: '',
   },

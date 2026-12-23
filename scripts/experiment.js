@@ -14,7 +14,7 @@ const at = (worker) => `https://${worker}.${SUBDOMAIN}.workers.dev`;
 export const EXPERIMENT = {
   subdomain: SUBDOMAIN,
   /** The experiment music Worker, its SERVICE_ORIGIN. */
-  musicOrigin: at('specy-music-experiment'),
+  musicOrigin: at('specy-nightchime-experiment'),
   /** The experiment Collector, where the Apps send Usage Events (src/lib/telemetry/config.ts). */
   collectorOrigin: at('specy-collector-experiment'),
   apps: [
@@ -34,7 +34,7 @@ export function experimentProblem(env, deploying) {
   if ((env.PUBLIC_TURNSTILE_SITE_KEY ?? '').trim() === '') {
     return (
       "Set PUBLIC_TURNSTILE_SITE_KEY to the music Apps' site key for experiment, which specy-services' " +
-      '`pnpm infra:plan --env experiment` prints: "the site key of specy-music-experiment, for the Apps\' pages".'
+      '`pnpm infra:plan --env experiment` prints: "the site key of specy-nightchime-experiment, for the Apps\' pages".'
     );
   }
   if (deploying && env.CLOUDFLARE_PROFILE !== 'experiment') {

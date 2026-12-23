@@ -170,7 +170,7 @@ export function withoutSignIn(service: MusicAppService): MusicAppService {
 }
 
 /**
- * The music App Service at `origin`, such as https://music-api.specy.app; `fetch` replaces the
+ * The music App Service at `origin`, such as https://nightchime-api.specy.app; `fetch` replaces the
  * browser's, for the tests.
  */
 export function openClientService(
