@@ -26,7 +26,7 @@ export type ReceiptKey = {
  *
  * Each is made on the owner's machine (specy-services, `receipt:keys`), its private half kept only
  * as that environment's Worker secret. A receipt signed with a key that is not listed reads
- * `unknown-key`, never `verified`. Beta's is here; production's comes with its first release.
+ * `unknown-key`, never `verified`.
  */
 export const LIBRARY_RECEIPT_KEYS: readonly ReceiptKey[] = [
   {
@@ -37,6 +37,16 @@ export const LIBRARY_RECEIPT_KEYS: readonly ReceiptKey[] = [
       crv: 'P-256',
       x: '1I76nI3S46XUisBhxzjsaOtgNGzO5I9vLKjy79kn5yU',
       y: 'SIlSexX8_aaT8-tk2u7lIkGxkWJ4_Z2v6362B1OByVA',
+    },
+  },
+  {
+    id: 'prod-1',
+    origin: 'https://nightchime-api.specy.app',
+    jwk: {
+      kty: 'EC',
+      crv: 'P-256',
+      x: 'FMw7c_svQg3UnP2iw0M3fpqrGudrOSiFq4Z0gpvQQ-s',
+      y: 'iEpb3_g8EuB2QIj024PLRtu5VnGUXO-y5ffeaIY69pU',
     },
   },
 ];
