@@ -28,7 +28,7 @@
         <span>Discord</span>
       </a>
       <a
-        href="https://github.com/Specy/genshin-music"
+        href="https://github.com/Specy/nightchime"
         target="_blank"
         rel="noopener"
         aria-label="GitHub"

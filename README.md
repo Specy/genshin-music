@@ -1,4 +1,4 @@
-# Welcome to Genshin music and Sky music nightly
+# Nightchime: Genshin Music Nightly & Sky Music Nightly
 
 This repository holds the code of the two music apps for Genshin and Sky Cotl, you can see the published apps at [specy.app](https://specy.app)
 
@@ -32,7 +32,7 @@ Every page follows the theme you pick, the zen keyboard here uses that same "Sky
 
 # Looking for help in translation
 
-I'm looking for people who could help me translate the app to other languages, if you are interested, [look at the translation discussion here](https://github.com/Specy/genshin-music/discussions/52)
+I'm looking for people who could help me translate the app to other languages, if you are interested, [look at the translation discussion here](https://github.com/Specy/nightchime/discussions/52)
 
 # How to run in dev mode
 

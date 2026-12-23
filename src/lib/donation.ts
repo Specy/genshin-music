@@ -8,5 +8,5 @@ export const DONATION = {
   paypalMe: 'https://paypal.me/specyDev',
   kofi: 'https://ko-fi.com/specy',
   discord: 'https://discord.gg/Arsf65YYHq',
-  repository: 'https://github.com/Specy/genshin-music',
+  repository: 'https://github.com/Specy/nightchime',
 };

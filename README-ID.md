@@ -1,6 +1,6 @@
 [![wakatime](https://wakatime.com/badge/user/f0147aa6-69b8-4142-806c-050d6fee026e/project/68da356a-cd0b-40cb-996c-0799e406179f.svg)](https://wakatime.com/badge/user/f0147aa6-69b8-4142-806c-050d6fee026e/project/68da356a-cd0b-40cb-996c-0799e406179f)
 
-# Selamat datang di Genshin music dan Sky music nightly
+# Nightchime: Genshin Music Nightly & Sky Music Nightly
 
 Repositori ini menyimpan kode dari dua aplikasi musik untuk Genshin dan Sky Cotl, Anda dapat melihat aplikasi yang telah dipublikasikan di [specy.app](https://specy.app)
 ![Composer](docs/assets/composer.webp)
@@ -8,7 +8,7 @@ Repositori ini menyimpan kode dari dua aplikasi musik untuk Genshin dan Sky Cotl
 
 # Mencari bantuan dalam penerjemahan
 
-Saya sedang mencari orang yang dapat membantu saya menerjemahkan aplikasi ini ke bahasa lain, jika Anda tertarik, [silakan lihat diskusi terjemahan di sini](https://github.com/Specy/genshin-music/discussions/52)
+Saya sedang mencari orang yang dapat membantu saya menerjemahkan aplikasi ini ke bahasa lain, jika Anda tertarik, [silakan lihat diskusi terjemahan di sini](https://github.com/Specy/nightchime/discussions/52)
 
 # Cara menjalankan dalam mode dev
 
@@ -25,7 +25,7 @@ Anda dapat menggunakan skrip `pnpm run build:genshin` dan `pnpm run build:sky` y
 
 # Dokumentasi
 
-Anda dapat menemukan dokumentasi aplikasi ini [disini](https://github.com/Specy/genshin-music/wiki)
+Anda dapat menemukan dokumentasi aplikasi ini [disini](https://github.com/Specy/nightchime/wiki)
 Ini mungkin tidak terlalu rinci, tetapi dapat membantu untuk memahami cara kerja formatnya.
 
 # Cara berkontribusi

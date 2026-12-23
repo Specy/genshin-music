@@ -1,4 +1,4 @@
-# Genshin/Sky Music
+# Nightchime
 
 A web app for composing, recording, and practicing songs played on the in-game instruments of Genshin Impact and Sky: Children of the Light (and future games), built around on-screen button keyboards that mirror each game's instrument layout.
 

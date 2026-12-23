@@ -106,7 +106,7 @@ export const SPECY_PERSON: PersonLd = {
 };
 
 /** Both games are built from this one repository. */
-const SOURCE_REPOSITORY = 'https://github.com/Specy/genshin-music';
+const SOURCE_REPOSITORY = 'https://github.com/Specy/nightchime';
 
 /**
  * Pages that exist but are not content: surfaces that only make sense with the reader's own data

@@ -1,6 +1,6 @@
 [![wakatime](https://wakatime.com/badge/user/f0147aa6-69b8-4142-806c-050d6fee026e/project/68da356a-cd0b-40cb-996c-0799e406179f.svg)](https://wakatime.com/badge/user/f0147aa6-69b8-4142-806c-050d6fee026e/project/68da356a-cd0b-40cb-996c-0799e406179f)
 
-# 欢迎来到原神音乐和光遇音乐之夜
+# Nightchime: Genshin Music Nightly & Sky Music Nightly
 
 此项目保存原神和光遇两个音乐应用程序的代码, 您可以在上查看已发布的应用程序 [specy.app](https://specy.app)
 ![Composer](docs/assets/composer.webp)
@@ -25,11 +25,11 @@
 # 寻找翻译人员
 
 我正在寻找有人帮助我将我的应用程序翻译成其他语言，
-如果您感兴趣，请参照翻译[讨论](https://github.com/Specy/genshin-music/discussions/52)
+如果您感兴趣，请参照翻译[讨论](https://github.com/Specy/nightchime/discussions/52)
 
 # 资料
 
-你可以在[这里](https://github.com/Specy/genshin-music/wiki)找到应用程序的资料
+你可以在[这里](https://github.com/Specy/nightchime/wiki)找到应用程序的资料
 它不是很详细，但可能有助于理解这种格式是如何工作的。
 
 # 如何参与项目

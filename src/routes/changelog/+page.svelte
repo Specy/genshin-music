@@ -45,7 +45,7 @@
 {#snippet changelogMenu()}
   <SimpleMenu showBack={fromApp.value}>
     <a
-      href="https://github.com/Specy/genshin-music"
+      href="https://github.com/Specy/nightchime"
       target="_blank"
       rel="noreferrer"
       title="Go to github"

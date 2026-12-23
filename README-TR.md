@@ -1,6 +1,6 @@
 [![wakatime](https://wakatime.com/badge/user/f0147aa6-69b8-4142-806c-050d6fee026e/project/68da356a-cd0b-40cb-996c-0799e406179f.svg)](https://wakatime.com/badge/user/f0147aa6-69b8-4142-806c-050d6fee026e/project/68da356a-cd0b-40cb-996c-0799e406179f)
 
-# Genshin music ve Sky music nightly'e Hoş geldiniz
+# Nightchime: Genshin Music Nightly & Sky Music Nightly
 
 Bu Repository Genshin ve Sky Cotl olmak üzere iki müzik uygulamasının kodlarını içerir, Bu bağlantıdan uygulamaları inceleyebilirsiniz: [specy.app](https://specy.app)
 
@@ -9,7 +9,7 @@ Bu Repository Genshin ve Sky Cotl olmak üzere iki müzik uygulamasının kodlar
 
 # Çevirilerle ilgili yardıma mı ihtiyacınız var?
 
-Uygulamamı diğer dillere çevirme konusunda yardımcı olacak kişiler arıyorum, Eğer ilgileniyorsanız [Çeviri tartışmaları bölümüne bakın](https://github.com/Specy/genshin-music/discussions/52)
+Uygulamamı diğer dillere çevirme konusunda yardımcı olacak kişiler arıyorum, Eğer ilgileniyorsanız [Çeviri tartışmaları bölümüne bakın](https://github.com/Specy/nightchime/discussions/52)
 
 # Geliştirici modunda nasıl çalıştırılır?
 
@@ -27,7 +27,7 @@ Hangisini derlemek istediğinize göre `pnpm run build:genshin` veya `pnpm run b
 
 # Dökümantasyon
 
-Uygulamanın dökümantasyonuna [buradan](https://github.com/Specy/genshin-music/wiki) ulaşabilirsiniz.
+Uygulamanın dökümantasyonuna [buradan](https://github.com/Specy/nightchime/wiki) ulaşabilirsiniz.
 
 Çok detaylı olmasa da bazı dosya formatların nasıl çalıştığına dair yardımı dokunabilir.
 
