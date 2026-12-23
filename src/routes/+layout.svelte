@@ -1,27 +1,73 @@
 <script lang="ts">
+  import { feedbackEnabled } from '$lib/feedback/config';
+  import { feedbackDialog } from '$lib/feedback/dialog.svelte';
+  import FeedbackHost from '$lib/feedback/FeedbackHost.svelte';
   import '$lib/css/App.css';
   import '$lib/css/Utility.scss';
-  import { beforeNavigate, goto } from '$app/navigation';
+  import { onMount } from 'svelte';
+  import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
+  import { backToPagesOwnEntry } from '$lib/components/shell/closesOnBack.svelte';
+  import { pageChanging } from '$lib/telemetry/surfaces';
+  import { emit } from '$lib/telemetry';
   import { resolve } from '$app/paths';
   import ThemeVars from '$lib/components/theme/ThemeVars.svelte';
   import RootMetadata from '$lib/components/shell/RootMetadata.svelte';
   import Logger from '$lib/components/shell/Logger.svelte';
+  import NavigationProgress from '$lib/components/shell/NavigationProgress.svelte';
   import AsyncPrompt from '$lib/components/shell/AsyncPrompt.svelte';
   import BodyDropper from '$lib/components/utility/BodyDropper.svelte';
   import AppInit from '$lib/components/shell/AppInit.svelte';
+  import StorageGate from '$lib/components/shell/StorageGate.svelte';
   import Home from '$lib/components/shell/Home.svelte';
+  import MusicOnly from '$lib/components/music/MusicOnly.svelte';
+  import { heardNavigation } from '$lib/components/music/MusicNotLoaded.svelte';
   import { fileService } from '$core/Services/FileService';
   import { logger } from '$stores/LoggerStore.svelte';
   import { composerImporter } from '$stores/ComposerImportRoute';
   import { canLeave, navigationGuard, type NavigationTarget } from '$stores/navigationGuard.svelte';
   import { appPathname } from '$lib/utils/appPathname';
   import { t } from '$i18n/binding.svelte';
+  import { markAppStarted } from '$lib/appStarted';
+  import { loadNewVersion, newVersionWayOf, offerReload, watchCodeNotFound } from '$lib/newVersion';
+  import { browser } from '$app/env';
+  import { renderInRequestLanguage } from '$i18n/renderLanguage';
 
   // BodyDropper is a leaf primitive with no children slot of its own, so it and the rest of the
   // provider stack sit as siblings inside ThemeVars rather than nested further. Home here is the
   // DORMANT popup variant (never auto-opened since the '/' home page took over — see the revert
   // note in HomeContent.svelte); it stays mounted only so the popup path keeps compiling.
   let { children } = $props();
+
+  // On the server, the page is rendered in the language the request chose ($i18n/renderLanguage.ts).
+  if (!browser) renderInRequestLanguage();
+
+  // The first page is drawn: what comes after it reads the music service from the browser
+  // ($lib/appStarted.ts). Every component under the layout has mounted by now (telemetry's sinks
+  // too, in AppInit): `timing.app.ready` is the time from the page starting to load to here.
+  // Code loaded on demand that a newer version took away: a reload is offered (src/lib/newVersion.ts).
+  onMount(() => watchCodeNotFound());
+
+  onMount(() => {
+    markAppStarted();
+    emit('timing.app.ready', { value: Math.round(performance.now()) });
+  });
+
+  // Loaded on the entry of something that was open over the page (a reload with a menu open):
+  // nothing is open now, so the history goes back to the page's own entry (closesOnBack).
+  afterNavigate((navigation) => {
+    if (navigation.type === 'enter') backToPagesOwnEntry();
+    pageChanging(false);
+  });
+
+  // Whether the page before is the App's own, for the way back from a page that could not be
+  // loaded (PageNotLoaded), heard before the outgoing page unmounts.
+  onNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
+    // What closes as another page is gone to is counted as closed with its page (surfaces.ts).
+    if (navigation.from?.url.pathname !== navigation.to?.url.pathname) pageChanging(true);
+    heardNavigation(navigation.from);
+  });
 
   // AppLink leave-guard, wired at the shell level. SvelteKit's beforeNavigate fires for a
   // navigation that has ALREADY started and must decide SYNCHRONOUSLY whether to cancel it -
@@ -44,19 +90,39 @@
   // entry instead of shrinking. A fix routing that case through history.back() instead would
   // race SvelteKit's own restore, so it isn't attempted.
   let bypassOnce = false;
+  //
+  // A newer version of the App out (src/lib/newVersion.ts): a change of page loads the page from
+  // the server instead, which brings the new version, once the page left has let it go; or offers
+  // a reload where loading anew would lose what the navigation carries.
   beforeNavigate(async (nav) => {
+    // Only the history moving under the page drawn: nothing is left, so nothing is asked.
+    if (onlyShallow(nav)) return;
     if (bypassOnce) {
       bypassOnce = false;
       return;
     }
-    if (nav.willUnload || !navigationGuard.hasHandler) return;
+    if (nav.willUnload) return;
     const url = nav.to?.url;
     if (!url) return;
+    if (!navigationGuard.hasHandler) {
+      const way = newVersionWayOf(nav);
+      if (way === 'load') loadNewVersion(nav);
+      else if (way === 'offer') offerReload('navigation');
+      return;
+    }
     nav.cancel();
     const target: NavigationTarget =
       nav.type === 'popstate' ? '__back__' : appPathname(url.pathname);
     const approved = await canLeave(target);
     if (approved) {
+      const way = newVersionWayOf(nav);
+      if (way === 'load') {
+        // Asked already: the page's own question on unload (the Composer's) is not asked again.
+        navigationGuard.approveUnload();
+        window.location.assign(url.href);
+        return;
+      }
+      if (way === 'offer') offerReload('navigation');
       bypassOnce = true;
       // `url` is nav.to.url, a URL object SvelteKit already resolved for this navigation
       // (not a hand-written route string) - the lint rule only recognizes resolve()'s own
@@ -93,7 +159,7 @@
     console.error(error);
     logger.error(t('logs:error_with_the_app'));
     if (window.location.hostname === 'localhost') {
-      console.error('Prevent localhost redirect');
+      console.warn('Prevent localhost redirect');
       reset();
       return;
     }
@@ -107,10 +173,18 @@
 </script>
 
 <ThemeVars>
-  <BodyDropper showDropArea={true} onDrop={handleDrop} />
+  {#if feedbackDialog.opener === null}
+    <BodyDropper showDropArea={true} onDrop={handleDrop} />
+  {/if}
+  {#if feedbackEnabled}
+    <FeedbackHost />
+  {/if}
   <Logger />
+  <NavigationProgress />
   <AsyncPrompt />
   <AppInit />
+  <StorageGate />
+  <MusicOnly load={() => import('$lib/components/music/MusicShell.svelte')} />
   <Home />
   <svelte:boundary onerror={handleShellError}>
     {@render children()}

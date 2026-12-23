@@ -1,7 +1,7 @@
 /**
  * ONE SHARED CONTENT BOX FOR THE NOTE MARKS (spec §2, 2026-08-22).
  *
- * ComposerCache bakes one texture per layer combination, framed to the whole column, and three of
+ * ComposerCache bakes one texture per cell picture (the marks a cell shows), framed to the whole column, and three of
  * the four marks are drawn inside `[margin/2, noteWidth - margin/2]` by construction - the filled
  * rect, the border rect and the line all take `noteWidth - margin` as their width. The circle was
  * the exception: its radius was derived from the ROW HEIGHT alone, so on a cell taller than it is
@@ -12,7 +12,7 @@
  * The rule is a pure exported helper so this file can state it without a pixi Application; what
  * that buys is only meaningful because `drawNote` is its one production caller.
  */
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {noteCircleRadius} from '$cmp/pages/Composer/ComposerCache'
 
 //the margin both shipped caches are built with (ComposerCache's own default; the Pro View passes

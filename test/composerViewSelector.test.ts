@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import ComposerViewSelector from '../src/lib/components/pages/Composer/ComposerViewSelector.svelte';
 import SettingsPane from '../src/lib/components/settings/SettingsPane.svelte';
 import { ComposerSettings } from './imports';

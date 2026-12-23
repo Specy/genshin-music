@@ -4,7 +4,7 @@
 // library half (importAndLog) is replaced by a recorder. A file that lands in the wrong place is
 // either a song the user has to dig out of an importer screen they did not ask for, or a file
 // dropped on the floor with an error.
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {INSTRUMENTS} from './imports'
 import {fileService, type ComposerImporter} from '$core/Services/FileService'
 import {logger} from '$stores/LoggerStore.svelte'
@@ -46,8 +46,8 @@ beforeEach(() => {
         imported.push(data)
         return undefined as never
     })
-    vi.spyOn(logger, 'warn').mockImplementation((text: string) => void warnings.push(text))
-    vi.spyOn(logger, 'error').mockImplementation((text: string) => void errors.push(text))
+    vi.spyOn(logger, 'warn').mockImplementation((heading: string) => void warnings.push(heading))
+    vi.spyOn(logger, 'error').mockImplementation((heading: string) => void errors.push(heading))
 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -135,10 +135,53 @@ describe('importFiles', () => {
         expect(target.open).not.toHaveBeenCalled()
     })
 
+    it('reads a sheet saved as UTF-16, as Sky saves its own, by its byte-order mark', async () => {
+        const text = JSON.stringify([{name: 'sheet song ♪'}])
+        const littleEndian = new Uint8Array([0xFF, 0xFE, ...new Uint8Array(new Uint16Array([...text].map(c => c.charCodeAt(0))).buffer)])
+        const bigEndian = new Uint8Array([0xFE, 0xFF, ...[...text].flatMap(c => [c.charCodeAt(0) >> 8, c.charCodeAt(0) & 0xFF])])
+        const utf8WithMark = new Uint8Array([0xEF, 0xBB, 0xBF, ...new TextEncoder().encode(text)])
+        await fileService.importFiles([
+            new File([littleEndian], 'le.txt'), new File([bigEndian], 'be.txt'), new File([utf8WithMark], 'bom.txt'),
+        ], importer())
+        expect(errors).toHaveLength(0)
+        expect(imported).toEqual([[{name: 'sheet song ♪'}], [{name: 'sheet song ♪'}], [{name: 'sheet song ♪'}]])
+    })
+
     it('reports a .mid that is not a MIDI file instead of sending it on', async () => {
         const target = importer()
         await fileService.importFiles([new File(['definitely not midi'], 'fake.mid')], target)
         expect(errors).toHaveLength(1)
         expect(target.open).not.toHaveBeenCalled()
+    })
+})
+
+// The MIDI reader and the import matcher are loaded when a file needs them, not with the page. A
+// load can fail (a deploy removed the chunk, the network dropped), and that has to be reported the
+// way a failure of the code itself is, not left as an unhandled rejection.
+describe('a reader that fails to load', () => {
+    afterEach(() => {
+        vi.doUnmock('../src/lib/core/Songs/ownMidiImport')
+        vi.doUnmock('../src/lib/core/Services/importMatcher')
+    })
+
+    it('reports the MIDI file as not read, and imports the rest', async () => {
+        vi.doMock('../src/lib/core/Songs/ownMidiImport', () => {
+            throw new Error('chunk failed to load')
+        })
+        const target = importer()
+        await fileService.importFiles([ownMidiFile('mine.mid'), sheet('a.json')], target)
+        expect(errors).toHaveLength(1)
+        expect(target.open).not.toHaveBeenCalled()
+        expect(imported).toHaveLength(1)
+    })
+
+    it('fails the import of a sheet through importAndLog\'s error path', async () => {
+        vi.doMock('../src/lib/core/Services/importMatcher', () => {
+            throw new Error('chunk failed to load')
+        })
+        vi.mocked(fileService.importAndLog).mockRestore()
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        await expect(fileService.importAndLog([])).rejects.toThrow()
+        expect(errors).toHaveLength(1)
     })
 })

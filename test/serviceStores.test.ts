@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from 'vitest'
+import {describe, expect, it, vi} from 'vite-plus/test'
 import Color from 'color'
 import {themeStore} from '../src/lib/stores/ThemeStore.svelte'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'

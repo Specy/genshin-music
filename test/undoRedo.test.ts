@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     ComposedSong,
     InstrumentData,
@@ -9,6 +9,7 @@ import {
 } from './imports'
 import {instanceCallables} from './reflect'
 import {variantSettingOf} from '$lib/games/instrumentSettings'
+import type {CutSource} from '$core/Songs/ComposedSong.svelte'
 
 /** By capability, never by game id: the instrument (if any) whose config declares a Variant. */
 const VARIANT = INSTRUMENTS.find((name: string) => variantSettingOf(name) !== undefined)
@@ -221,6 +222,12 @@ async function noOp(row: Row) {
     assertInvariants(song)
 }
 
+/**
+ * A cut made in a row's setup, handed to its run: setup runs before the history is attached, so a
+ * cut made there and pasted in run is a paste with edits between it and its cut.
+ */
+const cutMadeInSetup = new WeakMap<ComposedSong, {clipboard: NoteColumn[], cut: CutSource}>()
+
 /** Clipboard content, as copyColumns hands it over - clones, never the live columns. */
 function copied(song: ComposedSong, columns: number[]): NoteColumn[] {
     return song.copyColumns(columns, 'all')
@@ -291,7 +298,7 @@ const ROUND_TRIPS: Row[] = [
         run: async song => {
             const clipboard = copied(song, [0, 1, 2])
             song.selected = 6
-            await song.pasteColumns(clipboard, false, song.trackPitches())
+            await song.pasteColumns(clipboard, false, song.clipboardTracks())
         },
     },
     {
@@ -302,7 +309,48 @@ const ROUND_TRIPS: Row[] = [
         run: async song => {
             const clipboard = copied(song, [0, 4])
             song.selected = 0
-            await song.pasteColumns(clipboard, true, song.trackPitches())
+            await song.pasteColumns(clipboard, true, song.clipboardTracks())
+        },
+    },
+    {
+        name: 'pasteColumns',
+        //A CUT (CONTEXT.md: Cut): its notes leave the columns they were cut from in the SAME Step
+        //that lands them - two delta families, columnNotesReplaced before the paste's own - so one
+        //undo has to put them back where they were and off where they went
+        label: 'a cut, inserting new columns',
+        run: async song => {
+            const clipboard = copied(song, [0, 2])
+            const cut = song.cutSource([0, 2], 'all')
+            song.selected = 6
+            await song.pasteColumns(clipboard, false, song.clipboardTracks(), cut)
+        },
+    },
+    {
+        name: 'pasteColumns',
+        //merged one column on, onto a column the cut is taking notes out of: the taking-out has to
+        //come first and be undone last, or the merge lands on notes that are then removed
+        label: 'a cut, merging onto the columns it overlaps',
+        run: async song => {
+            const clipboard = copied(song, [0, 1, 2])
+            const cut = song.cutSource([0, 1, 2], 'all')
+            song.selected = 1
+            await song.pasteColumns(clipboard, true, song.clipboardTracks(), cut)
+        },
+    },
+    {
+        name: 'pasteColumns',
+        //the cut follows its notes, not their columns: a column inserted in front of it between
+        //the cut and the paste (in setup, so before the history) moves them, and they still leave
+        label: 'a cut whose columns moved before the paste',
+        setup: song => {
+            const cut = song.cutSource([2, 4], 'all')
+            cutMadeInSetup.set(song, {clipboard: copied(song, [2, 4]), cut})
+            song.addColumns(2, 0)
+        },
+        run: async song => {
+            const {clipboard, cut} = cutMadeInSetup.get(song)!
+            song.selected = 20
+            await song.pasteColumns(clipboard, true, song.clipboardTracks(), cut)
         },
     },
     {
@@ -311,7 +359,19 @@ const ROUND_TRIPS: Row[] = [
         run: song => {
             const clipboard = copied(song, [0, 4])
             song.selected = 10
-            song.pasteLayer(clipboard, false, 1, song.trackPitches())
+            song.pasteLayer(clipboard, false, 1, song.clipboardTracks())
+        },
+    },
+    {
+        name: 'pasteLayer',
+        //the one-layer cut: only that layer's notes leave, and the paste hands the cut on to the
+        //pasteColumns it nests, inside the one Step
+        label: 'a cut of one layer',
+        run: song => {
+            const clipboard = song.copyColumns([0, 4], 1)
+            const cut = song.cutSource([0, 4], 1)
+            song.selected = 10
+            song.pasteLayer(clipboard, true, 1, song.clipboardTracks(), cut)
         },
     },
     {name: 'moveNotesBy', label: 'all layers', run: song => song.moveNotesBy([0, 2], -1, 'all')},
@@ -333,12 +393,15 @@ const ROUND_TRIPS: Row[] = [
         setup: song => void song.addNoteAt(0, 1, idOf(0)),
         run: song => song.switchLayer(100, 0, 1, 0),
     },
-    {name: 'swapLayer', run: song => song.swapLayer(100, 0, 0, 1)},
     {
-        name: 'swapTracks',
-        //notes AND roster in ONE Step - the pair the composer used to call as two
-        run: song => song.swapTracks(0, 1),
+        name: 'moveTrack',
+        //notes AND roster in ONE Step, across every track between the two indexes: the dragged
+        //track and the two that slide past it all come back, roster fields included
+        label: 'down past two tracks',
+        run: song => song.moveTrack(0, 2),
     },
+    {name: 'moveTrack', label: 'up past two tracks', run: song => song.moveTrack(2, 0)},
+    {name: 'moveTrack', label: 'to the neighbour', run: song => song.moveTrack(1, 2)},
     // ---- roster ----------------------------------------------------------------------------
     {name: 'addInstrument', run: song => song.addInstrument(INSTRUMENTS[1])},
     {
@@ -401,7 +464,6 @@ const ROUND_TRIPS: Row[] = [
             run: (song: ComposedSong) => song.setInstrument(0, song.instruments[0].clone().set({name: INSTRUMENTS.find((name: string) => name !== VARIANT)!})),
         },
     ] satisfies Row[] : []),
-    {name: 'swapInstruments', run: song => song.swapInstruments(0, 1)},
     {
         name: 'ensureInstruments',
         //a note on a track the roster has no slot for, written straight into the graph so the
@@ -465,8 +527,8 @@ const NO_OPS: Row[] = [
     {name: 'pasteLayer', label: 'an empty clipboard', run: song => song.pasteLayer([], false, 0)},
     {name: 'moveNotesBy', label: 'an empty selection', run: song => song.moveNotesBy([], 1, 'all')},
     {name: 'switchLayer', label: 'a layer with no notes', run: song => song.switchLayer(100, 0, 5, 0)},
-    {name: 'swapLayer', label: 'two layers with no notes', run: song => song.swapLayer(100, 0, 4, 5)},
-    {name: 'swapInstruments', label: 'no such layer', run: song => song.swapInstruments(0, 9)},
+    {name: 'moveTrack', label: 'onto itself', run: song => song.moveTrack(1, 1)},
+    {name: 'moveTrack', label: 'no such layer', run: song => song.moveTrack(0, 9)},
     {
         name: 'setInstrument',
         label: 'no such layer',
@@ -498,7 +560,10 @@ const READ_ONLY: string[] = [
     'toMidi',
     'clone',
     'copyColumns',
-    'trackPitches',
+    'clipboardTracks',
+    //a CUT is read, not made: its notes leave in the paste it is handed to (CONTEXT.md: Cut), whose
+    //rows below carry it
+    'cutSource',
     'toOtherGame',
     'countStrandedNotes',
     'getSpanCovering',
@@ -576,7 +641,7 @@ describe('the fixture', () => {
         //multi-track, with a per-track Basepoint override that a song-scope change must not move
         expect(song.instruments.length).toBe(3)
         expect(song.instruments[1].pitch).toBe('D')
-        expect(song.trackPitches()).toEqual(['C', 'D', 'C'])
+        expect(song.clipboardTracks().map(terms => terms.pitch)).toEqual(['C', 'D', 'C'])
         //spans crossing columns, tempo changers, breakpoints, a cursor away from 0
         expect(song.columns[0].notes.some(note => note.span > 1)).toBe(true)
         expect(song.columns.filter(column => column.tempoChanger !== 0).length).toBe(2)

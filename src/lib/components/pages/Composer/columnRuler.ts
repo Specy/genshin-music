@@ -248,6 +248,17 @@ export function columnRulerLabels(input: {
 export const RULER_EDGE_SCROLL_MIN_COLUMNS_PER_SECOND = 2;
 export const RULER_EDGE_SCROLL_MAX_COLUMNS_PER_SECOND = 10;
 
+/**
+ * HOW FAST THE CREEP RUNS WITH THE POINTER AT THE WINDOW'S EDGE, in columns per second (CONTEXT.md:
+ * Ruler Scrub, Carried Note; user revision 2026-12-08). The ten above is no longer a ceiling: past
+ * the band's outer limit - over the panels beside the canvas - each side keeps speeding up, from ten
+ * at the band's outer limit to this at the window's edge. ONE top speed for both sides, whatever room
+ * each has: the side with less room ramps more steeply, and both arrive at the same speed. Forty is
+ * a 40-column screen a second, a way to travel a long song while still watching it go by; tune by
+ * feel.
+ */
+export const EDGE_CREEP_TOP_COLUMNS_PER_SECOND = 40;
+
 /** A creep in progress: which way along the song, and how fast in columns per second. */
 export interface RulerEdgeScroll {
   /** -1 toward the song's start, +1 toward its end - the direction the POSITION moves. */
@@ -275,11 +286,18 @@ export interface RulerEdgeScroll {
  * the place you push to walk it a column at a time.
  *
  * DEPTH IS 0 AT THE BAND'S INNER BOUNDARY AND 1 AT THE CANVAS' EDGE, so the ramp is oriented the way
- * the hand is - deeper into the corner is faster. PAST THE OUTER LIMIT IT CLAMPS TO 1 rather than
+ * the hand is - deeper into the corner is faster. PAST THE OUTER LIMIT IT KEEPS GOING rather than
  * falling out of the band: on the left that outer limit is `stripInset`, and the strip beyond it is
  * a real place to put a finger (it is 22-46px of pitch labels); on the right it is the canvas edge,
- * past which the finger is off the canvas but pixi still delivers the moves. Either way a push that
- * overshoots is a push at full speed, never a creep that stops because the user pushed too far.
+ * past which the finger is off the canvas but the moves are still delivered. From the outer limit to
+ * the window's edge (`outerLeft` / `outerRight`, the window's two edges in the same canvas x) the
+ * speed rises on from the band's ten to EDGE_CREEP_TOP_COLUMNS_PER_SECOND, and stays there past the
+ * window. A caller that passes no window edge gets the band's ten all the way out, as before the
+ * 2026-12-08 revision. Either way a push that overshoots is a push at speed, never a creep that
+ * stops because the user pushed too far.
+ *
+ * THE CARRIED NOTE AND THE END DRAG CREEP THROUGH THIS TOO, over the notes stage: the same two
+ * chevron footprints stand at the stage's edges, so the same push walks the song under a held note.
  *
  * Answers null for "not in a band", which is what stops a creep: a finger that slides back into the
  * middle of the canvas leaves the canvas where the creep got it to and goes on scrubbing normally.
@@ -294,6 +312,10 @@ export function rulerEdgeScrollAt(input: {
   stripInset: number;
   canvasWidth: number;
   bandWidth: number;
+  /** The window's left edge in canvas x (≤ 0 when there is room beside the canvas). */
+  outerLeft?: number;
+  /** The window's right edge in canvas x (≥ canvasWidth when there is room beside the canvas). */
+  outerRight?: number;
 }): RulerEdgeScroll | null {
   const { x, stripInset, canvasWidth, bandWidth } = input;
   if (!Number.isFinite(x) || !(bandWidth > 0) || !Number.isFinite(canvasWidth)) return null;
@@ -302,15 +324,37 @@ export function rulerEdgeScrollAt(input: {
     //depth grows leftward from the inner boundary; the outer limit is written as its own case
     //rather than left to the clamp so that both ends of the ramp are EXACT rather than a float
     //hair off the constants they are meant to be
-    const depth = x <= stripInset ? 1 : (leftInner - x) / bandWidth;
-    return { direction: -1, speed: rulerEdgeScrollSpeed(depth) };
+    if (x <= stripInset) {
+      return {
+        direction: -1,
+        speed: pastEdgeSpeed(stripInset - x, stripInset - (input.outerLeft ?? stripInset)),
+      };
+    }
+    return { direction: -1, speed: rulerEdgeScrollSpeed((leftInner - x) / bandWidth) };
   }
   const rightInner = canvasWidth - bandWidth;
   if (x >= rightInner) {
-    const depth = x >= canvasWidth ? 1 : (x - rightInner) / bandWidth;
-    return { direction: 1, speed: rulerEdgeScrollSpeed(depth) };
+    if (x >= canvasWidth) {
+      return {
+        direction: 1,
+        speed: pastEdgeSpeed(x - canvasWidth, (input.outerRight ?? canvasWidth) - canvasWidth),
+      };
+    }
+    return { direction: 1, speed: rulerEdgeScrollSpeed((x - rightInner) / bandWidth) };
   }
   return null;
+}
+
+/**
+ * PAST THE BAND'S OUTER LIMIT: the band's top speed at `past` 0, rising linearly to the one shared
+ * top speed at `room` (where the window's edge is) and holding it beyond. No room - a canvas that
+ * reaches the window's edge, or a caller that passed no window - is the band's top speed throughout.
+ */
+function pastEdgeSpeed(past: number, room: number): number {
+  const band = RULER_EDGE_SCROLL_MAX_COLUMNS_PER_SECOND;
+  if (!(room > 0) || !(past > 0)) return band;
+  const t = Math.min(1, past / room);
+  return band + (EDGE_CREEP_TOP_COLUMNS_PER_SECOND - band) * t;
 }
 
 /** The linear ramp itself, on a depth already clamped into [0, 1] by its caller. */

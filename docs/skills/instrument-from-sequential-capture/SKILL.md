@@ -147,8 +147,8 @@ maybe a third of the work):
    freeze). A `family` the game's roster didn't have yet re-routes MIDI-import
    suggestions for it and its General MIDI neighbours: update that game's
    `EXPECTED_FAMILY_OUTCOMES` in `test/midiInstrumentSuggestion.test.ts`.
-8. `npm run test:update-fixtures`, then `npm test`, `npm run check`,
-   `npm run build:<game>` (the build exercises registry validation at
+8. `pnpm run test:update-fixtures`, then `pnpm test`, `pnpm run check`,
+   `pnpm run build:<game>` (the build exercises registry validation at
    prerender and copies the samples).
 
 To see it live without clicking through menus: load `/player` with the

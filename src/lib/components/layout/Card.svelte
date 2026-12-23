@@ -19,6 +19,12 @@
     gap?: string;
     /** Lays the children out in a row instead of the default column. */
     row?: boolean;
+    /**
+     * The see-through "glass" card of the reading pages (the global `.glass` utility in App.css):
+     * a translucent primary fill with a light blur, so the page background shows through. It
+     * replaces `background`'s fill, and the radius defaults to `--radius-panel`.
+     */
+    glass?: boolean;
     class?: ClassValue;
     style?: string;
     children?: Snippet;
@@ -28,9 +34,10 @@
     background = 'primary',
     border,
     padding = '1rem',
-    radius = '0.6rem',
+    radius,
     gap,
     row = false,
+    glass = false,
     class: cls = '',
     style = '',
     children,
@@ -39,7 +46,9 @@
   // ThemeVars publishes --<css> and --<css>-text for every theme key, and `css` is the theme's
   // own dashed spelling of that key (menu_background -> menu-background), so it is read from
   // the theme rather than guessed from the key.
-  const cssName = $derived(background === 'none' ? null : ThemeProvider.state.data[background].css);
+  const cssName = $derived(
+    background === 'none' || glass ? null : ThemeProvider.state.data[background].css
+  );
   const borderCssName = $derived(
     border !== undefined ? ThemeProvider.state.data[border].css : null
   );
@@ -50,7 +59,7 @@
       cssName !== null ? `background:var(--${cssName})` : '',
       cssName !== null ? `color:var(--${cssName}-text)` : '',
       borderCssName !== null ? `border:solid 0.1rem var(--${borderCssName})` : '',
-      `border-radius:${radius}`,
+      `border-radius:${radius ?? (glass ? 'var(--radius-panel)' : '0.6rem')}`,
       `padding:${padding}`,
       gap !== undefined ? `gap:${gap}` : '',
     ]
@@ -59,6 +68,6 @@
   );
 </script>
 
-<div class={[cls, row ? 'row' : 'column']} style="{computedStyle};{style}">
+<div class={[cls, row ? 'row' : 'column', glass && 'glass']} style="{computedStyle};{style}">
   {@render children?.()}
 </div>

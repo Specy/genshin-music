@@ -20,7 +20,7 @@ import { LOCALES_DIR, loadEnglish } from './englishLocale.js';
  * tell a translator what a string means ("this means snapping to a point", "keep as-is") - read
  * the TypeScript source alongside this when the wording is ambiguous.
  *
- * Usage: npm run generate:english-locale
+ * Usage: pnpm run generate:english-locale
  */
 const OUTPUT = path.join(LOCALES_DIR, 'en.json');
 

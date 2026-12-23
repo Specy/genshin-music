@@ -1,6 +1,7 @@
-import { base } from '$app/paths';
+import { asset } from '$app/paths';
 import AudioRecorder from '$lib/audio/AudioRecorder';
 import { Instrument } from '$lib/audio/Instrument.svelte';
+import { emit } from '$lib/telemetry';
 import { fadeMasterBus, MASTER_BUS_FADE_S, masterBusOf } from '$lib/audio/MasterBus';
 
 export type AppAudioNode = {
@@ -172,6 +173,16 @@ export class AudioProviderClass {
    * treatment: the second is just waiting for its first user activation.
    */
   private hasBeenRunning = false;
+
+  /**
+   * The context runs: the first time in this page, `timing.audio.ready` says how long after the
+   * page started (usually the person's first press, which browsers wait for).
+   */
+  private sawRunning(): void {
+    if (this.hasBeenRunning) return;
+    this.hasBeenRunning = true;
+    emit('timing.audio.ready', { value: Math.round(performance.now()) });
+  }
   private recovery: Promise<void> | null = null;
   /** Tail of the ensureRunning chain - see there for why the ladder may not run concurrently. */
   private ensureQueue: Promise<void> | null = null;
@@ -212,7 +223,7 @@ export class AudioProviderClass {
     // chain. An init-time decode can still be in flight when a rebuild publishes a replacement;
     // that old completion must not create half of its graph on each context or overwrite the
     // replacement's reverb nodes.
-    const loading = fetch(`${base}/assets/audio/reverb4.wav`)
+    const loading = fetch(asset('assets/audio/reverb4.wav'))
       .then((r) => r.arrayBuffer())
       // The CALLBACK form decides this, matching the "dont change any of this, safari bug" note
       // on Instrument.fetchAudioBuffer. The promise-returning overload is the newer half of the
@@ -241,7 +252,7 @@ export class AudioProviderClass {
         this.reverbVolumeNode = gainNode;
       })
       .catch((error) => {
-        console.error(error);
+        console.warn(error);
       })
       .finally(() => {
         if (this.reverbLoading === loading) this.reverbLoading = null;
@@ -377,7 +388,7 @@ export class AudioProviderClass {
       // exists to prevent; the flag stays set so the next gesture tries again.
       throw new Error('Audio context clock is not advancing');
     }
-    this.hasBeenRunning = true;
+    this.sawRunning();
     return context;
   };
   waitReverb = async (): Promise<void> => {
@@ -395,7 +406,12 @@ export class AudioProviderClass {
     // onMount, with no user activation anywhere near it - is born suspended on iOS, and the
     // free-play surfaces below never call ensureRunning to unlock it.
     this.armGestureRecovery();
-    this.recorder = new AudioRecorder(this.audioContext);
+    try {
+      this.recorder = new AudioRecorder(this.audioContext);
+    } catch (error) {
+      // Recording is optional: a browser that cannot record still plays everything.
+      console.warn('Could not build an audio recorder', error);
+    }
     await this.loadReverb(this.audioContext);
     this.setAudioDestinations();
     return this;
@@ -411,7 +427,7 @@ export class AudioProviderClass {
     this.disposeContextState = null;
     this.observedContext = context;
     this.contextState = stateOf(context);
-    this.hasBeenRunning ||= this.contextState === 'running';
+    if (this.contextState === 'running') this.sawRunning();
     if (typeof context.addEventListener !== 'function') return;
     const onStateChange = () => {
       // A close() that timed out can emit its final event after a replacement was published.
@@ -419,7 +435,7 @@ export class AudioProviderClass {
       if (this.audioContext !== context) return;
       const previous = this.contextState;
       this.contextState = stateOf(context);
-      this.hasBeenRunning ||= this.contextState === 'running';
+      if (this.contextState === 'running') this.sawRunning();
       // BOTH directions. Entering is obvious; LEAVING is the dangerous one, because that is the
       // moment WebKit 263627 hands back a context whose state says `running` and whose clock
       // never moves again.

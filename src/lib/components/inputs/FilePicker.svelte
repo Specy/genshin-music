@@ -85,7 +85,7 @@
       const result = await Promise.all(promises);
       pick(result);
     } catch (e) {
-      console.error(e);
+      console.warn(e);
       onError?.(e, files);
     }
     if (input) input.value = '';

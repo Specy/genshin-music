@@ -1,0 +1,50 @@
+{
+  "en": {
+    "help": "You need permission for both the music and the arrangement. Crediting the artist alone is not enough.",
+    "confirmation": "I have the right to publish this song and let others download and remix it."
+  },
+  "es": {
+    "help": "Necesitas derechos sobre la música y el arreglo. Mencionar al artista no basta.",
+    "confirmation": "Tengo derecho a publicar esta canción y permitir que otros la descarguen y hagan remezclas."
+  },
+  "it": {
+    "help": "Devi avere i diritti sia sulla musica che sull’arrangiamento. Citare l’artista non basta.",
+    "confirmation": "Ho il diritto di pubblicare questo brano e consentire ad altri di scaricarlo e farne dei remix."
+  },
+  "pt": {
+    "help": "Você precisa ter os direitos da música e do arranjo. Dar crédito ao artista não basta.",
+    "confirmation": "Tenho o direito de publicar esta música e permitir que outras pessoas a baixem e façam remixes."
+  },
+  "id": {
+    "help": "Kamu perlu hak atas musik dan aransemennya. Mencantumkan nama artis saja tidak cukup.",
+    "confirmation": "Saya berhak menerbitkan lagu ini dan mengizinkan orang lain mengunduh dan meremiksnya."
+  },
+  "ru": {
+    "help": "Нужны права и на музыку, и на аранжировку. Просто указать имя исполнителя недостаточно.",
+    "confirmation": "У меня есть право опубликовать эту песню и разрешить другим скачивать её и делать ремиксы."
+  },
+  "tr": {
+    "help": "Hem müzik hem de düzenleme için gerekli haklara sahip olmalısınız. Sanatçının adını belirtmek tek başına yeterli değildir.",
+    "confirmation": "Bu şarkıyı yayımlama ve başkalarının indirip remiks yapmasına izin verme hakkına sahibim."
+  },
+  "zh": {
+    "help": "你需要拥有乐曲和编曲的相关权利。仅注明艺术家姓名并不足够。",
+    "confirmation": "我有权发布这首乐曲，并允许他人下载和混音。"
+  },
+  "zh-HK": {
+    "help": "你需要擁有樂曲和編曲的相關權利。只註明藝人姓名並不足夠。",
+    "confirmation": "我有權發佈這首樂曲，並允許他人下載和混音。"
+  },
+  "zh-TW": {
+    "help": "你需要擁有樂曲和編曲的相關權利。只註明藝人姓名並不足夠。",
+    "confirmation": "我有權發布這首樂曲，並允許他人下載和混音。"
+  },
+  "ja": {
+    "help": "楽曲と編曲の両方について権利が必要です。アーティスト名を記載するだけでは不十分です。",
+    "confirmation": "この曲を公開し、他の人にダウンロードとリミックスを許可する権利があります。"
+  },
+  "ko": {
+    "help": "음악과 편곡 모두에 대한 권리가 필요합니다. 아티스트 이름을 밝히는 것만으로는 충분하지 않습니다.",
+    "confirmation": "이 곡을 게시하고 다른 사람이 다운로드하고 리믹스하도록 허용할 권리가 있습니다."
+  }
+}

@@ -12,11 +12,11 @@ import path from 'node:path';
 const BUILD_DIR = './build/genshinMusic';
 const SNAPSHOT_PATH = './.superpowers/sdd/build-hashes.json';
 
-// Both scripts/buildApp.js (PUBLIC_SW_VERSION) and svelte.config.js
+// Both scripts/buildApp.js (PUBLIC_SW_VERSION) and vite.config.ts
 // (BUILD_VERSION_NAME) fall back to a fresh timestamp only when these are
 // absent, so pinning them here - identically for the snapshot build and every
 // compare build - is what makes two builds of identical source hash
-// identically. Every other caller (npm run build:genshin directly, CI
+// identically. Every other caller (pnpm run build:genshin directly, CI
 // deploys) leaves them unset and keeps getting a real per-deploy value.
 const FIXED_BUILD_ENV = {
   PUBLIC_SW_VERSION: 'comment-only-check',
@@ -31,7 +31,7 @@ const FIXED_BUILD_ENV = {
 //
 // service-worker.js and _app/version.json both used to live here too (they
 // embed PUBLIC_SW_VERSION and kit.version.name respectively), but
-// scripts/buildApp.js and svelte.config.js now only fall back to a fresh
+// scripts/buildApp.js and vite.config.ts now only fall back to a fresh
 // timestamp when those env vars are absent, and FIXED_BUILD_ENV below pins
 // both to the same literal for every build this script runs - verified by
 // hashing each file across two such builds and getting an identical digest.
@@ -73,7 +73,7 @@ function walkFiles(dir) {
 }
 
 function buildGenshin() {
-  execSync('npm run build:genshin', {
+  execSync('pnpm run build:genshin', {
     stdio: 'inherit',
     env: { ...process.env, ...FIXED_BUILD_ENV },
   });

@@ -9,6 +9,7 @@
   import type { ApproachingNote } from '$core/Songs/SongClasses';
   import GenshinNoteBorder from '$cmp/GenshinNoteBorder.svelte';
   import SvgNote from '$cmp/SvgNote.svelte';
+  import NoteLabel, { type NoteLabelValue } from '$cmp/NoteLabel.svelte';
   import { suppressNativeTouch } from '$cmp/suppressNativeTouch';
   import { RING_SCALE, RING_STROKE, RING_VIEWBOX, ringGeometry } from '$lib/games/noteShape';
 
@@ -32,9 +33,13 @@
     data: {
       approachRate: number;
       instrument: InstrumentName;
+      /** Whether the theme's accent is the game's own: only then do instrument colours apply. */
+      accentIsDefault: boolean;
+      /** The accent with its hue turned half way round, the second row's circle colour. */
+      oppositeAccent: string;
     };
     approachingNotes: ApproachingNote[];
-    noteText: string;
+    noteText: NoteLabelValue;
     hideNote: boolean;
     handleClick: (note: ObservableNote) => void;
     handleRelease?: (note: ObservableNote) => void;
@@ -62,20 +67,25 @@
   function getApproachCircleColor(index: number) {
     const row = Math.floor(index / shape.columns);
     if (row === 0) return 'var(--accent)';
-    if (row === 1) return theme.get('accent').rotate(180).hex();
+    if (row === 1) return data.oppositeAccent;
     if (row === 2) return 'var(--accent)';
     return 'var(--accent)';
   }
 
+  function isNext(status: NoteStatus, disabled: boolean) {
+    return !disabled && (status === 'toClickNext' || status === 'toClickAndNext');
+  }
+
+  //the next-note ring (ThemeVars' NEXT-NOTE RING): a framed key draws it on its frame; a key
+  //with no frame gets the inset ring of .note-next-ring instead
   function parseBorderFill(status: NoteStatus, disabled: boolean) {
     if (disabled) return 'var(--note-border-fill)';
     if (status === 'clicked') return 'transparent';
-    else if (status === 'toClickNext' || status === 'toClickAndNext') return '#63aea7';
+    if (isNext(status, disabled)) return 'var(--next-ring)';
     return 'var(--note-border-fill)';
   }
 
-  function parseClass(status: NoteStatus, disabled: boolean, laterTrack: boolean) {
-    //TODO there is a bug where if two notes to be clicked are the same, the first click will not be shown, as the transition is the same
+  function parseClass(status: NoteStatus, disabled: boolean, otherLayer: boolean) {
     if (disabled) {
       switch (status) {
         case 'clicked':
@@ -84,16 +94,19 @@
           return '';
       }
     }
+    //the song's first layer and its later ones are drawn in two colours (ThemeVars' LAYER
+    //COLOURS): two-layer sheets put one hand on each layer
+    const layer = otherLayer ? 'other' : 'main';
+    const nextRing = game.features.hasNoteFrame ? '' : 'note-next-ring';
     switch (status) {
       case 'clicked':
-        return 'click-event';
-      //track 0 is red, every later track blue: two-layer sheets put one hand on each layer
+        return `click-event click-event-${layer}`;
       case 'toClick':
-        return `note-to-click ${laterTrack ? 'note-blue' : 'note-red'}`;
+        return `note-to-click note-to-click-${layer}`;
       case 'toClickNext':
-        return 'note-border-click';
+        return nextRing;
       case 'toClickAndNext':
-        return `note-to-click ${laterTrack ? 'note-blue' : 'note-red'} note-border-click`;
+        return `note-to-click note-to-click-${layer} ${nextRing}`;
       case 'approach-wrong':
         return 'click-event approach-wrong';
       case 'approach-correct':
@@ -104,28 +117,49 @@
   }
 
   const textColor = $derived(getTextColor());
-  const clickColor = $derived(game.instruments.data[data.instrument]?.clickColor);
+  //THE PRESS IS DRAWN OVER THE SONG'S STATUS (NoteDataState.pressed): while the player's own press
+  //lasts the key shows as clicked, in the main layer colour as a live press always was, and the
+  //to-click state underneath comes back when it ends. An approach verdict outranks it - that
+  //red or green is the answer to the very press.
+  const showsPress = $derived(
+    note.data.pressed &&
+      note.data.status !== 'approach-wrong' &&
+      note.data.status !== 'approach-correct'
+  );
+  const status: NoteStatus = $derived(showsPress ? 'clicked' : note.data.status);
+  const otherLayer = $derived(!showsPress && note.data.otherLayer);
+  //an instrument's own flash colour stands for the main layer only: a later layer's flash has to
+  //stay told apart from it
+  const clickColor = $derived(
+    otherLayer ? undefined : game.instruments.data[data.instrument]?.clickColor
+  );
+  //a press lights at once; `delay` is how the key fades back out of it, or into the to-click
+  //colour a practice repaint left underneath
+  const backgroundDelay = $derived(showsPress ? 0 : note.data.delay);
+  //a framed key draws no CSS border (its class sets `border: none`; the frame is
+  //GenshinNoteBorder), so a border-color transition there only kept the property listed
+  const borderColorTransition = game.features.hasNoteFrame ? '' : ', border-color 100ms';
   const transitionStyle = $derived(
-    `background-color ${note.data.delay}ms  ${note.data.delay === game.notes.animationDelayMs ? 'ease' : 'linear'} , transform 0.15s, border-color 100ms`
+    `background-color ${backgroundDelay}ms  ${backgroundDelay === game.notes.animationDelayMs ? 'ease' : 'linear'} , transform 0.15s${borderColorTransition}`
   );
   const noteClassName = $derived(
-    `${game.notes.cssClasses.note} ${parseClass(note.data.status, hideNote, note.data.laterTrack)}`
+    `${game.notes.cssClasses.note} ${parseClass(status, hideNote, otherLayer)}`
   );
   const noteBackgroundColor = $derived(
-    clickColor && note.data.status === 'clicked' && theme.isDefault('accent')
-      ? clickColor
-      : undefined
+    clickColor && status === 'clicked' && data.accentIsDefault ? clickColor : undefined
   );
-  const borderFill = $derived(parseBorderFill(note.data.status, hideNote));
+  const borderFill = $derived(parseBorderFill(status, hideNote));
   const svgBackground = $derived(
-    note.data.status === 'clicked'
-      ? clickColor && theme.isDefault('accent')
+    status === 'clicked'
+      ? clickColor && data.accentIsDefault
         ? clickColor
-        : 'var(--accent)'
+        : otherLayer
+          ? 'var(--layer-other)'
+          : 'var(--layer-main)'
       : 'var(--note-background)'
   );
   const animationBorderColor = $derived(
-    clickColor && theme.isDefault('accent') ? clickColor : undefined
+    clickColor && data.accentIsDefault ? clickColor : otherLayer ? 'var(--layer-other)' : undefined
   );
   //the hold ring traces the silhouette of the layout being played, so it never reads as a
   //foreign shape laid over the keyboard - taken from the Shape this button is drawn in, the
@@ -222,7 +256,7 @@
     {/if}
     <SvgNote
       name={note.noteImage}
-      color={theme.isDefault('accent') ? game.instruments.data[data.instrument]?.fill : undefined}
+      color={data.accentIsDefault ? game.instruments.data[data.instrument]?.fill : undefined}
       background={svgBackground}
     />
     {#if note.data.holdMs > 0 && !hideNote}
@@ -232,7 +266,7 @@
       ></div>
     {/if}
     <div class={game.notes.cssClasses.noteName} style="color:{textColor}">
-      {noteText}
+      <NoteLabel label={noteText} />
     </div>
   </div>
 </button>

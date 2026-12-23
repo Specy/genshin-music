@@ -13,6 +13,7 @@
   // dismissal listens for pointerDOWN outside, and the opening gesture has none left.
   import { t } from '$i18n/binding.svelte';
   import type { ComposerPopoverAnchor } from './composerInput';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     span,
@@ -43,6 +44,13 @@
     onClose: () => void;
     disabled?: boolean;
   } = $props();
+
+  // Back closes the popover, which is drawn only while it is open, as a press beside it does.
+  const surface = closesOnBack(
+    'composer.duration',
+    () => true,
+    () => onClose()
+  );
 
   let popoverElement: HTMLDivElement | undefined = $state();
   //measured by bind:offsetWidth (the CSS width is viewport-relative)
@@ -79,7 +87,10 @@
 
   function handleOutsidePointerDown(e: PointerEvent) {
     if (holdActive) return;
-    if (popoverElement && e.target instanceof Node && !popoverElement.contains(e.target)) onClose();
+    if (popoverElement && e.target instanceof Node && !popoverElement.contains(e.target)) {
+      surface.closing('backdrop');
+      onClose();
+    }
   }
 </script>
 
@@ -177,7 +188,7 @@
   <input
     type="number"
     {disabled}
-    class="duration-popover-value"
+    class="app-input duration-popover-value"
     min="0"
     max={maxHoldAmount}
     value={holdAmount}
@@ -202,7 +213,10 @@
     padding: 0.5rem 0.6rem;
     border-radius: 0.5rem;
     width: min(max(25rem, 18vw), 50vw);
-    background-color: var(--menu-background);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background-color: var(--floating-menu-background);
+    -webkit-backdrop-filter: var(--floating-menu-background-blur);
+    backdrop-filter: var(--floating-menu-background-blur);
     color: var(--menu-background-text);
     box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
   }
@@ -228,11 +242,7 @@
     width: 3rem;
     flex-shrink: 0;
     padding: 0.15rem 0.2rem;
-    border: none;
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-    font-family: var(--font-controls);
+    //the App's text field (App.css's `.app-input`), at the popover's own size
     font-size: 1rem;
     text-align: center;
     font-weight: bold;

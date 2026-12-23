@@ -11,20 +11,17 @@
 
   let selected: K | null = $state(null);
 
-  // QUIRK: sorts DESCENDING by name (a[1].name < b[1].name ? 1 : -1) - preserved as-is, not
-  // "fixed" to ascending.
-  //
-  // Aliases never get a row: they cannot be rebound (KeybindsStore, `Shortcut.alias`) and they
+  // A to Z by name. Aliases never get a row: they cannot be rebound (KeybindsStore, `Shortcut.alias`) and they
   // carry their action's name, so a row for one would offer an edit this store cannot honour and
   // sit right next to the real row for the same action.
   const items = $derived(
     Array.from(map.entries())
       .filter(([, value]) => !value.alias)
-      .sort((a, b) => (a[1].name < b[1].name ? 1 : -1))
+      .sort((a, b) => a[1].name.localeCompare(b[1].name))
   );
 </script>
 
-<div class="column" style="gap:0.4rem">
+<div class="shortcut-list">
   {#each items as [key, value] (key)}
     <ShortcutElement
       mapKey={key}
@@ -38,3 +35,13 @@
     />
   {/each}
 </div>
+
+<style>
+  /* As many columns of rows as the panel holds, each at least 18rem: a wide panel no longer has
+     one narrow column of rows down its left third. One column on a phone, where 18rem is all of it. */
+  .shortcut-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 0.4rem 0.6rem;
+  }
+</style>

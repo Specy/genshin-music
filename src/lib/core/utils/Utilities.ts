@@ -262,25 +262,49 @@ function getPitchChanger(pitch: Pitch) {
     return Number(Math.pow(2, index / 12).toFixed(4))
 }
 
+/**
+ * The song's length in ms and how much of it lies before column `end`, unrounded - what the
+ * composer's time readout prints. One walk of the song per call; a caller asking again for every
+ * column it moves to builds songLengthPrefix once per song content and asks songLengthAt instead.
+ */
 function calculateSongLength(columns: NoteColumn[], bpm: number, end: number) {
+    return songLengthAt(songLengthPrefix(columns, bpm), end)
+}
+
+/**
+ * calculateSongLength's running sums: prefix[i] is the length of the columns before `i`, so the last
+ * entry is the whole song. Accumulated left to right from 0, one `msPerBeat * changer` per column,
+ * which is the very sum calculateSongLength's single walk always made - so a value read out of it is
+ * the same number to the last bit, not merely the same rounded readout. (An unknown tempo changer
+ * still throws, as it always did here.)
+ */
+function songLengthPrefix(columns: NoteColumn[], bpm: number): number[] {
     const msPerBeat = 60000 / bpm
-    let totalLength = 0
-    let currentLength = 0
-    let increment = 0
+    const prefix = new Array<number>(columns.length + 1)
+    let length = 0
+    prefix[0] = length
     for (let i = 0; i < columns.length; i++) {
-        increment = msPerBeat * TEMPO_CHANGERS[columns[i].tempoChanger].changer
-        if (i < end) currentLength += increment
-        totalLength += increment
+        length += msPerBeat * TEMPO_CHANGERS[columns[i].tempoChanger].changer
+        prefix[i + 1] = length
     }
+    return prefix
+}
+
+/**
+ * calculateSongLength read out of songLengthPrefix, in constant time. "Before `end`" is every column
+ * `i < end`, which is ceil(end) of them, none for an `end` at or below 0 (or NaN), and the whole
+ * song for one past its last column.
+ */
+function songLengthAt(prefix: readonly number[], end: number) {
+    const columns = prefix.length - 1
+    const before = end > 0 ? Math.min(columns, Math.ceil(end)) : 0
     return {
-        total: totalLength,
-        current: currentLength
+        total: prefix[columns],
+        current: prefix[before]
     }
 }
 
-// restored from old $lib/utils/Utilities.ts (P3 Task 7 — needsUpdate.ts's checkIfneedsUpdate is
-// the consumer). worker-timers' setTimeout keeps firing in backgrounded/throttled tabs, unlike
-// the native window.setTimeout the P2-era Utilities.ts deletion note didn't need to worry about.
+// The worker timer keeps firing in backgrounded tabs.
 function delay(ms: number) {
     return new Promise(resolve => {
         workerTimers.setTimeout(resolve, ms)
@@ -400,6 +424,8 @@ export {
     nearestEven,
     formatMs,
     calculateSongLength,
+    songLengthPrefix,
+    songLengthAt,
     setIfInTWA,
     blurEvent,
     insertionSort,

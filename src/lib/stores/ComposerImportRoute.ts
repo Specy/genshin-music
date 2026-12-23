@@ -16,6 +16,7 @@
  */
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { waitForSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
 import { i18n } from '$i18n/i18n';
 import type { ComposerImporter } from '$core/Services/FileService';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -47,6 +48,7 @@ export async function openInComposerImporter(file: File): Promise<boolean> {
   if (claimed) return claimed.open(file);
   const confirmed = await asyncConfirm(i18n.t('player:midi_or_audio_import_redirect_warning'));
   if (!confirmed) return false;
+  await waitForSurfaceHistory();
   // A hard reload of /composer?showMidi=true loses the slot, and only means the importer opens empty.
   setPendingMidiImport(file);
   await goto(resolve('/composer?showMidi=true'));

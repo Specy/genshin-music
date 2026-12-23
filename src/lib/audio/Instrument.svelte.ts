@@ -3,7 +3,7 @@
 // EXCEPTION (ADR-0003): the Shape registry is code, not adapter data — it rides on the
 // GameDefinition itself, so `game` is imported for `game.shapes` (and game.id for the
 // URL-locked audio path, which equals the old APP_NAME.toLowerCase()).
-import { base } from '$app/paths';
+import { gameAsset } from '$lib/utils/appPathname';
 import { game } from '$game';
 import {
   DEFAULT_NOTE_ICON,
@@ -19,6 +19,7 @@ import { baseNoteText } from '$core/sharedConfig';
 import type { InstrumentName, NoteStatus } from '$core/types';
 import { capitalize, getPitchChanger } from '$core/utils/Utilities';
 import type {
+  InstrumentDefinition,
   InstrumentSustain,
   NoteImage,
   ShapeDefinition,
@@ -40,6 +41,7 @@ import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
 import type { KeyboardCode } from '$lib/providers/KeyboardProvider/KeyboardTypes';
 import { keyBinds } from '$stores/KeybindsStore.svelte';
 import { DEFAULT_ENG_KEYBOARD_MAP } from '$i18n/i18n';
+import { eventWord, span } from '$lib/telemetry';
 
 type Layouts = {
   keyboard: string[];
@@ -55,6 +57,22 @@ type Layouts = {
 // Variant whichever one decoded first - live and in audio export alike, since both share it.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const INSTRUMENT_BUFFER_POOL = new Map<string, AudioBuffer[]>();
+
+/** One identity's samples as its engines play them: decoded, loop-crossfaded and tail-trimmed. */
+type InstrumentSamples = { buffers: AudioBuffer[]; loadedCorrectly: boolean };
+
+/**
+ * The sample loads still running, by context and then by identityKey. The pool is written only once
+ * a load has finished, so engines of one identity that start loading together (a song's tracks on
+ * one instrument, an export's tracks) all miss it. Without this map each of them would fetch,
+ * decode, crossfade and trim a copy of its own, and only the last to finish would stay pooled.
+ *
+ * Keyed by the context first, so an engine joins only a load that decodes onto its own context. A
+ * rebuilt live context and an export's offline one are new keys: an export never inherits a live
+ * decode's failure, and a rebuild needs no bookkeeping here. A load still running on a retired
+ * context does not pool (see loadSamples), and a context's map goes when the context does.
+ */
+const LOADS_IN_FLIGHT = new WeakMap<BaseAudioContext, Map<string, Promise<InstrumentSamples>>>();
 
 /**
  * Every engine currently loaded against the LIVE audio context, so AudioProvider can re-home
@@ -233,14 +251,8 @@ export class Instrument {
     return this.panNode ?? this.volumeNode;
   }
 
-  get sustainConfig():
-    (InstrumentSustain & { loopMode: Exclude<SustainLoopMode, 'one-shot'> }) | null {
-    const sustain = this.instrumentData.sustain;
-    // 'one-shot' = "ignores note-off": behaviorally identical to omitting `sustain`,
-    // so the whole sustain machinery (Voice, hold/duration UX, recorded durations)
-    // stays off and pressNote takes the plain play() path.
-    if (!sustain || sustain.loopMode === 'one-shot') return null;
-    return sustain as InstrumentSustain & { loopMode: Exclude<SustainLoopMode, 'one-shot'> };
+  get sustainConfig(): SustainConfig | null {
+    return sustainConfigOf(this.instrumentData);
   }
 
   /** Whether this instrument responds to hold length (spec 2026-08-03: capability, per instrument). */
@@ -289,7 +301,7 @@ export class Instrument {
       // URL-locked path (§5.3 / ADR-0003): game id = the old APP_NAME.toLowerCase().
       // A Variant owns every sample (ADR-0017); otherwise the note's own file.
       const file = files?.[i] ?? configNote.file;
-      const url = `${base}/assets/audio/${game.id}/${this.name}/${file}`;
+      const url = gameAsset(`assets/audio/${game.id}/${this.name}/${file}`);
       const note = new ObservableNote(
         i,
         { keyboard: '' },
@@ -432,19 +444,29 @@ export class Instrument {
    * at the absolute AudioContext time `at`. A number this instrument cannot voice at this
    * Basepoint is silent. `pitch` decides BOTH the button and the playback rate, which is what
    * makes the same stored number sound its own pitch at every Basepoint.
+   *
+   * `through` is a node of the caller's, already connected on to this engine, that the one-shot
+   * goes through instead of straight in: a listen fades its hits there (appListenAudio).
+   * The started source is answered so that such a caller can stop it; null when nothing started,
+   * and for a sustaining instrument, whose taps are voices it fades itself.
    */
-  play = (number: number, pitch: Pitch, at?: number) => {
+  play = (
+    number: number,
+    pitch: Pitch,
+    at?: number,
+    through?: AudioNode
+  ): AudioBufferSourceNode | null => {
     // A sustaining instrument has no meaningful whole-file one-shot: plain triggers
     // (composer previews and span-1 columns, recorded taps, VSRG hits, MIDI-setup
     // auditions) become a tap — press + immediate release, so the authored
     // minLength/release define the sound instead of the raw multi-second sample.
     if (this.supportsSustain) {
       this.pressNote(number, pitch, { at, durationMs: 0 });
-      return;
+      return null;
     }
-    if (this.isDeleted || !this.volumeNode || !this.audioContext) return;
+    if (this.isDeleted || !this.volumeNode || !this.audioContext) return null;
     const button = this.getButtonOfNumber(number, pitch);
-    if (button === -1) return;
+    if (button === -1) return null;
     const now = this.audioContext.currentTime;
     // Lazy retention prune (Metronome's BEAT_RETENTION_S rationale): an entry this far
     // past its start time can no longer be cancelled, so dropping it costs nothing —
@@ -455,7 +477,7 @@ export class Instrument {
     const pitchChanger = getPitchChanger(pitch);
     const player = this.audioContext.createBufferSource();
     player.buffer = this.buffers[button];
-    player.connect(this.volumeNode);
+    player.connect(through ?? this.volumeNode);
     //player.detune.value = pitch * 100, pitch should be 0 indexed from C
     player.playbackRate.value = pitchChanger;
     // Only a FUTURE start is committed on the absolute audio clock and registered as
@@ -479,6 +501,7 @@ export class Instrument {
     };
 
     player.addEventListener('ended', handleEnd, { once: true });
+    return player;
   };
 
   /**
@@ -684,41 +707,6 @@ export class Instrument {
     }
   };
 
-  /** Bake each sustained note's loop-boundary crossfade into its decoded buffer (see loopCrossfade.ts). */
-  private renderLoopCrossfades = () => {
-    const sustain = this.sustainConfig;
-    if (!sustain) return;
-    const seconds = sustain.loopCrossfade ?? DEFAULT_LOOP_CROSSFADE_S;
-    for (const [index, note] of this.instrumentData.notes.entries()) {
-      const loop = note.loop ?? sustain.loop;
-      const buffer = this.buffers[index];
-      if (!loop || !buffer) continue;
-      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-        crossfadeLoopRegion(buffer.getChannelData(channel), buffer.sampleRate, loop, seconds);
-      }
-    }
-  };
-  /**
-   * Cut each one-shot sample's inaudible tail (see trimSilentTail.ts). A sustaining instrument is
-   * left whole: its tail is the release a Voice plays out of the loop, not dead time at the end.
-   */
-  private trimSilentTails = (audioContext: BaseAudioContext) => {
-    if (this.sustainConfig) return;
-    this.buffers = this.buffers.map((buffer) => {
-      const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) =>
-        buffer.getChannelData(channel)
-      );
-      const length = trimSilentTail(channels, buffer.sampleRate);
-      if (length === null) return buffer;
-      const trimmed = audioContext.createBuffer(buffer.numberOfChannels, length, buffer.sampleRate);
-      // getChannelData().set rather than copyToChannel, which the older WebKit this engine still
-      // serves does not have.
-      channels.forEach((data, channel) =>
-        trimmed.getChannelData(channel).set(data.subarray(0, length))
-      );
-      return trimmed;
-    });
-  };
   load = async (audioContext: BaseAudioContext) => {
     const generation = ++this.loadGeneration;
     const epoch = CONTEXT_EPOCH;
@@ -731,44 +719,26 @@ export class Instrument {
     // that only appears once its samples have decoded is invisible to one that starts mid-load -
     // so it would be left behind on the closed context with nothing to re-home it.
     if (isLive) LIVE_INSTRUMENTS.add(this);
-    let loadedCorrectly = true;
-    if (!INSTRUMENT_BUFFER_POOL.has(this.identityKey)) {
-      const emptyBuffer = this.audioContext.createBuffer(
-        2,
-        this.audioContext.sampleRate,
-        this.audioContext.sampleRate
-      );
-      const requests: Promise<AudioBuffer>[] = this.notes.map((note) =>
-        fetchAudioBuffer(note.url, audioContext).catch(() => {
-          loadedCorrectly = false;
-          return emptyBuffer;
-        })
-      );
-      const decoded = await Promise.all(requests);
-      // The context these were decoded against was retired while we waited. Publishing them
-      // would pool buffers no live context can play; the rebuild is already re-loading this
-      // engine onto the replacement, so the only correct move is to drop them silently.
-      if (
-        this.isDeleted ||
-        generation !== this.loadGeneration ||
-        (isLive && epoch !== CONTEXT_EPOCH)
-      )
-        return false;
-      this.buffers = decoded;
-      // Render loop-boundary crossfades and tail trims once per decode, BEFORE pooling: pool
-      // hits must reuse the processed buffers, never re-blend already-blended audio.
-      this.renderLoopCrossfades();
-      this.trimSilentTails(audioContext);
-      if (loadedCorrectly) INSTRUMENT_BUFFER_POOL.set(this.identityKey, this.buffers);
-    } else {
-      if (
-        this.isDeleted ||
-        generation !== this.loadGeneration ||
-        (isLive && epoch !== CONTEXT_EPOCH)
-      )
-        return false;
-      this.buffers = INSTRUMENT_BUFFER_POOL.get(this.identityKey)!;
-    }
+    const pooled = INSTRUMENT_BUFFER_POOL.get(this.identityKey);
+    const { buffers, loadedCorrectly } =
+      pooled !== undefined
+        ? { buffers: pooled, loadedCorrectly: true }
+        : await sharedSamples(
+            this.name,
+            this.identityKey,
+            this.notes.map((note) => note.url),
+            this.instrumentData,
+            audioContext
+          );
+    // This engine's own guard. A shared load finishes for its other engines whatever became of
+    // this one, so this engine drops the result silently when its context was retired while it
+    // waited (the rebuild is already re-loading it onto the replacement), or when it was disposed
+    // or loaded again.
+    if (this.isDeleted || generation !== this.loadGeneration || (isLive && epoch !== CONTEXT_EPOCH))
+      return false;
+    // Possibly the very array other engines and the pool hold, so `buffers` is only ever
+    // replaced, never changed in place.
+    this.buffers = buffers;
     this.isLoaded = true;
     return loadedCorrectly;
   };
@@ -858,6 +828,151 @@ export class Instrument {
   };
 }
 
+type SustainConfig = InstrumentSustain & { loopMode: Exclude<SustainLoopMode, 'one-shot'> };
+
+/**
+ * An instrument's sustain, or null when it does not hold its notes. A function of the instrument's
+ * data alone, so the sample processing shared between engines can read it without an engine.
+ */
+function sustainConfigOf(instrumentData: InstrumentDefinition): SustainConfig | null {
+  const sustain = instrumentData.sustain;
+  // 'one-shot' = "ignores note-off": behaviorally identical to omitting `sustain`,
+  // so the whole sustain machinery (Voice, hold/duration UX, recorded durations)
+  // stays off and pressNote takes the plain play() path.
+  if (!sustain || sustain.loopMode === 'one-shot') return null;
+  return sustain as SustainConfig;
+}
+
+/**
+ * Bake each sustained note's loop-boundary crossfade into its decoded buffer, in place (see
+ * loopCrossfade.ts). Not idempotent: a buffer blended twice is blended over its own blend.
+ */
+function renderLoopCrossfades(
+  buffers: readonly AudioBuffer[],
+  instrumentData: InstrumentDefinition
+) {
+  const sustain = sustainConfigOf(instrumentData);
+  if (!sustain) return;
+  const seconds = sustain.loopCrossfade ?? DEFAULT_LOOP_CROSSFADE_S;
+  for (const [index, note] of instrumentData.notes.entries()) {
+    const loop = note.loop ?? sustain.loop;
+    const buffer = buffers[index];
+    if (!loop || !buffer) continue;
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      crossfadeLoopRegion(buffer.getChannelData(channel), buffer.sampleRate, loop, seconds);
+    }
+  }
+}
+
+/**
+ * Cut each one-shot sample's inaudible tail (see trimSilentTail.ts). A sustaining instrument is
+ * left whole: its tail is the release a Voice plays out of the loop, not dead time at the end.
+ * The fade before the cut is written into the decoded buffer in place.
+ */
+function trimSilentTails(
+  buffers: AudioBuffer[],
+  instrumentData: InstrumentDefinition,
+  audioContext: BaseAudioContext
+): AudioBuffer[] {
+  if (sustainConfigOf(instrumentData)) return buffers;
+  return buffers.map((buffer) => {
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) =>
+      buffer.getChannelData(channel)
+    );
+    const length = trimSilentTail(channels, buffer.sampleRate);
+    if (length === null) return buffer;
+    const trimmed = audioContext.createBuffer(buffer.numberOfChannels, length, buffer.sampleRate);
+    // getChannelData().set rather than copyToChannel, which the older WebKit this engine still
+    // serves does not have.
+    channels.forEach((data, channel) =>
+      trimmed.getChannelData(channel).set(data.subarray(0, length))
+    );
+    return trimmed;
+  });
+}
+
+/**
+ * The samples of one identity on one context: the load of them already running there, joined, or
+ * a new one (see LOADS_IN_FLIGHT). An engine disposed or re-homed while it waits does not stop the
+ * load: it runs on for every engine that joined it, and the guard in `load` drops it for that
+ * engine alone.
+ */
+function sharedSamples(
+  name: InstrumentName,
+  identityKey: string,
+  urls: readonly string[],
+  instrumentData: InstrumentDefinition,
+  audioContext: BaseAudioContext
+): Promise<InstrumentSamples> {
+  let loads = LOADS_IN_FLIGHT.get(audioContext);
+  if (loads === undefined) {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- load registry, never UI-observed
+    loads = new Map();
+    LOADS_IN_FLIGHT.set(audioContext, loads);
+  }
+  const running = loads.get(identityKey);
+  if (running !== undefined) return running;
+  const entries = loads;
+  const loading: Promise<InstrumentSamples> = loadSamples(
+    name,
+    identityKey,
+    urls,
+    instrumentData,
+    audioContext
+  ).finally(() => {
+    // A finished load leaves the map, so the next engine reads the pool, or tries again after a
+    // failure. Only while the entry is still this load, so it can never remove a later one.
+    if (entries.get(identityKey) === loading) entries.delete(identityKey);
+  });
+  entries.set(identityKey, loading);
+  return loading;
+}
+
+/**
+ * Fetch and decode one identity's samples onto `audioContext`, then crossfade and trim them. Only
+ * this finished result is ever shared, never the raw decode: both steps change the decoded buffers
+ * in place, and neither may run twice on one buffer.
+ */
+async function loadSamples(
+  name: InstrumentName,
+  identityKey: string,
+  urls: readonly string[],
+  instrumentData: InstrumentDefinition,
+  audioContext: BaseAudioContext
+): Promise<InstrumentSamples> {
+  const epoch = CONTEXT_EPOCH;
+  const isLive = !isOfflineContext(audioContext);
+  // Timed only where samples are fetched and decoded for the App's own playing, once per decode
+  // however many engines share it.
+  const timed = isLive ? span('timing.instrument.load') : null;
+  const emptyBuffer = audioContext.createBuffer(
+    2,
+    audioContext.sampleRate,
+    audioContext.sampleRate
+  );
+  let loadedCorrectly = true;
+  const decoded = await Promise.all(
+    urls.map((url) =>
+      fetchAudioBuffer(url, audioContext).catch(() => {
+        loadedCorrectly = false;
+        return emptyBuffer;
+      })
+    )
+  );
+  // Rendered once per decode, BEFORE pooling: pool hits must reuse the processed buffers, never
+  // re-blend already-blended audio.
+  renderLoopCrossfades(decoded, instrumentData);
+  const buffers = trimSilentTails(decoded, instrumentData, audioContext);
+  // A live context retired while these decoded can no longer play them, and pooling them would hand
+  // them to the replacement's engines: they are not pooled, and each engine's own guard drops them.
+  // An offline context is never retired.
+  if (loadedCorrectly && (!isLive || epoch === CONTEXT_EPOCH)) {
+    INSTRUMENT_BUFFER_POOL.set(identityKey, buffers);
+    timed?.(eventWord(name));
+  }
+  return { buffers, loadedCorrectly };
+}
+
 export function fetchAudioBuffer(
   url: string,
   audioContext: BaseAudioContext
@@ -881,7 +996,7 @@ export function fetchAudioBuffer(
       // cover - must settle too: unsettled, it left `load()` pending forever, and with it the
       // Player's instrument queue and any audio export waiting on it.
       .catch((e) => {
-        console.error(e);
+        console.warn(e);
         rej();
       });
   });
@@ -905,11 +1020,19 @@ export type NoteDataState = {
   /** Bumped per press so the ring's CSS animation restarts on a re-press of the same button. */
   holdTimerId: number;
   /**
-   * Practice-mode: the note to click comes from a track after the first (layer 2+), drawn in the
-   * second highlight colour - sheets split by hand put each hand on its own layer. Only read while
-   * `status` is a to-click one; every write of 'toClick' sets it.
+   * The song note this state shows comes from a layer after the first (track 1+), drawn in the
+   * other layer colour (ThemeVars' LAYER COLOURS) - sheets split by hand put each hand on its own
+   * layer. Read while `status` is a to-click one or 'clicked'; every write of 'toClick' and of
+   * 'clicked' sets it. A live press is drawn in the main layer colour whatever this says.
    */
-  laterTrack: boolean;
+  otherLayer: boolean;
+  /**
+   * The player's own press, kept APART from `status`: the key flashes while this is true, over
+   * whatever the song wants of it. One field could not hold both - in practice the press that
+   * finishes a chunk repaints the next chunk in the same handler, and when that chunk wants the
+   * same key its 'toClick' overwrote the 'clicked' before the press was ever drawn.
+   */
+  pressed: boolean;
 };
 
 /**
@@ -951,7 +1074,8 @@ export class ObservableNote {
     holdMs: 0,
     holdTimerMs: 0,
     holdTimerId: 0,
-    laterTrack: false,
+    otherLayer: false,
+    pressed: false,
   });
 
   constructor(

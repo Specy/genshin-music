@@ -19,7 +19,7 @@
  * fit since 2026-08-22 - has its own describe block at the end of the row section, and every other
  * row here is at zoom 1 by omission.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { INSTRUMENTS, INSTRUMENTS_DATA, InstrumentData, NOTES_PER_COLUMN, PITCHES } from './imports';
 import {
   AXIS_PADDING_ROWS,

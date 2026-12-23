@@ -18,20 +18,26 @@
   import { t } from '$i18n/binding.svelte';
   import type { NoteColumn } from '$core/Songs/SongClasses';
 
+  //
+  // SHOWN WHILE THE SONG PLAYS TOO (user revision 2026-12-05): they used to hide on play. Their
+  // outline follows the playing column, so they now read out the tempo being played.
   let {
-    isPlaying,
     currentColumn,
     handleTempoChanger,
     songLocked = false,
   }: {
-    isPlaying: boolean;
     currentColumn: NoteColumn;
     handleTempoChanger: (tempoChanger: (typeof game.composer.tempoChangers)[number]) => void;
     songLocked?: boolean;
   } = $props();
+  // THE ONE THING THE BUTTONS READ OFF THE COLUMN, as a derived of its own: `currentColumn` is the
+  // selected column, a different object on every column advance, and a button style that read it
+  // directly would rebuild every button's colours (theme lookups included) on each one to draw the
+  // same outline. The derived hands on only a changer that changed.
+  const currentChanger = $derived(currentColumn.tempoChanger);
 </script>
 
-<div class={['tempo-changers-wrapper', isPlaying && 'tempo-changers-wrapper-hidden']}>
+<div class="tempo-changers-wrapper">
   <div class="bottom-right-text">
     {t('composer:tempo')}
   </div>
@@ -41,7 +47,7 @@
       onclick={() => handleTempoChanger(tempoChanger)}
       style="{tempoChanger.changer === 1
         ? `background-color:${ThemeProvider.get('primary').toString()};color:${ThemeProvider.getText('primary').toString()}`
-        : `background-color:#${tempoChanger.color.toString(16)}`};outline:{currentColumn.tempoChanger ===
+        : `background-color:#${tempoChanger.color.toString(16)}`};outline:{currentChanger ===
       tempoChanger.id
         ? `3px ${ThemeProvider.get('composer_accent').toString()} solid`
         : 'unset'};outline-offset:-3px"
@@ -53,8 +59,8 @@
 
 <style>
   /* THE BUTTONS' OWN RULES, moved out of App.css. THE WRAPPER'S STAY THERE, deliberately:
-     `.composer-grid-pro .tempo-changers-wrapper` and `...-hidden` re-position/re-show this column
-     for the Pro View from App.css, beating the base rule by one class. Scoping the base here would
+     `.composer-grid-pro .tempo-changers-wrapper` re-positions this column for the Pro View from
+     App.css, beating the base rule by one class. Scoping the base here would
      add exactly one class back to it (`.tempo-changers-wrapper.svelte-<hash>`), the two would tie,
      and a tie is settled by which stylesheet the browser saw last - so the Pro View could end up
      with an absolutely-positioned tempo column over its canvas. The Pro rules cannot follow either:
@@ -66,8 +72,7 @@
   .bottom-right-text {
     text-align: center;
     width: 100%;
-    color: var(--background-text);
-    text-shadow: rgb(51, 51, 51) 0px 1px 5px;
+    color: var(--tempo-panel-text);
     font-size: 0.8rem;
   }
 

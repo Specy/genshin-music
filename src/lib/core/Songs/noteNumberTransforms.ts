@@ -1,5 +1,6 @@
-// The four PURE rewrites of ADR-0007's absolute axis: what a Basepoint change, an
-// instrument swap and a format migration do to the Note Numbers of one track. Kept beside
+// The PURE rewrites of ADR-0007's absolute axis: what a Basepoint change, an instrument
+// swap, a move onto another track (both at once) and a format migration do to the Note
+// Numbers of one track. Kept beside
 // noteIds.ts (which owns the tables and the per-note resolution) rather than inside it,
 // because these are whole-track EDITS — the song classes call them and then publish; this
 // module owns no state, reads no song and touches nothing reactive.
@@ -81,8 +82,8 @@ export function rewriteNumbersForBasepoint(numbers: readonly number[], delta: nu
  *    registered instrument sounds. A row strand on the old instrument goes the same way, and finds
  *    a key where the new instrument has one on its row: that is how a swap back restores it.
  *  - a PITCH strand passes through UNCHANGED, as every strand did before registers: it keeps its
- *    pitch, and un-strands where the new instrument sounds that pitch - a Guitar part pasted onto a
- *    Piano layer plays once the layer is a Guitar.
+ *    pitch, and un-strands where the new instrument sounds that pitch - a note placed in the Pro
+ *    View between a Vintage-Lyre's keys plays once the layer is an instrument that sounds it.
  * Between two instruments without a register both are the number itself, unchanged.
  *
  * WHY THE REGISTER (2026-11-01): before it, a key-less note was left at its number, which on a
@@ -110,6 +111,37 @@ export function rewriteForSwap(
         if (!voiced && strandedRow(oldInstrumentName, pitch, number) === null) return number
         return nominalToNumber(newInstrumentName, pitch, numberToNominal(oldInstrumentName, pitch, number))
     })
+}
+
+/**
+ * What a track's Note Numbers are stated in: the instrument that voices them and the track's
+ * EFFECTIVE Basepoint (its own override, else the song's). A number names a button only together
+ * with both, so anything that carries numbers away from their track carries these beside them.
+ */
+export type TrackTerms = {name: RuntimeInstrumentName, pitch: Pitch}
+
+/**
+ * Restate Note Numbers written on one track for another, BY BUTTON, returning a new array: the
+ * instrument swap's nominal correspondence (rewriteForSwap, at the source Basepoint), then the
+ * Basepoint change. Every note lands on the destination's key for the same place in the game's
+ * layout, at the destination's Basepoint - which is what playing the sheet on another instrument
+ * in-game is. A note whose key the destination lacks strands on its row, as in any swap.
+ *
+ * THE ONE RULE for every edit that carries notes into other terms (ADR-0007 addendum
+ * 2026-12-08): an instrument or Basepoint change on a layer (setInstrument), a paste or insert
+ * onto a layer with another instrument or Basepoint, a layer merged into another, and the
+ * player's retarget. Before 2026-12-08 the paste and the merge kept the PITCH across instruments,
+ * which silenced every note the destination has no key sounding - Lyre's D, E, A and B on a
+ * Vintage-Lyre, all fifteen of a Sky Piano part on a Contrabass.
+ *
+ * In setInstrument's order and for its reason: the swap runs at the SOURCE Basepoint, because a
+ * swap is not a transposition, and the interval follows. Equal names skip the swap, so equal
+ * terms return the numbers unchanged. NOT INJECTIVE (rewriteForSwap is not, on per-button tuned
+ * instruments), so a caller that puts the result beside other notes merges the duplicates.
+ */
+export function rewriteForTrackChange(numbers: readonly number[], from: TrackTerms, to: TrackTerms): number[] {
+    const swapped = from.name === to.name ? numbers : rewriteForSwap(numbers, from.name, to.name, from.pitch)
+    return rewriteNumbersForBasepoint(swapped, basepointDelta(from.pitch, to.pitch))
 }
 
 /**

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 const composer = readFileSync('src/lib/components/pages/Composer/Composer.svelte', 'utf8');
 const midiParser = readFileSync(
@@ -57,7 +57,7 @@ describe('the MIDI import session owns one handler-enforced song lock', () => {
     'pasteColumns',
     'eraseColumns',
     'moveNotesBy',
-    'switchLayerPosition',
+    'moveLayer',
     'deleteColumns',
     'toggleNoteInColumn',
     'handleProCellTap',
@@ -160,17 +160,17 @@ describe('the MIDI import lifecycle has one save boundary', () => {
   it('keeps the importer Basepoint local and marks conversions as previews', () => {
     expect(midiParser).not.toContain('functions.changePitch');
     expect(midiParser).toContain('pitch = value');
-    expect(midiParser).toContain('functions.loadSong(song, { preview: true })');
+    expect(midiParser).toContain('functions.loadSong(song, { preview: true, selectedLayer })');
   });
 
   it('waits for a recursive first save and abandons parsers whose importer closed', () => {
-    expect(functionCode('updateSong')).toContain('return updateSong(songToSave)');
+    expect(functionCode('writeSong')).toContain("return writeSong(songToSave, 'before')");
     expect(midiParser).toContain('onDestroy(() => {');
     expect(midiParser).toContain('componentAlive = false');
     expect(midiParser.indexOf('if (!componentAlive) return;')).toBeLessThan(
-      midiParser.indexOf('functions.loadSong(song, { preview: true })')
+      midiParser.indexOf('functions.loadSong(song, { preview: true, selectedLayer })')
     );
-    expect(midiParser).toContain('return await parseAudioToMidi(audio, name, generation)');
+    expect(midiParser).toContain('await parseAudioToMidi(audio, name, generation)');
   });
 });
 
@@ -204,6 +204,8 @@ describe('locked controls cannot mutate before the parent guard', () => {
     );
     expect(menu).toContain('songLocked: data.songLocked');
     expect(row).toContain('const renameLocked = $derived(songLocked && isCurrent)');
-    expect(row).toContain('disabled={renameLocked}');
+    expect(row).toContain('{renameLocked}');
+    const savedSongRow = readFileSync('src/lib/components/SavedSongRow.svelte', 'utf8');
+    expect(savedSongRow).toContain('disabled={renameLocked || song.id === null}');
   });
 });

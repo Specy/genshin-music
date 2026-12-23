@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 vi.mock('$app/navigation', () => ({afterNavigate: vi.fn()}))
 vi.mock('../src/lib/components/shell/SimpleMenu.svelte', () => ({default: () => {}}))

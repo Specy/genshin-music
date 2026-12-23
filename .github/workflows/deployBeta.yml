@@ -2,7 +2,7 @@ name: Beta Deploy
 on:
   push:
     branches:
-      - Dev
+      - beta
   workflow_dispatch:
     inputs:
       version:
@@ -20,24 +20,98 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      # pnpm, at the version package.json's packageManager names.
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24.18.0
-          cache: 'npm'
+          cache: 'pnpm'
       - name: Build
-        run: npm install && npm run build:all
+        run: pnpm install --frozen-lockfile && pnpm run build:all
         env:
           CI: false
           PUBLIC_IS_BETA: true
+          # The music Apps' Turnstile site key for Beta (src/lib/sync/config.ts).
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.MUSIC_TURNSTILE_SITE_KEY_BETA }}
+          # The music App Service's address (src/lib/sync/config.ts), the music Worker's SERVICE_ORIGIN,
+          # https://beta.nightchime-api.specy.app; empty until the variable is set, which keeps accounts, sync and the Song Library off.
+          PUBLIC_MUSIC_SERVICE_ORIGIN: ${{ vars.MUSIC_SERVICE_ORIGIN_BETA }}
+          # The Collector's address (src/lib/telemetry/config.ts), where Usage Events go, https://beta.collector.specy.app;
+          # empty until the variable is set, which keeps every event in the page.
+          PUBLIC_COLLECTOR_ORIGIN: ${{ vars.COLLECTOR_ORIGIN_BETA }}
       - name: Publish Genshin Music Nightly Beta
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CF_PAGES_TOKEN }}
+          apiToken: ${{ secrets.CF_BETA_WORKERS_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: pages deploy ./build/genshinMusic --project-name=beta-genshin-music-nightly
+          # With no music service (MUSIC_SERVICE_ORIGIN_BETA unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
+          command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN_BETA != '' && 'genshin-beta' || 'genshin-beta-off' }}
       - name: Publish Sky Music Nightly Beta
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CF_PAGES_TOKEN }}
+          apiToken: ${{ secrets.CF_BETA_WORKERS_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: pages deploy ./build/skyMusic --project-name=beta-sky-music-nightly
+          # With no music service (MUSIC_SERVICE_ORIGIN_BETA unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
+          command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN_BETA != '' && 'sky-beta' || 'sky-beta-off' }}
+      # After the deploy, and never failing it (continue-on-error): a build that could not keep
+      # its maps is still published, and only its stacks stay unread.
+      # The source maps of the browser's code, which the build moved out of what is deployed
+      # (build/maps/<game>, scripts/buildMaps.js), kept 90 days as the artifact maps-<app>-<build> for
+      # scripts/readStack.js to read an Error Report's stack with. Each game has its own: the files
+      # BUILD and APP beside its maps name it.
+      - name: Name the source maps
+        continue-on-error: true
+        id: maps
+        run: |
+          for dir in build/maps/*/; do
+            echo "$(basename "$dir")=maps-$(cat "$dir/APP")-$(cat "$dir/BUILD")" >> "$GITHUB_OUTPUT"
+          done
+      - name: Keep Genshin's source maps
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.maps.outputs.genshinMusic }}
+          path: build/maps/genshinMusic
+          retention-days: 90
+          if-no-files-found: error
+      # Each game's maps also go to the private bucket specy-maps-beta, where the owner's Dashboard
+      # reads a Ticket's Recent Errors with them (specy-services decision 0068): specy-maps, the
+      # command of @specy/specy-client, splits each map from its sources and writes the build under
+      # <APP>/<BUILD>/, its manifest last. It reads an R2 token for that bucket alone from the
+      # repository's secrets SPECY_MAPS_*_BETA, and never prints it; without them the step says so and
+      # does nothing. Never failing the deploy (continue-on-error): a failed upload leaves that build's
+      # stacks unmapped in the Dashboard, and the artifact is still there for scripts/readStack.js.
+      - name: Upload Genshin's source maps
+        continue-on-error: true
+        env:
+          SPECY_MAPS_ACCOUNT_ID: ${{ secrets.SPECY_MAPS_ACCOUNT_ID_BETA }}
+          SPECY_MAPS_ACCESS_KEY_ID: ${{ secrets.SPECY_MAPS_ACCESS_KEY_ID_BETA }}
+          SPECY_MAPS_SECRET_ACCESS_KEY: ${{ secrets.SPECY_MAPS_SECRET_ACCESS_KEY_BETA }}
+        run: |
+          dir=build/maps/genshinMusic
+          if [ -z "$SPECY_MAPS_ACCOUNT_ID" ] || [ -z "$SPECY_MAPS_ACCESS_KEY_ID" ] || [ -z "$SPECY_MAPS_SECRET_ACCESS_KEY" ]; then
+            echo "No SPECY_MAPS_*_BETA secrets: Genshin's source maps are kept as the artifact only."
+            exit 0
+          fi
+          pnpm exec specy-maps upload --app "$(cat "$dir/APP")" --build "$(cat "$dir/BUILD")" --dir "$dir" --bucket specy-maps-beta
+      - name: Keep Sky's source maps
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.maps.outputs.skyMusic }}
+          path: build/maps/skyMusic
+          retention-days: 90
+          if-no-files-found: error
+      - name: Upload Sky's source maps
+        continue-on-error: true
+        env:
+          SPECY_MAPS_ACCOUNT_ID: ${{ secrets.SPECY_MAPS_ACCOUNT_ID_BETA }}
+          SPECY_MAPS_ACCESS_KEY_ID: ${{ secrets.SPECY_MAPS_ACCESS_KEY_ID_BETA }}
+          SPECY_MAPS_SECRET_ACCESS_KEY: ${{ secrets.SPECY_MAPS_SECRET_ACCESS_KEY_BETA }}
+        run: |
+          dir=build/maps/skyMusic
+          if [ -z "$SPECY_MAPS_ACCOUNT_ID" ] || [ -z "$SPECY_MAPS_ACCESS_KEY_ID" ] || [ -z "$SPECY_MAPS_SECRET_ACCESS_KEY" ]; then
+            echo "No SPECY_MAPS_*_BETA secrets: Sky's source maps are kept as the artifact only."
+            exit 0
+          fi
+          pnpm exec specy-maps upload --app "$(cat "$dir/APP")" --build "$(cat "$dir/BUILD")" --dir "$dir" --bucket specy-maps-beta

@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     APP_NAME,
     ComposedSong,
@@ -281,6 +281,23 @@ const CASES: PublishCase[] = [
     },
     {
         name: 'pasteColumns',
+        //the cut's notes leave in the paste, and that is all it adds: the structure bump and the
+        //touch-all are the paste's own, which normalizeSpans publishes after the taking-out too
+        label: 'a cut moves its notes',
+        publishes: ['structure'],
+        touches: 'all',
+        //the cursor is the paste's input, not its output: set before the publishes are counted
+        setup: song => {
+            song.selected = 4
+        },
+        run: song => {
+            const columns = snapshotColumns(song, 2)
+            const cut = song.cutSource([0, 1], 'all')
+            return song.pasteColumns(columns, true, [], cut)
+        },
+    },
+    {
+        name: 'pasteColumns',
         label: 'pasted notes need new layers',
         publishes: ['structure', 'instruments'],
         touches: 'all',
@@ -309,19 +326,28 @@ const CASES: PublishCase[] = [
         run: song => song.switchLayer(5, 0, 1, 0),
     },
     {
-        name: 'swapLayer',
-        publishes: ['structure'],
-        touches: 'all',
-        run: song => song.swapLayer(5, 0, 0, 1),
-    },
-    {
-        //the layer panel's up/down: swapLayer + swapInstruments as ONE call (ADR-0013), so it
-        //publishes the union of the two rows around it - and each column still moves by exactly 1,
-        //which is what says the roster half did not bump the graph a second time
-        name: 'swapTracks',
+        //the layer panel's reorder: notes AND roster as ONE call (ADR-0013), so it publishes both
+        //families - and each column still moves by exactly 1, which is what says the roster half
+        //did not bump the graph a second time
+        name: 'moveTrack',
+        label: 'down',
         publishes: ['structure', 'instruments'],
         touches: 'all',
-        run: song => song.swapTracks(0, 1),
+        run: song => song.moveTrack(0, 1),
+    },
+    {
+        name: 'moveTrack',
+        label: 'up',
+        publishes: ['structure', 'instruments'],
+        touches: 'all',
+        run: song => song.moveTrack(1, 0),
+    },
+    {
+        name: 'moveTrack',
+        label: 'onto itself',
+        publishes: [],
+        touches: 'none',
+        run: song => song.moveTrack(1, 1),
     },
     // ---- roster ----------------------------------------------------------------------------
     {
@@ -410,18 +436,11 @@ const CASES: PublishCase[] = [
         run: song => song.changeBasepoint(5, 'D'),
     },
     {
-        name: 'swapInstruments',
-        label: 'existing layers',
-        publishes: ['instruments'],
-        touches: 'none',
-        run: song => song.swapInstruments(0, 1),
-    },
-    {
-        name: 'swapInstruments',
+        name: 'moveTrack',
         label: 'no such layer',
         publishes: [],
         touches: 'none',
-        run: song => song.swapInstruments(0, 9),
+        run: song => song.moveTrack(0, 9),
     },
     {
         name: 'ensureInstruments',
@@ -764,8 +783,11 @@ const READERS: PublishCase[] = [
     {name: 'toMidi', publishes: [], touches: 'none', run: song => void song.toMidi()},
     {name: 'clone', publishes: [], touches: 'none', run: song => void song.clone()},
     {name: 'copyColumns', publishes: [], touches: 'none', run: song => void song.copyColumns([0, 1], 'all')},
-    //the other half of a copy (the Basepoints its numbers were authored at) — a read of the roster
-    {name: 'trackPitches', publishes: [], touches: 'none', run: song => void song.trackPitches()},
+    //the other half of a copy (the instruments and Basepoints its numbers were written in) — a read of the roster
+    {name: 'clipboardTracks', publishes: [], touches: 'none', run: song => void song.clipboardTracks()},
+    //a cut is READ here and made by the paste it is handed to (CONTEXT.md: Cut) - see the pasteColumns
+    //case that carries one
+    {name: 'cutSource', publishes: [], touches: 'none', run: song => void song.cutSource([0, 1], 'all')},
     {
         name: 'toOtherGame',
         //genuinely worth pinning: it swaps the instrument roster, but only on the clone it
@@ -1320,10 +1342,9 @@ const VSRG_CASES: VsrgPublishCase[] = [
     },
     {
         name: 'setAudioSong',
-        //QUIRK preserved: clearing the background song clears the id but leaves the modifiers it
-        //created, so the panel keeps showing that song's track list until another one is picked
+        //and the track modifiers built from its instruments with it
         label: 'cleared',
-        publishes: ['audioSongId'],
+        publishes: ['audioSongId', 'trackModifiers'],
         setup: song => song.setAudioSong(audioSong()),
         run: song => song.setAudioSong(null),
     },
@@ -1359,6 +1380,278 @@ const VSRG_CASES: VsrgPublishCase[] = [
         label: 'several at once',
         publishes: ['keys', 'difficulty', 'snapPoint'],
         run: song => void song.set({keys: 6, difficulty: 9, snapPoint: 4}),
+    },
+    // ---- the recording mutators (ADR-0030) ----------------------------------------------------
+    //Each publishes what the direct write it replaces published: a `$state` scalar its own signal,
+    //a graph edit one `structure` bump, and nothing at all for a value the song already has.
+    {name: 'setDuration', publishes: ['duration'], run: song => song.setDuration(12000)},
+    {name: 'setDuration', label: 'the duration it already has', publishes: [], run: song => song.setDuration(10000)},
+    {name: 'setBpm', publishes: ['bpm'], run: song => song.setBpm(180)},
+    {name: 'setBpm', label: 'the bpm it already has', publishes: [], run: song => song.setBpm(100)},
+    {name: 'setDifficulty', publishes: ['difficulty'], run: song => song.setDifficulty(8)},
+    {name: 'setDifficulty', label: 'the difficulty it already has', publishes: [], run: song => song.setDifficulty(5)},
+    {
+        //the field and every hit object that follows it, in one call - the two writes the page
+        //used to make as two statements
+        name: 'changeBasepoint',
+        label: 'song scope, notes to move',
+        publishes: ['structure', 'pitch'],
+        setup: song => song.toggleNoteInHitObject(song.tracks[0].hitObjects[0], 60),
+        run: song => song.changeBasepoint('song', 'D'),
+    },
+    {
+        name: 'changeBasepoint',
+        label: 'song scope, no notes to move',
+        publishes: ['pitch'],
+        run: song => song.changeBasepoint('song', 'D'),
+    },
+    {name: 'changeBasepoint', label: 'the Basepoint it already has', publishes: [], run: song => song.changeBasepoint('song', 'C')},
+    {
+        //a track's override is an instrument edit: setTrackField's one bump, and no `pitch`
+        name: 'changeBasepoint',
+        label: 'one track',
+        publishes: ['structure'],
+        setup: song => song.toggleNoteInHitObject(song.tracks[0].hitObjects[0], 60),
+        run: song => song.changeBasepoint(0, 'E'),
+    },
+    {
+        //the colour is baked into the canvas's per-colour textures, which rebuild on `structure`
+        name: 'setTrackField',
+        label: 'a colour',
+        publishes: ['structure'],
+        run: song => song.setTrackField(0, {color: '#123456'}),
+    },
+    {
+        name: 'setTrackField',
+        label: 'a volume',
+        publishes: ['structure'],
+        run: song => song.setTrackField(0, {volume: 40}),
+    },
+    {
+        //the rewrite of the track's numbers rides the same single bump
+        name: 'setTrackField',
+        label: 'an instrument swap',
+        publishes: ['structure'],
+        setup: song => song.toggleNoteInHitObject(song.tracks[0].hitObjects[0], 60),
+        run: song => song.setTrackField(0, {name: INSTRUMENTS[1]}),
+    },
+    {
+        //a slider re-emitting its value, which the in-place path published anyway
+        name: 'setTrackField',
+        label: 'what the track already has',
+        publishes: [],
+        run: song => song.setTrackField(0, {color: song.tracks[0].color, volume: song.tracks[0].instrument.volume}),
+    },
+    {name: 'setTrackField', label: 'no such track', publishes: [], run: song => song.setTrackField(9, {color: '#123456'})},
+    {
+        //setAudioSong + setDurationFromNotes as one Step, publishing what the two did
+        name: 'setBackgroundSong',
+        publishes: ['duration', 'audioSongId', 'trackModifiers'],
+        run: song => void song.setBackgroundSong(audioSong(), [new RecordedNote(60, 20000, 0, 0)]),
+    },
+    {
+        name: 'setBackgroundSong',
+        label: 'a background song shorter than the chart',
+        publishes: ['audioSongId', 'trackModifiers'],
+        run: song => void song.setBackgroundSong(audioSong(), [new RecordedNote(60, 500, 0, 0)]),
+    },
+    {
+        name: 'setBackgroundSong',
+        label: 'cleared',
+        publishes: ['audioSongId', 'trackModifiers'],
+        setup: song => song.setAudioSong(audioSong()),
+        run: song => void song.setBackgroundSong(null),
+    },
+    {
+        name: 'setBackgroundSong',
+        label: 'the same song again',
+        publishes: [],
+        setup: song => song.setAudioSong(audioSong()),
+        run: song => void song.setBackgroundSong(audioSong(), [new RecordedNote(60, 500, 0, 0)]),
+    },
+    {
+        //RECORDING publishes nothing of the song's: the pinned non-publisher stays one with a
+        //history attached and a group open, though it now leaves a record every frame
+        name: 'extendHeldHitObject',
+        label: 'recorded, inside a group',
+        publishes: [],
+        setup: song => {
+            song.attachHistory()
+            song.beginGroup()
+        },
+        run: song => {
+            song.extendHeldHitObject(song.tracks[0].hitObjects[1], 900)
+            song.extendHeldHitObject(song.tracks[0].hitObjects[1], 1200)
+        },
+    },
+    // ---- undo and redo (ADR-0030) -----------------------------------------------------------
+    //Walking the history publishes what the FORWARD edit published: one `structure` bump for any
+    //Step that wrote the graph, and the scalars and the two raw arrays through their own fields.
+    //(extendHeldHitObject is the one forward edit that published nothing; its undo bumps, since a
+    //canvas that is not playing has nothing else to redraw it.)
+    {
+        //installs the container and nothing else: the history is not song data
+        name: 'attachHistory',
+        publishes: [],
+        run: song => void song.attachHistory(),
+    },
+    {
+        name: 'beginGroup',
+        publishes: [],
+        setup: song => void song.attachHistory(),
+        run: song => song.beginGroup(),
+    },
+    {
+        //landing a group's Step is history bookkeeping: the edits inside it published as they ran
+        name: 'endGroup',
+        publishes: [],
+        setup: song => {
+            song.attachHistory()
+            song.beginGroup()
+            song.moveHitObject(song.tracks[0].hitObjects[0], 1500, 2)
+        },
+        run: song => song.endGroup(),
+    },
+    {
+        name: 'undo',
+        label: 'a hit-object edit',
+        publishes: ['structure'],
+        setup: song => {
+            song.attachHistory()
+            song.createHitObjectInTrack(0, 5000, 3)
+        },
+        run: song => void song.undo(),
+    },
+    {
+        name: 'redo',
+        label: 'a hit-object edit',
+        publishes: ['structure'],
+        setup: song => {
+            song.attachHistory()
+            song.createHitObjectInTrack(0, 5000, 3)
+            song.undo()
+        },
+        run: song => void song.redo(),
+    },
+    {
+        name: 'undo',
+        label: 'a hit object placed past the end',
+        publishes: ['structure', 'duration'],
+        setup: song => {
+            song.attachHistory()
+            song.createHitObjectInTrack(0, 20000, 0)
+        },
+        run: song => void song.undo(),
+    },
+    {
+        name: 'undo',
+        label: 'arrayReplaced (breakpoints)',
+        publishes: ['breakpoints'],
+        setup: song => {
+            song.attachHistory()
+            song.setBreakpoint(2000, true)
+        },
+        run: song => void song.undo(),
+    },
+    {
+        name: 'redo',
+        label: 'arrayReplaced (trackModifiers)',
+        publishes: ['trackModifiers'],
+        setup: song => {
+            song.attachHistory()
+            song.setTrackModifier(0, {muted: true})
+            song.undo()
+        },
+        run: song => void song.redo(),
+    },
+    {
+        name: 'undo',
+        label: 'fieldChanged (bpm)',
+        publishes: ['bpm'],
+        setup: song => {
+            song.attachHistory()
+            song.setBpm(180)
+        },
+        run: song => void song.undo(),
+    },
+    {
+        name: 'undo',
+        label: 'fieldChanged (pitch) with the note half',
+        publishes: ['structure', 'pitch'],
+        setup: song => {
+            song.toggleNoteInHitObject(song.tracks[0].hitObjects[0], 60)
+            song.attachHistory()
+            song.changeBasepoint('song', 'D')
+        },
+        run: song => void song.undo(),
+    },
+    {
+        name: 'redo',
+        label: 'fieldChanged (pitch) with the note half',
+        publishes: ['structure', 'pitch'],
+        setup: song => {
+            song.toggleNoteInHitObject(song.tracks[0].hitObjects[0], 60)
+            song.attachHistory()
+            song.changeBasepoint('song', 'D')
+            song.undo()
+        },
+        run: song => void song.redo(),
+    },
+    {
+        name: 'undo',
+        label: 'a background song, three fields in one Step',
+        publishes: ['duration', 'audioSongId', 'trackModifiers'],
+        setup: song => {
+            song.attachHistory()
+            song.setBackgroundSong(audioSong(), [new RecordedNote(60, 20000, 0, 0)])
+        },
+        run: song => void song.undo(),
+    },
+    {
+        name: 'undo',
+        label: 'a track deleted',
+        publishes: ['structure'],
+        setup: song => {
+            song.attachHistory()
+            song.deleteTrack(1)
+        },
+        run: song => void song.undo(),
+    },
+    {
+        name: 'undo',
+        label: 'a held key, which published nothing going forward',
+        publishes: ['structure'],
+        setup: song => {
+            song.attachHistory()
+            song.beginGroup()
+            song.extendHeldHitObject(song.tracks[0].hitObjects[1], 900)
+            song.endGroup()
+        },
+        run: song => void song.undo(),
+    },
+    {
+        //nothing to undo: the call returns null before anything is applied
+        name: 'undo',
+        label: 'an empty history',
+        publishes: [],
+        setup: song => void song.attachHistory(),
+        run: song => void song.undo(),
+    },
+    {
+        name: 'undo',
+        label: 'no history attached',
+        publishes: [],
+        run: song => void song.undo(),
+    },
+    {
+        name: 'redo',
+        label: 'nothing to redo',
+        publishes: [],
+        setup: song => {
+            song.attachHistory()
+            song.setBpm(180)
+        },
+        run: song => void song.redo(),
     },
     // ---- playback --------------------------------------------------------------------------
     {

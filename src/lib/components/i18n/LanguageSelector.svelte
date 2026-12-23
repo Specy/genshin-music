@@ -5,24 +5,41 @@
   import { capitalize } from '$core/utils/Utilities';
   import { LANG_PREFERENCE_KEY_NAME } from '$core/legacyConfig';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { emit } from '$lib/telemetry';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
+  import type { Component } from 'svelte';
+  import IconFlagGb from '~icons/circle-flags/gb';
+  import IconFlagEs from '~icons/circle-flags/es';
+  import IconFlagCn from '~icons/circle-flags/cn';
+  import IconFlagHk from '~icons/circle-flags/hk';
+  import IconFlagTw from '~icons/circle-flags/tw';
+  import IconFlagId from '~icons/circle-flags/id';
+  import IconFlagIt from '~icons/circle-flags/it';
+  import IconFlagBr from '~icons/circle-flags/br';
+  import IconFlagRu from '~icons/circle-flags/ru';
+  import IconFlagTr from '~icons/circle-flags/tr';
+  import IconFlagJp from '~icons/circle-flags/jp';
+  import IconFlagKr from '~icons/circle-flags/kr';
 
   // All three props below are optional: a bare `<LanguageSelector/>` is a
   // fully self-contained selector (AVAILABLE_LANGUAGES, the current i18n
   // language, and a pill-feedback onChange), but a caller can override any
   // of languages/currentLanguage/onChange to fully control it instead.
-  const flagsMap: Record<AppLanguage, string> = {
-    en: '🇬🇧',
-    es: '🇪🇸',
-    zh: '🇨🇳',
-    'zh-HK': '🇭🇰',
-    'zh-TW': '🇹🇼',
-    id: '🇮🇩',
-    it: '🇮🇹',
-    pt: '🇧🇷',
-    ru: '🇷🇺',
-    tr: '🇹🇷',
-    ja: '🇯🇵',
-    ko: '🇰🇷',
+  // Each language's flag as an icon (round, so every one has the same ink), not an emoji: emoji
+  // flags are letters on Windows and differ between systems.
+  const flagsMap: Record<AppLanguage, Component> = {
+    en: IconFlagGb,
+    es: IconFlagEs,
+    zh: IconFlagCn,
+    'zh-HK': IconFlagHk,
+    'zh-TW': IconFlagTw,
+    id: IconFlagId,
+    it: IconFlagIt,
+    pt: IconFlagBr,
+    ru: IconFlagRu,
+    tr: IconFlagTr,
+    ja: IconFlagJp,
+    ko: IconFlagKr,
   };
 
   const namesMap: Record<AppLanguage, string> = {
@@ -48,7 +65,7 @@
         return nameGenerator.of(locale) ?? namesMap[locale];
       }
     } catch (e) {
-      console.error(e);
+      console.warn(e);
     }
     return namesMap[locale];
   }
@@ -62,18 +79,22 @@
       return;
     }
     localStorage.setItem(LANG_PREFERENCE_KEY_NAME, lang);
+    emit('language.changed', { detail: lang.toLowerCase() });
   }
 
   let {
     languages = AVAILABLE_LANGUAGES,
     currentLanguage,
     onChange = defaultOnChange,
+    align = 'center',
     style = '',
     class: cls = '',
   }: {
     languages?: readonly AppLanguage[];
     currentLanguage?: string;
     onChange?: (language: AppLanguage) => void;
+    /** Which of the select's sides its list, wider than it, lines up with (AppSelect's align). */
+    align?: 'center' | 'start' | 'end';
     style?: string;
     class?: ClassValue;
   } = $props();
@@ -83,32 +104,36 @@
   // passed.
   const resolvedCurrentLanguage = $derived(currentLanguage ?? language());
 
-  function handleChange(e: Event) {
-    onChange((e.target as HTMLSelectElement).value as AppLanguage);
-  }
+  // Each language by its own name, its flag before it (on the select too while picked).
+  const options = $derived(
+    languages.map((lang) => ({
+      value: lang,
+      label: capitalize(getNameOfLocale(lang)),
+      icon: flagsMap[lang],
+    }))
+  );
 </script>
 
-<select value={resolvedCurrentLanguage} onchange={handleChange} class="i18n-selector {cls}" {style}>
-  {#each languages as lang (lang)}
-    <option value={lang}>{flagsMap[lang]} {capitalize(getNameOfLocale(lang))}</option>
-  {/each}
-</select>
+<AppSelect
+  value={resolvedCurrentLanguage as AppLanguage}
+  {options}
+  {onChange}
+  label={t('settings:select_language')}
+  surface="app.language"
+  class={['i18n-selector', cls]}
+  {style}
+  {align}
+  fitContent
+/>
 
 <style>
-  .i18n-selector {
-    padding: 0.5rem;
-    gap: 0.2rem;
-    display: flex;
-    max-width: 6rem;
-    padding-right: 1.2rem;
-    border-radius: 0.4rem;
+  /* As wide as the language picked, its flag and its chevron, and no wider: it stood at the width
+     of the longest name, "中文（香港）", which took a lot of the home page's last row for
+     "English". Its list grows past it to the longest name, joined to it by the neck (fitContent). */
+  :global(.app-select.i18n-selector) {
+    width: auto;
+    max-width: 100%;
     min-width: unset;
-    background-color: var(--primary);
-    align-items: center;
-    appearance: none;
-    -webkit-appearance: none;
-    border: none;
-    color: var(--primary-text);
     font-size: 0.8rem;
   }
 </style>

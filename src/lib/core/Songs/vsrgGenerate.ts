@@ -926,9 +926,9 @@ function emit(
         const track = new VsrgTrack()
         track.instrument = (request.sourceInstruments[trackIndex] ?? new InstrumentData()).clone()
         track.color = VSRG_TRACK_COLORS[index % VSRG_TRACK_COLORS.length]
-        //placements are already time-ordered, and filtering keeps that: tickPlayback walks the
-        //array and stops at the first object past the cursor, so an unsorted track is one whose
-        //later objects never spawn at all
+        //placements are already time-ordered, and filtering keeps that: a track is expected in
+        //order of time (VsrgTrack.addHitObject sorts, and tickPlayback stops at the first object
+        //past its cursor), even if the VSRG Player now sorts a run's notes for itself
         for (const placement of placements) {
             if (placement.press.sourceTrack !== trackIndex) continue
             for (const lane of placement.lanes) {

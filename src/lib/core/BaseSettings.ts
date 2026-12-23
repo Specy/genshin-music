@@ -400,6 +400,10 @@ export const MIDISettings = {
 export type MidiSettingsType = typeof MIDISettings
 
 
+/**
+ * The App's default theme, Midnight Gold. The theme it replaced is still offered as "Classic"
+ * (defaultThemes.ts), and a theme a person makes starts from this one (BaseTheme).
+ */
 export const ThemeSettings = {
     editable: false,
     id: null,
@@ -407,67 +411,69 @@ export const ThemeSettings = {
     other: {
         backgroundImageMain: '',
         backgroundImageComposer: '',
-        name: 'Default',
+        name: 'Midnight Gold',
     },
     data: {
         background: {
             name: 'background',
             css: 'background',
-            value: '#394248',
+            value: '#151b2b',
             text: BASE_THEME_CONFIG.text.light
         },
         primary: {
             name: 'primary',
             css: 'primary',
-            value: '#495466',
+            value: '#222b40',
             text: BASE_THEME_CONFIG.text.light
         },
         secondary: {
             name: 'secondary',
             css: 'secondary',
-            value: '#8c7063',
+            value: '#8e7c58',
+            // light, as ThemeProvider.set works it out for this value (a dark colour by `isDark`)
             text: BASE_THEME_CONFIG.text.light
         },
         accent: {
             name: 'accent',
             css: 'accent',
-            value: '#63aea7',
+            value: '#d9b26a',
             text: BASE_THEME_CONFIG.text.dark
         },
         composer_accent: {
             name: 'composer_accent',
             css: 'composer-accent',
-            value: '#2A8C84',
+            value: '#3a9e98',
             text: BASE_THEME_CONFIG.text.dark
         },
         icon_color: {
             name: 'icon_color',
             css: 'icon-color',
-            value: '#d3bd8e',
+            value: '#e8cf96',
             text: BASE_THEME_CONFIG.text.dark
         },
         menu_background: {
             name: 'menu_background',
             css: 'menu-background',
-            value: 'rgba(237, 229, 216, 0.95)',
+            value: '#efe6d4',
             text: BASE_THEME_CONFIG.text.dark
         },
         note_background: {
             name: 'note_background',
             css: 'note-background',
-            value: APP_NAME === 'Genshin' ? '#fff9ef' : '#495466',
-            text: BASE_THEME_CONFIG.text.note
+            // Sky's is halfway between its earlier #2a3550 and the primary, #222b40
+            value: game.features.hasNoteFrame ? '#1f2940' : '#263048',
+            text: BASE_THEME_CONFIG.text.light
         },
         composer_main_layer: {
             name: "composer_main_layer",
             css: "composer-main-layer",
-            value: "#d3bd8e",
+            value: "#e8cf96",
             text: BASE_THEME_CONFIG.text.dark
         },
         composer_secondary_layer: {
             name: "composer_secondary_layer",
             css: "composer-secondary-layer",
-            value: "#de6b45",
+            value: "#7fb0d9",
             text: BASE_THEME_CONFIG.text.dark
         }
     }
@@ -480,7 +486,6 @@ export type VsrgComposerSettingsDataType = {
     pitch: SettingsSelect<Pitch>
     isVertical: SettingsCheckbox
     autosave: SettingsCheckbox
-    maxFps: SettingsSelect<number>
     difficulty: SettingsSelect<number>
     scrollSnap: SettingsCheckbox
 }
@@ -529,22 +534,8 @@ export const VsrgComposerSettings = {
             value: false,
             category: "editor_settings",
         },
-        maxFps: {
-            name: "vsrg_composer_max_fps",
-            tooltip: "vsrg_composer_max_fps_description",
-            type: "select",
-            songSetting: false,
-            value: 48,
-            category: "editor_settings",
-            options: [
-                24,
-                30,
-                48,
-                60,
-                90,
-                120
-            ]
-        },
+        //no frame-rate setting: the canvas draws at the display's rate while it plays (ADR-0028). A
+        //stored `maxFps` is dropped on load and the other settings are kept (ADR-0019)
         scrollSnap: {
             name: "vsrg_scroll_snap",
             tooltip: "vsrg_scroll_snap_description",
@@ -574,8 +565,9 @@ export const VsrgComposerSettings = {
 } as const satisfies VsrgComposerSettingsType
 
 export type VsrgPlayerSettingsDataType = {
-    approachTime: SettingsNumber
-    maxFps: SettingsSelect<number>
+    scrollSpeed: SettingsSelect<number>
+    timingOffset: SettingsNumber
+    missSounds: SettingsCheckbox
     keyboardLayout: SettingsSelect<VsrgKeyboardLayout>
     offset: SettingsNumber
     horizontalOffset: SettingsSlider
@@ -587,32 +579,45 @@ export const VsrgPlayerSettings = {
         settingVersion: APP_NAME + 8
     },
     data: {
-        approachTime: {
-            name: "vsrg_player_approach_time",
-            tooltip: "vsrg_player_approach_time_description",
-            type: "number",
-            songSetting: true,
-            increment: 100,
-            threshold: [1, 5000],
-            value: 2000,
-            category: "player_settings",
-        },
-        maxFps: {
-            name: "vsrg_player_max_fps",
-            tooltip: "vsrg_player_max_fps_description",
+        //how fast the notes fall, as the rhythm games say it: 1x is the old 2000ms "approaching time"
+        //(VSRG_BASE_APPROACH_MS), 2x half of it. A new key rather than a retyped `approachTime`
+        //(ADR-0019): a stored approach time is dropped, and the option nearest to it is the speed the
+        //person starts at (SettingsService, withScrollSpeed)
+        scrollSpeed: {
+            name: "vsrg_player_scroll_speed",
+            tooltip: "vsrg_player_scroll_speed_description",
             type: "select",
             songSetting: false,
-            value: 48,
+            value: 1,
             category: "player_settings",
-            options: [
-                24,
-                30,
-                48,
-                60,
-                90,
-                120
-            ]
+            suffix: "×",
+            options: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]
         },
+        //how much earlier than they land the person's presses are taken to be, in ms: positive for
+        //one judged late when they pressed on time (the delay of a touch screen, a habit). Set by
+        //the timing helper and by the results' suggestion, or by hand
+        timingOffset: {
+            name: "vsrg_player_timing_offset",
+            tooltip: "vsrg_player_timing_offset_description",
+            type: "number",
+            songSetting: false,
+            increment: 5,
+            threshold: [-300, 300],
+            value: 0,
+            category: "player_settings",
+        },
+        //a thud for a press that hits no note, and a falling tone when a long combo ends
+        //(VsrgEffectSounds). A new key needs no settingVersion bump (ADR-0019)
+        missSounds: {
+            name: "vsrg_player_miss_sounds",
+            tooltip: "vsrg_player_miss_sounds_description",
+            type: "checkbox",
+            songSetting: false,
+            value: true,
+            category: "player_settings",
+        },
+        //no frame-rate setting: a run draws at the display's rate (ADR-0028). A stored `maxFps` is
+        //dropped on load and the other settings are kept (ADR-0019)
         keyboardLayout: {
             name: "vsrg_player_keyboard_layout",
             tooltip: "vsrg_player_keyboard_layout_description",
@@ -674,6 +679,8 @@ export type SheetVisualizerSettingsDataType = {
     mergeEmptySpaces: SettingsCheckbox
     multiColorRows: SettingsCheckbox
     framesPerRow: SettingsNumber
+    listenSpeed: SettingsSelect<number>
+    playhead: SettingsCheckbox
 }
 export type SheetVisualizerSettingsType = BaseSettings<SheetVisualizerSettingsDataType>
 
@@ -720,6 +727,33 @@ export const SheetVisualizerSettings = {
             //check the old +/- buttons carried and which no static threshold can express
             threshold: [1, 30],
             value: 7
+        },
+        //how fast Listen plays the sheet, as the Player's speeds go; also picked beside Listen. A new
+        //key needs no settingVersion bump: stored blobs are reconciled per setting (ADR-0019)
+        listenSpeed: {
+            name: "sheet_visualizer_listen_speed",
+            tooltip: "sheet_visualizer_listen_speed_description",
+            type: "select",
+            songSetting: false,
+            category: "sheet_visualizer_settings",
+            suffix: "×",
+            value: 1,
+            options: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
+        },
+        //how a sheet follows a listen, here and on the Song Library's song page (SheetFollow,
+        //sheetFollow.svelte.ts). Off: the frame being heard is marked, a rest's empty frame too, so
+        //the mark steps through every frame at the song's pace, as the sheets followed a listen
+        //before the playhead came (the owner, 2026-12-10). On: the playhead (SheetPlayhead.svelte)
+        //moves along the frames at the song's pace and only a frame with notes is marked, the mark
+        //staying on the last one heard through a rest (the owner, 2026-12-09). Off until the person
+        //turns it on (the owner, 2026-12-10). A new key: no settingVersion bump (ADR-0019)
+        playhead: {
+            name: "sheet_visualizer_playhead",
+            tooltip: "sheet_visualizer_playhead_description",
+            type: "checkbox",
+            songSetting: false,
+            category: "sheet_visualizer_settings",
+            value: false
         }
     }
 

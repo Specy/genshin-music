@@ -1,6 +1,6 @@
 [![wakatime](https://wakatime.com/badge/user/f0147aa6-69b8-4142-806c-050d6fee026e/project/68da356a-cd0b-40cb-996c-0799e406179f.svg)](https://wakatime.com/badge/user/f0147aa6-69b8-4142-806c-050d6fee026e/project/68da356a-cd0b-40cb-996c-0799e406179f)
 
-# Genshin music ve Sky music nightly'e Hoş geldiniz
+# Nightchime: Genshin Music Nightly & Sky Music Nightly
 
 Bu Repository Genshin ve Sky Cotl olmak üzere iki müzik uygulamasının kodlarını içerir, Bu bağlantıdan uygulamaları inceleyebilirsiniz: [specy.app](https://specy.app)
 
@@ -9,25 +9,25 @@ Bu Repository Genshin ve Sky Cotl olmak üzere iki müzik uygulamasının kodlar
 
 # Çevirilerle ilgili yardıma mı ihtiyacınız var?
 
-Uygulamamı diğer dillere çevirme konusunda yardımcı olacak kişiler arıyorum, Eğer ilgileniyorsanız [Çeviri tartışmaları bölümüne bakın](https://github.com/Specy/genshin-music/discussions/52)
+Uygulamamı diğer dillere çevirme konusunda yardımcı olacak kişiler arıyorum, Eğer ilgileniyorsanız [Çeviri tartışmaları bölümüne bakın](https://github.com/Specy/nightchime/discussions/52)
 
 # Geliştirici modunda nasıl çalıştırılır?
 
 Öncelikle bilgisayarınızda node.js kurulu olması gerekiyor, [buradan indirebilirsiniz](https://nodejs.org/en/),
 Sonrasında bu Repository’i bilgisayarınıza indirin,
-ve bağımlılıkları `npm i` komutu ile yükleyin. Bağımlılıklar yüklendikten sonra, geliştirme sunucusunu belirli bir uygulamaya özel komutla çalıştırın.
+ve bağımlılıkları `pnpm install` komutu ile yükleyin. Bağımlılıklar yüklendikten sonra, geliştirme sunucusunu belirli bir uygulamaya özel komutla çalıştırın.
 
 Sizin için kullanışlı olabilecek 4 tane komut bulunmakta, belirli bir uygulama olarak çalıştır ve belirli bir uygulama olarak derle.
 
-`npm run dev:sky` veya `npm run dev:genshin` komutları GenshinMusic veya SkyMusic için web uygulamalarını çalıştırır veya geçiş yapar
+`pnpm run dev:sky` veya `pnpm run dev:genshin` komutları GenshinMusic veya SkyMusic için web uygulamalarını çalıştırır veya geçiş yapar
 
 # Nasıl derlenir?
 
-Hangisini derlemek istediğinize göre `npm run build:genshin` veya `npm run build:sky` komutunu kullanabilirsiniz, ikisini birden derlemek için `npm run build:all` komutunu kullanın.
+Hangisini derlemek istediğinize göre `pnpm run build:genshin` veya `pnpm run build:sky` komutunu kullanabilirsiniz, ikisini birden derlemek için `pnpm run build:all` komutunu kullanın.
 
 # Dökümantasyon
 
-Uygulamanın dökümantasyonuna [buradan](https://github.com/Specy/genshin-music/wiki) ulaşabilirsiniz.
+Uygulamanın dökümantasyonuna [buradan](https://github.com/Specy/nightchime/wiki) ulaşabilirsiniz.
 
 Çok detaylı olmasa da bazı dosya formatların nasıl çalıştığına dair yardımı dokunabilir.
 

@@ -7,27 +7,15 @@
       "name": "HoYoverse",
       "shortName": "HoYoverse"
     },
-    "transferOrigins": [
-      "https://genshin-music.specy.app",
-      "https://beta.genshin-music.specy.app",
-      "https://specy.github.io/genshinMusic"
-    ]
+    "oldAddress": "https://specy.github.io/genshinMusic"
   },
   "meta": {
     "title": "Genshin Music Nightly",
     "homeTitle": "Genshin Music Nightly - Play and compose Genshin Impact lyre songs",
     "description": "Play Genshin Impact instruments in your browser. Learn songs, record your playing or compose your own music. Import MIDI files and export audio or sheets.",
     "canonicalOrigin": "https://genshin-music.specy.app",
-    "themeColor": "#63aea7",
-    "analytics": {
-      "tagId": "G-T3TJDT2NFS",
-      "configId": "G-BSC3PC58G4"
-    },
-    "updateChannelKey": "Genshin",
-    "playStore": {
-      "packageId": "genshinmusic.specy.twa",
-      "origin": "https://specy.github.io"
-    }
+    "themeColor": "#222b40",
+    "updateChannelKey": "Genshin"
   },
   "notes": {
     "perColumn": 21,
@@ -146,9 +134,7 @@
   },
   "features": {
     "hasNoteFrame": true,
-    "legacySheetExport": false
-  },
-  "i18n": {
-    "updateMessage": "Rewritten from scratch, with sustained notes and a smooth scrolling composer\nAdded the Nightwind Horn, Vodyanitsa's voice, automatic VSRG beatmaps and WAV/MP3 export\nCheck the changelog for everything new"
+    "legacySheetExport": false,
+    "feedback": true
   }
 }

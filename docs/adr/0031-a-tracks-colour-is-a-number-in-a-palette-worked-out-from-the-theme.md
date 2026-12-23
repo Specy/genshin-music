@@ -1,0 +1,47 @@
+# A track's colour is a number in a palette the app works out from the theme
+
+On the Composer's canvas the current track is a filled block in the theme's `composer_main_layer`, and every other visible track draws its Note icon (border, circle or line) in the one `composer_secondary_layer` colour. Icons are handed out by position, three of them, and a song may hold 64 tracks, so from the fifth track on two tracks look alike, and two tracks with the same icon on one cell draw one mark. The owner asked for colours to tell tracks apart, with one condition: a song passed to someone else must stay readable in their theme. Whatever a song file stores it stores forever, so this had to be answered before any code.
+
+We decided (the owner, 2026-12-14): **a track stores a Track Colour, a number from 1 to 6, and never a colour. The six colours that the numbers stand for, the Track Palette, are worked out by the app from the theme in use. The cell pictures are baked on demand and prefilled with the variants the song uses.** It was built the same day; the suites pass, and nothing of it has been looked at in a browser yet. CONTEXT.md defines both terms.
+
+## What was decided
+
+- **The colour joins the Note icon and never replaces it.** A track keeps its border, circle or line, and its Track Colour is what that mark is drawn in. A border, a circle and a line fit inside each other, so three tracks on one cell stay visible as they do today, and colour is never the only thing that tells two tracks apart.
+- **Colour 1 is the theme's `composer_secondary_layer` colour itself, and a track that stores none is colour 1.** Every existing song looks as it did, and "no colour picked" needs no state of its own. The file leaves the field out when it is 1, so files without colours serialize as before and older versions of the app ignore the field.
+- **The other five go round the whole colour wheel from colour 1, in the theme's own lightness and strength,** leaving out hues too close to the current track's colour. A pastel theme gets pastels, a vivid theme vivid colours. A Track Colour's hue therefore differs from theme to theme while its number stays.
+- **Only the person's own pick changes it.** A new track starts on colour 1. The picker is a dropdown in the layer's settings, in the Display section under Note icon and drawn as that one is, each option the track's own Note icon in that colour (a row of six swatches was built first and replaced by the owner the same day). It is a field of the track, as the Note icon is: it survives an instrument swap, and picking it is one Undo Step.
+- **It shows on the canvas notes of both views, on the keyboard's marks under the canvas, and on the track's Note icon in the layer list.** The current track is unchanged everywhere. The minimap keeps its two colours, and no other page shows it.
+- **The tails of held notes stay the faint grey they are for every track that is not current.** A tail runs along the middle of its row under the notes of later columns, where another track's line or circle sits, and in the same colour it would hide it.
+- **Where two tracks with the same Note icon share a cell, the one higher in the layer list gives the mark its colour.** One mark per icon per cell, as today. The person can show both by giving one track another icon, or change which colour wins by reordering the tracks.
+- **Cell pictures are baked on demand and kept.** Today 48 are baked ahead of every rebuild (16 combinations of the four marks, each plain, sharp and flat). With six colours there are 2,058 possible ones, so a picture is baked the first time its combination is needed. The cache is prefilled with the variants the song uses, so that a column entering the canvas finds its picture ready.
+- **Which variants a song uses depends on which track is current,** since the current track's own mark gives way to the block. So whenever the needed set changes (a track switch, a pick of a colour or an icon, and every rebuild of the cache: a resize, a theme change, and in the Pro View a zoom or a track switch) the pictures the columns on screen need are baked at once, and the rest of the song's variants in idle time, a few at a time.
+
+## Considered and rejected
+
+- **A hex colour stored on the track,** as a VSRG chart's tracks store one of `VSRG_TRACK_COLORS`. A colour picked on a dark theme can be unreadable on a pale one, and the song would carry it to everyone it is sent to.
+- **Palette entries in each theme,** beside the two layer colours. Readability would depend on every theme's author picking good colours, each built-in theme would need its own set picked by hand, and a theme saved before the feature has no entries: it would take the default theme's, picked for a dark navy canvas.
+- **One fixed list of hues for every theme** (colour 1 always a red, and so on), with only the lightness tuned per theme. It would make "the green track" mean the same to two people on different themes. The owner preferred a palette that belongs to the theme in use.
+- **Only hues near the theme's own.** Tried as real colours on four themes: several of the eight neighbours were nearly the same on thin strokes and small dots.
+- **Colour replacing the Note icon,** every other track one shape. Simpler, one setting per track, but any two tracks on one cell would collide where today three fit, and someone who cannot tell two colours apart would have nothing else to go on.
+- **Eight colours, or four.** Six was the owner's choice. More can be added later if they go in between the six, so that every number keeps its colour: six to twelve stays evenly spaced.
+- **A new track taking a colour by its position,** as it takes its icon. It would make the fourth track differ without anyone finding the picker, at the price of tracks holding colours nobody chose.
+- **Tails in the track's colour.** See above: a tail would hide a mark of its own colour along its row.
+- **Splitting a shared mark between two colours.** A 2 to 3 px border in two colours is hard to read, and three tracks would need thirds.
+- **Tinting.** Six white shapes baked once on one sheet (block, border, circle, line, sharp, flat), a cell drawn as one sprite per mark, each given its colour as it is drawn, the way the tails are drawn since ADR-0029. Colours would then cost no pictures at all, a theme change would bake no notes again, and one sheet is the "one texture source for the whole cache" ADR-0029 names as what would remove the last rebuild of the notes group a note causes. Against it: two to four sprites on a shared cell where there is one, dimmed marks a little denser where they cross, and the note painting rewritten. The owner chose baking: the pictures are small, a real song is expected to use few variants, and a song that uses fewer than 48 costs less at a rebuild than the 48 baked today.
+- **Baking every combination ahead of time.** 2,058 pictures at every rebuild.
+- **Baking for every track as the current one at load.** It multiplies the work by the number of tracks, mostly for tracks the person never selects.
+
+## Consequences
+
+- The song file gains one field on a track, `color`, a whole number from 1 to 64 (`LIMITS.maxTrackColor` in `@specy/song-format`). A file that leaves it out, which is every file written before, reads as colour 1. A number above 6 is kept as it was stored and drawn wrapped into the six, so a file from a later version with a larger palette is not rewritten by being opened and saved here.
+- `@specy/song-format` checks a track with a strict schema, so a copy of it from before this change refuses a song that stores `color`. The music App Service pins the package by commit: until that pin moves and the service is deployed, sync and Publish refuse a song in which some track has a colour other than 1. Songs with no colour picked are not affected, since they do not write the field.
+- What a cell shows can no longer be said in the four bits of a `LayerStatus`: the canvas and the keyboard both need each mark's colour, and the cache's key with them.
+- Every picture is still a texture source of its own, so the rebuild of the notes group that ADR-0029 measured, when a sprite is handed a picture whose source its batch does not hold, stays as it is today.
+- If the idle baking has not reached a variant when its column enters the canvas, the column bakes it then. That is the hitch the prefill is there to avoid, and whether it is ever felt depends on two things nobody has measured: how long one bake takes, and how many variants real songs use.
+
+## Not decided
+
+- The palette's numbers: its lightness and strength bands, and how close to the current track's colour counts as too close. They are named constants at the top of `src/lib/core/theme/trackPalette.ts`, and the first guesses need tuning by eye on every built-in theme. One already moved from what the owner saw: the least strength went from 8.5 to 10, because at 8.5 colour 1 sat too close to its neighbour on Midnight Gold, Sakura Night and Ember.
+- The words. The picker's row is "Note color" and its options are "Color 1" to "Color 6", in every language (a colour's hue depends on the theme, so an option cannot have a colour's name). The owner has not reviewed them.
+- The idle prefill's numbers (`COMPOSER_NOTE_PREFILL_CONFIG`: four bakes and 256 columns a slice at rest, one bake a slice while the song plays or the canvas moves). They are guesses until a bake is timed.
+- Whether a pick of a colour is counted in the usage telemetry. It is not, as a pick of a Note icon is not.

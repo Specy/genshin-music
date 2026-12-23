@@ -1,5 +1,10 @@
 <script module lang="ts">
+  import type { Component } from 'svelte';
   import type { InstrumentNoteIcon } from '$core/Songs/SongClasses';
+  import IconNoteCircle from '~icons/fa6-solid/circle';
+  import IconNoteBorder from '~icons/bi/square';
+  import IconNoteLine from '~icons/fa6-solid/minus';
+  import { DEFAULT_TRACK_COLOR, TRACK_COLOR_COUNT, drawnTrackColor } from '$core/Songs/trackColor';
 
   function getReverbValue(reverb: boolean | null): 'Unset' | 'On' | 'Off' {
     if (reverb === null) return 'Unset';
@@ -11,7 +16,20 @@
     return value === 'On';
   }
 
-  const noteIcons: InstrumentNoteIcon[] = ['circle', 'border', 'line'];
+  // Each layer icon as InstrumentControls.svelte draws it on the layer's button, at its sizes
+  // there (8, 12 and 8 px): their ink, not their boxes, made alike.
+  const noteIcons: { kind: InstrumentNoteIcon; icon: Component; iconStyle: string }[] = [
+    { kind: 'circle', icon: IconNoteCircle, iconStyle: 'width:0.5rem;height:0.5rem' },
+    { kind: 'border', icon: IconNoteBorder, iconStyle: 'width:0.75rem;height:0.75rem' },
+    { kind: 'line', icon: IconNoteLine, iconStyle: 'width:0.5rem;height:0.5rem' },
+  ];
+
+  /** The Track Colours the dropdown offers, in number order (ADR-0031). */
+  const trackColors = Array.from({ length: TRACK_COLOR_COUNT }, (_, i) => i + 1);
+
+  /** A Track Colour as CSS: the theme's, or colour 1 for a theme copy saved before the palette. */
+  const trackColorVar = (color: number) =>
+    `var(--track-color-${color}, var(--composer-secondary-layer))`;
 
   type SectionId = 'sound' | 'mix' | 'display' | 'arrange';
 
@@ -43,7 +61,8 @@
 
 <script lang="ts">
   import type { Pitch } from '$lib/games/types';
-  import { slide } from 'svelte/transition';
+  import { slide, type TransitionConfig } from 'svelte/transition';
+  import { cubicIn } from 'svelte/easing';
   import { InstrumentData } from '$core/Songs/SongClasses';
   import { t, tInstrument } from '$i18n/binding.svelte';
   import InstrumentSpecificSettings from '$cmp/inputs/InstrumentSpecificSettings.svelte';
@@ -51,7 +70,7 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import PitchSelect from '$cmp/inputs/PitchSelect.svelte';
   import InstrumentSelect from '$cmp/inputs/InstrumentSelect.svelte';
-  import Select from '$cmp/inputs/Select.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
   import HelpTooltip from '$cmp/utility/HelpTooltip.svelte';
   import DecoratedCard from '$cmp/layout/DecoratedCard.svelte';
   import IconPen from '~icons/fa6-solid/pen';
@@ -64,6 +83,7 @@
   import IconArrowsUpToLine from '~icons/fa6-solid/arrows-up-to-line';
   import IconArrowsDownToLine from '~icons/fa6-solid/arrows-down-to-line';
   import IconTrash from '~icons/fa6-solid/trash';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     instrument,
@@ -101,6 +121,20 @@
     disabled?: boolean;
   } = $props();
 
+  const uid = $props.id();
+
+  // Back closes the panel, which is drawn only while it is open, as "Done" does.
+  const surface = closesOnBack(
+    'composer.layer-settings',
+    () => true,
+    () => onClose()
+  );
+
+  function closeByPressBeside() {
+    surface.closing('backdrop');
+    onClose();
+  }
+
   seedSections();
 
   /**
@@ -109,6 +143,19 @@
    */
   const sectionSlide = () => ({
     duration: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 150,
+  });
+
+  /**
+   * THE WAY OUT IS THE WAY IN, BACKWARDS: the root's `fadeIn` (Utility.scss) played in reverse,
+   * the same fade and the same 0.95 scale, but quicker than its 200ms (user call 2026-12-05): a
+   * panel being dismissed should get out of the way. An outro's `t` runs `1 - easing(progress)`,
+   * so the ease-IN curve is what mirrors the opening's ease-out. A leaving panel takes no presses:
+   * a second tap on Done, or on a control under the cursor, would land on a layer already let go.
+   */
+  const fadeOut: (node: Element) => TransitionConfig = () => ({
+    duration: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 120,
+    easing: cubicIn,
+    css: (t) => `opacity: ${t}; transform: scale(${0.95 + 0.05 * t}); pointer-events: none;`,
   });
 
   /**
@@ -200,6 +247,22 @@
           amount: Math.abs(panPercent),
         })
   );
+  // The colour shown as picked is the DRAWN one: a stored 9 is drawn as 3 in this version's six,
+  // so 3 is what the person sees on the canvas and what the dropdown has to agree with.
+  const chosenColor = $derived(drawnTrackColor(instrument?.color ?? DEFAULT_TRACK_COLOR));
+  // Each option shows this track's own Note icon in that colour, so the mark reads as the canvas
+  // will draw it. The select and its list stand on the primary, the canvas's own colour, which is
+  // what the palette is worked out to read on. Named by number: a hue name would be wrong in
+  // every other theme.
+  const colorOptions = $derived.by(() => {
+    const mark = noteIcons.find(({ kind }) => kind === instrument?.icon) ?? noteIcons[0];
+    return trackColors.map((color) => ({
+      value: color,
+      label: t('instrument_settings:note_color_option', { number: color }),
+      icon: mark.icon,
+      iconStyle: `${mark.iconStyle};color:${trackColorVar(color)}`,
+    }));
+  });
 </script>
 
 {#snippet sectionHeader(id: SectionId, label: string)}
@@ -214,8 +277,15 @@
   </button>
 {/snippet}
 
-{#if !instrument}
-  <div class="floating-instrument-settings">
+<!-- THE ROOT IS OUTSIDE THE {#if} below so its outro is LOCAL to the block that removes the panel,
+     the composer's own `{#if isEditing}`: nested in this file's {#if} it would only play as a global
+     transition, which also holds the panel on screen while the whole page navigates away. -->
+<div
+  class="floating-instrument-settings"
+  use:clickOutside={{ active: !!instrument, ignoreFocusable: true, onOutside: closeByPressBeside }}
+  out:fadeOut
+>
+  {#if !instrument}
     <DecoratedCard
       class="settings-card settings-card-empty box-shadow"
       size="1.2rem"
@@ -223,12 +293,7 @@
     >
       {t('instrument_settings:no_instrument_selected')}
     </DecoratedCard>
-  </div>
-{:else}
-  <div
-    class="floating-instrument-settings"
-    use:clickOutside={{ active: true, ignoreFocusable: true, onOutside: onClose }}
-  >
+  {:else}
     <!-- the corner stars the composer's tools card wears, which is why this is a card INSIDE the
          root and not the root itself: the root has to be an element to carry clickOutside -->
     <DecoratedCard class="settings-card box-shadow" size="1.2rem" offset="0.1rem">
@@ -255,51 +320,48 @@
           {@render sectionHeader('sound', t('instrument_settings:section_sound'))}
           {#if openSections.sound}
             <div class="settings-section-content" transition:slide={sectionSlide()}>
-              <label class="settings-row">
-                <span>{t('common:instrument')}</span>
+              <div class="settings-row">
+                <span id="{uid}-instrument">{t('common:instrument')}</span>
                 <InstrumentSelect
                   style="width:var(--settings-control-width)"
                   selected={instrument.name}
                   {disabled}
+                  labelledby="{uid}-instrument"
+                  surface="composer.layer-instrument"
                   onChange={(name) => onChange(instrument.withInstrument(name))}
                 />
-              </label>
-              <label class="settings-row">
-                <span>{t('common:pitch')}</span>
+              </div>
+              <div class="settings-row">
+                <span id="{uid}-pitch">{t('common:pitch')}</span>
                 <PitchSelect
-                  style="padding:0.3rem;width:var(--settings-control-width)"
-                  selected={instrument.pitch as Pitch}
+                  style="width:var(--settings-control-width)"
+                  selected={instrument.pitch as Pitch | ''}
+                  unsetLabel="{t('instrument_settings:use_song_pitch')} ({songPitch})"
                   {disabled}
+                  labelledby="{uid}-pitch"
+                  surface="composer.layer-pitch"
                   onChange={(pitch) => onChange(edited({ pitch }))}
-                >
-                  <option value="">
-                    {t('instrument_settings:use_song_pitch')} ({songPitch})
-                  </option>
-                </PitchSelect>
-              </label>
-              <label class="settings-row">
-                <span>{t('common:reverb')}</span>
-                <Select
-                  style="padding:0.3rem;width:var(--settings-control-width)"
-                  onchange={(e) => {
-                    onChange(edited({ reverbOverride: toReverbValue(e.currentTarget.value) }));
-                  }}
+                />
+              </div>
+              <div class="settings-row">
+                <span id="{uid}-reverb">{t('common:reverb')}</span>
+                <AppSelect
+                  style="width:var(--settings-control-width)"
                   value={getReverbValue(instrument.reverbOverride)}
+                  options={[
+                    {
+                      value: 'Unset',
+                      label: `${t('instrument_settings:use_song_reverb')} (${songReverb ? t('common:on') : t('common:off')})`,
+                    },
+                    { value: 'On', label: t('common:on') },
+                    { value: 'Off', label: t('common:off') },
+                  ]}
                   {disabled}
-                >
-                  <option value="Unset">
-                    {t('instrument_settings:use_song_reverb')} ({songReverb
-                      ? t('common:on')
-                      : t('common:off')})
-                  </option>
-                  <option value="On">
-                    {t('common:on')}
-                  </option>
-                  <option value="Off">
-                    {t('common:off')}
-                  </option>
-                </Select>
-              </label>
+                  labelledby="{uid}-reverb"
+                  surface="composer.layer-reverb"
+                  onChange={(value) => onChange(edited({ reverbOverride: toReverbValue(value) }))}
+                />
+              </div>
               <!-- What only this layer's instrument has (ADR-0018), always after the settings every layer has -->
               <InstrumentSpecificSettings
                 instrument={instrument.name}
@@ -406,20 +468,35 @@
           {@render sectionHeader('display', t('instrument_settings:section_display'))}
           {#if openSections.display}
             <div class="settings-section-content" transition:slide={sectionSlide()}>
-              <label class="settings-row">
-                <span>{t('instrument_settings:note_icon')}</span>
-                <Select
-                  style="padding:0.3rem;width:var(--settings-control-width)"
-                  onchange={(e) =>
-                    onChange(edited({ icon: e.currentTarget.value as InstrumentNoteIcon }))}
+              <div class="settings-row">
+                <span id="{uid}-icon">{t('instrument_settings:note_icon')}</span>
+                <AppSelect
+                  style="width:var(--settings-control-width)"
                   value={instrument.icon}
+                  options={noteIcons.map(({ kind, icon, iconStyle }) => ({
+                    value: kind,
+                    label: t(`common:${kind}`),
+                    icon,
+                    iconStyle,
+                  }))}
                   {disabled}
-                >
-                  {#each noteIcons as iconKind (iconKind)}
-                    <option value={iconKind}>{t(`common:${iconKind}`)}</option>
-                  {/each}
-                </Select>
-              </label>
+                  labelledby="{uid}-icon"
+                  surface="composer.layer-icon"
+                  onChange={(icon) => onChange(edited({ icon }))}
+                />
+              </div>
+              <div class="settings-row">
+                <span id="{uid}-color">{t('instrument_settings:note_color')}</span>
+                <AppSelect
+                  style="width:var(--settings-control-width)"
+                  value={chosenColor}
+                  options={colorOptions}
+                  {disabled}
+                  labelledby="{uid}-color"
+                  surface="composer.layer-color"
+                  onChange={(color) => onChange(edited({ color }))}
+                />
+              </div>
             </div>
           {/if}
         </section>
@@ -486,7 +563,12 @@
       </div>
 
       <div class="settings-footer">
-        <AppButton class="settings-delete row-centered" onclick={onDelete} {disabled}>
+        <AppButton
+          class="settings-delete row-centered"
+          variant="transparent"
+          onclick={onDelete}
+          {disabled}
+        >
           <IconTrash />
           {t('instrument_settings:delete_layer')}
         </AppButton>
@@ -495,8 +577,8 @@
         </AppButton>
       </div>
     </DecoratedCard>
-  </div>
-{/if}
+  {/if}
+</div>
 
 <style>
   /* The root only places the panel; the card inside it is the panel. */
@@ -523,7 +605,10 @@
   .floating-instrument-settings :global(.settings-card) {
     display: flex;
     flex-direction: column;
-    background-color: var(--menu-background);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background-color: var(--floating-menu-background);
+    -webkit-backdrop-filter: var(--floating-menu-background-blur);
+    backdrop-filter: var(--floating-menu-background-blur);
     color: var(--menu-background-text);
     border-radius: 0.4rem;
     border: solid 2px var(--secondary);
@@ -531,8 +616,9 @@
        moves the footer, the body scrolls instead. Tall enough for every section open on a desktop
        window; min() keeps it inside a short one. */
     height: min(36rem, calc(100dvh - 4rem));
-    /* on the card and not the root, so the blur is rounded with the border rather than square */
-    animation: delayBackdrop 0.2s forwards;
+    /* on the card and not the root, so the blur is rounded with the border rather than square; no
+       `forwards`, so it ends on the floating blur above (Utility.scss) */
+    animation: delayBackdrop 0.2s;
   }
 
   .floating-instrument-settings :global(.settings-card-empty) {
@@ -718,7 +804,6 @@
     gap: 0.4rem;
     padding: 0.4rem 0.5rem;
     margin-left: -0.5rem;
-    background-color: transparent;
     color: color-mix(in srgb, var(--red) 70%, var(--menu-background-text));
   }
 

@@ -1,5 +1,5 @@
-import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {logger, LoggerStatus} from '../src/lib/stores/LoggerStore.svelte'
+import {beforeEach, describe, expect, it, vi} from 'vite-plus/test'
+import {logger, toastDuration} from '../src/lib/stores/LoggerStore.svelte'
 import {homeStore} from '../src/lib/stores/HomeStore.svelte'
 import {logsStore} from '../src/lib/stores/LogsStore.svelte'
 
@@ -8,15 +8,168 @@ describe('LoggerStore', () => {
         vi.useFakeTimers()
         logger.clearToasts()
     })
-    it('log pushes a toast and auto-hides then removes it', () => {
-        logger.log('hello', 1000, LoggerStatus.SUCCESS)
-        expect(logger.toasts.length).toBe(1)
-        expect(logger.toasts[0].text).toBe('hello')
+    it('a toast leaves after its display time and is removed once it has faded', () => {
+        logger.success('hello')
+        expect(logger.toasts.map(toast => [toast.heading, toast.text, toast.type, toast.visible])).toEqual([['hello', undefined, 'success', true]])
+        vi.advanceTimersByTime(3999)
         expect(logger.toasts[0].visible).toBe(true)
-        vi.advanceTimersByTime(1001)
-        expect(logger.toasts[0]?.visible ?? false).toBe(false)
+        vi.advanceTimersByTime(1)
+        expect(logger.toasts[0].visible).toBe(false)
         vi.advanceTimersByTime(300)
-        expect(logger.toasts.length).toBe(0)
+        expect(logger.toasts).toEqual([])
+    })
+    it('works the display time out from the type and the length', () => {
+        expect(toastDuration('Song saved', 'success')).toBe(4000)
+        expect(toastDuration('Song saved', 'info')).toBe(4000)
+        expect(toastDuration('Failed', 'error')).toBe(7000)
+        expect(toastDuration('x'.repeat(100), 'success')).toBe(7500)
+        expect(toastDuration('x'.repeat(100), 'warn')).toBe(8500)
+        expect(toastDuration('x'.repeat(1000), 'success')).toBe(10000)
+        expect(toastDuration('x'.repeat(1000), 'error')).toBe(15000)
+        expect(toastDuration('Song deleted', 'success', true)).toBe(8000)
+        logger.warn('Careful', undefined, {duration: 1000})
+        expect(logger.toasts[0].duration).toBe(1000)
+    })
+    it('counts the same news on the card already showing, and starts its time again', () => {
+        logger.error('Could not save')
+        vi.advanceTimersByTime(5000)
+        logger.error('Could not save')
+        logger.warn('Could not save')
+        expect(logger.toasts.map(toast => [toast.type, toast.count])).toEqual([['error', 2], ['warn', 1]])
+        expect(logger.toasts[0].run).toBe(1)
+        vi.advanceTimersByTime(6999)
+        expect(logger.toasts[0].visible).toBe(true)
+        vi.advanceTimersByTime(1)
+        expect(logger.toasts[0].visible).toBe(false)
+    })
+    it('keeps a heading and the text under it, and counts a repeat only with the same text', () => {
+        logger.error('Song not imported', 'Error importing song "One"')
+        logger.error('Song not imported', 'Error importing song "One"')
+        logger.error('Song not imported', 'Error importing song "Two"')
+        expect(logger.toasts.map(toast => [toast.heading, toast.text, toast.count])).toEqual([
+            ['Song not imported', 'Error importing song "One"', 2],
+            ['Song not imported', 'Error importing song "Two"', 1],
+        ])
+        expect(logger.announcement.text).toBe('Song not imported. Error importing song "Two"')
+    })
+    it('never merges toasts with buttons', () => {
+        logger.success('Song deleted', undefined, {actions: [{text: 'Undo', onClick: () => {}}]})
+        logger.success('Song deleted', undefined, {actions: [{text: 'Undo', onClick: () => {}}]})
+        expect(logger.toasts.length).toBe(2)
+    })
+    it('stops every toast while paused, and goes on with the time each had left', () => {
+        logger.success('one')
+        vi.advanceTimersByTime(3000)
+        logger.pause('pointer')
+        logger.pause('hidden')
+        expect(logger.paused).toBe(true)
+        vi.advanceTimersByTime(60_000)
+        expect(logger.toasts[0].visible).toBe(true)
+        logger.resume('pointer')
+        vi.advanceTimersByTime(60_000)
+        expect(logger.toasts[0].visible).toBe(true)
+        logger.resume('hidden')
+        expect(logger.paused).toBe(false)
+        vi.advanceTimersByTime(999)
+        expect(logger.toasts[0].visible).toBe(true)
+        vi.advanceTimersByTime(1)
+        expect(logger.toasts[0].visible).toBe(false)
+    })
+    it('ends the pointer and focus pauses once no card is left', () => {
+        logger.success('one')
+        logger.pause('pointer')
+        logger.pause('focus')
+        logger.dismiss(logger.toasts[0].id)
+        expect(logger.paused).toBe(false)
+        logger.success('two')
+        logger.pause('hidden')
+        logger.dismiss(logger.toasts.at(-1)!.id)
+        expect(logger.paused).toBe(true)
+        logger.resume('hidden')
+    })
+    it('keeps the place of a card that leaves while the pointer is on the stack, until the pointer leaves', () => {
+        logger.success('one')
+        logger.success('two')
+        logger.pause('pointer')
+        logger.dismiss(logger.toasts[0].id)
+        expect(logger.toasts.map(toast => [toast.heading, toast.visible, toast.keepsPlace])).toEqual([
+            ['one', false, true],
+            ['two', true, false],
+        ])
+        vi.advanceTimersByTime(60_000)
+        expect(logger.toasts.map(toast => toast.heading)).toEqual(['one', 'two'])
+        logger.resume('pointer')
+        expect(logger.toasts.map(toast => toast.heading)).toEqual(['two'])
+    })
+    it('lets a card given up mid fade finish it, and keeps no place for a card that leaves by itself', () => {
+        logger.success('one')
+        logger.success('two')
+        logger.pause('pointer')
+        logger.dismiss(logger.toasts[0].id)
+        vi.advanceTimersByTime(100)
+        logger.resume('pointer')
+        expect(logger.toasts.map(toast => [toast.heading, toast.keepsPlace])).toEqual([['one', false], ['two', false]])
+        vi.advanceTimersByTime(200)
+        expect(logger.toasts.map(toast => toast.heading)).toEqual(['two'])
+        vi.advanceTimersByTime(4000)
+        expect(logger.toasts[0]).toMatchObject({visible: false, keepsPlace: false})
+        vi.advanceTimersByTime(300)
+        expect(logger.toasts).toEqual([])
+    })
+    it('gives the kept places up when another toast comes, or the last card leaves', () => {
+        logger.success('one')
+        logger.success('two')
+        logger.pause('pointer')
+        logger.dismiss(logger.toasts[0].id)
+        vi.advanceTimersByTime(300)
+        logger.success('three')
+        expect(logger.toasts.map(toast => toast.heading)).toEqual(['two', 'three'])
+        logger.dismiss(logger.toasts[0].id)
+        logger.dismiss(logger.toasts[1].id)
+        expect(logger.toasts.map(toast => toast.keepsPlace)).toEqual([false, false])
+        vi.advanceTimersByTime(300)
+        expect(logger.toasts).toEqual([])
+    })
+    it('keeps a held toast until it is tapped', () => {
+        logger.error('Could not save')
+        const id = logger.toasts[0].id
+        logger.hold(id)
+        vi.advanceTimersByTime(60_000)
+        expect(logger.toasts[0].visible).toBe(true)
+        logger.dismiss(id)
+        expect(logger.toasts[0].visible).toBe(false)
+    })
+    it('keeps three cards up, pushing out the oldest that is not an error', () => {
+        logger.error('first error')
+        logger.success('first news')
+        logger.error('second error')
+        logger.success('second news')
+        expect(logger.toasts.filter(toast => toast.visible).map(toast => (toast.text ?? toast.heading)))
+            .toEqual(['first error', 'second error', 'second news'])
+        logger.error('third error')
+        expect(logger.toasts.filter(toast => toast.visible).map(toast => (toast.text ?? toast.heading)))
+            .toEqual(['first error', 'second error', 'third error'])
+        // All errors: the oldest goes.
+        logger.error('fourth error')
+        expect(logger.toasts.filter(toast => toast.visible).map(toast => (toast.text ?? toast.heading)))
+            .toEqual(['second error', 'third error', 'fourth error'])
+    })
+    it('runs a pressed button and closes its toast', () => {
+        const undo = vi.fn()
+        const action = {text: 'Undo', onClick: undo}
+        logger.success('Song deleted', undefined, {actions: [action]})
+        logger.act(logger.toasts[0].id, action)
+        expect(undo).toHaveBeenCalledTimes(1)
+        expect(logger.toasts[0].visible).toBe(false)
+    })
+    it('announces each toast, an error assertively, and a repeat again', () => {
+        logger.success('Saved')
+        const first = logger.announcement.id
+        expect(logger.announcement).toMatchObject({text: 'Saved', assertive: false})
+        logger.success('Saved')
+        expect(logger.announcement.id).not.toBe(first)
+        logger.error('Broken')
+        expect(logger.announcement).toMatchObject({text: 'Broken', assertive: true})
     })
     it('pill shows and hides', () => {
         logger.showPill('working')
@@ -48,12 +201,27 @@ describe('HomeStore', () => {
 })
 
 describe('LogsStore', () => {
-    it('dedupes by error identity', () => {
+    it('keeps each error toast as an entry, and sends no Error Report for it', async () => {
+        const {setSinks} = await import('../src/lib/telemetry')
+        const report = vi.fn(() => null)
+        setSinks([], {report, snapshot: () => ({steps: [], state: null, screen: null})})
+        logsStore.clearLogs()
+        logger.error('Couldn\'t save "Song" to your account. It stays on this device.')
+        logger.warn('Only a warning')
+        expect(logsStore.logs.map(log => [log.source, log.message.split('\n')[0]])).toEqual([
+            ['toast', 'Toast: places:not_taken_song'],
+        ])
+        expect(logsStore.logs[0].code).toBeUndefined()
+        expect(report).not.toHaveBeenCalled()
+        setSinks([])
+    })
+
+    it('folds the same error object into one entry', () => {
         logsStore.clearLogs()
         const err = new Error('x')
-        logsStore.addLog({error: err, message: 'a'})
-        logsStore.addLog({error: err, message: 'b'})
-        expect(logsStore.logs.length).toBe(1)
+        logsStore.capture(err)
+        logsStore.capture(err, {source: 'console'})
+        expect(logsStore.logs.map(log => log.count)).toEqual([2])
     })
 })
 

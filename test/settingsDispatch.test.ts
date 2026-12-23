@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {settingsComponentByType} from '../src/lib/components/settings/dispatch'
 import SettingsSelect from '../src/lib/components/settings/SettingsSelect.svelte'
 import SettingsInput from '../src/lib/components/settings/SettingsInput.svelte'
@@ -15,7 +15,7 @@ import Switch from '../src/lib/components/inputs/Switch.svelte'
 //
 // This is deliberately a RUNTIME list, not a type-level exhaustiveness trick against
 // `SettingsPropriety['type']`: `tsconfig.json` excludes `test/` (see its own NOTE comment), so
-// `npm run check`/`check:sky` never type-check this file, and `vitest run` strips types without
+// `pnpm run check`/`check:sky` never type-check this file, and `vitest run` strips types without
 // checking them - a `type X = ... extends never ? true : [...]` assertion living here would
 // silently never run under any of this project's actual gates. The REAL compile-time completeness
 // net is `dispatch.ts`'s own `Record<SettingsPropriety['type'], Component<any>>` annotation on

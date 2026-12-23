@@ -16,7 +16,7 @@
  */
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import {
   COMPOSER_LONG_PRESS_MS,
   PRO_ZOOM_WHEEL_RATE,
@@ -628,11 +628,16 @@ describe('a press made to dismiss a composer overlay is not an edit', () => {
   });
 
   it('the layer settings popup answers the same guard as the side menu', () => {
-    //THE POPUP'S PREDICATE IS ITS OWN MOUNTED-NESS: its clickOutside is unconditionally active, so
-    //`isEditing` is the whole condition and there is no second expression that could disagree
+    //THE POPUP'S PREDICATE IS ITS OWN MOUNTED-NESS: its clickOutside is active whenever it has a
+    //layer to show, which it has whenever it is mounted over a song, so `isEditing` is the whole
+    //condition and there is no second expression that could disagree. (`!!instrument` and not
+    //`true` because the one root now also carries the "no layer selected" card, which never took
+    //outside clicks: the root sits outside that {#if} so that its outro stays local.)
     expect(instrumentSettingsPopup).toContain(
-      'use:clickOutside={{ active: true, ignoreFocusable: true, onOutside: onClose }}'
+      'use:clickOutside={{ active: !!instrument, ignoreFocusable: true, onOutside: closeByPressBeside }}'
     );
+    //...on the one root, so there is no second clickOutside that could answer differently
+    expect(instrumentSettingsPopup.match(/use:clickOutside/g)).toHaveLength(1);
     //...and it is mounted only while editing, so `isEditing` and "dismisses outside clicks" are
     //the same fact rather than two that could drift
     expect(instrumentControls).toContain('{#if isEditing}');
@@ -668,16 +673,26 @@ describe('a press made to dismiss a composer overlay is not an edit', () => {
     );
   });
 
-  it('gates those two gestures and nothing else the canvas does', () => {
+  it('gates those two gestures and the add-page button, and nothing else the canvas does', () => {
     //everything handed to the renderer at construction, up to its geometry report
     const handedToTheRenderer = composerCanvas.slice(
       composerCanvas.indexOf('new ComposerRendererClass('),
       composerCanvas.indexOf('onGeometryChange:')
     );
-    //TWO READS, one per cell gesture. `selectColumn`, `toggleBreakpoint`, `onKeyboardDismiss` and
-    //the hold's drag/end go over unwrapped, which is what keeps a dismissing tap that lands on
-    //column selection, seeking or a scroll harmless-but-functional (the maintainer's scope)
-    expect(handedToTheRenderer.match(/pressDismissedOverlay/g)).toHaveLength(2);
+    //FOUR READS, one per cell gesture, one for the add-page button the canvas draws past the
+    //last column - adding a page is an edit too - and one for an End Drag pulled with the LEFT
+    //button (CONTEXT.md: End Drag; a right press never dismisses an overlay, which closes on a
+    //`click`, so the right press's other writes are not latched). `selectColumn`,
+    //`toggleBreakpoint`, `onKeyboardDismiss` and the hold's drag/end go over unwrapped, which is
+    //what keeps a dismissing tap that lands on column selection, seeking or a scroll
+    //harmless-but-functional (the maintainer's scope)
+    expect(handedToTheRenderer.match(/pressDismissedOverlay/g)).toHaveLength(4);
+    expect(handedToTheRenderer).toMatch(
+      /endDrag: \(edit\) => \{\s*if \(songLocked \|\| \(edit\.button === 0 && pressDismissedOverlay\)\) return;/
+    );
+    expect(handedToTheRenderer).toMatch(
+      /onAddPage: \(\) => \{\s*if \(pressDismissedOverlay \|\| songLocked\) return;\s*onAddPage\(\);/
+    );
     //...and the pixi side is told nothing about the menu at all: the flag never crosses into it
     const composerRenderer = readFileSync(
       'src/lib/components/pages/Composer/ComposerRenderer.ts',

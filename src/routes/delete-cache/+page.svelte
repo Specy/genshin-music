@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { base } from '$app/paths';
+  import { appBase } from '$lib/utils/appPathname';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import Header from '$cmp/header/Header.svelte';
@@ -26,7 +26,7 @@
       if (await clearClientCache()) {
         logger.success(t('home:cache_cleared'));
         setTimeout(() => {
-          window.location.href = base || '/'; //important, "" causes a reload loop
+          window.location.href = appBase() || '/'; //important, "" causes a reload loop
         }, 1000);
       }
     } catch (e) {
@@ -38,17 +38,14 @@
   function clearCache() {
     clearClientCache()
       .then(() => {
-        // QUIRK: raw i18n key strings below, not wrapped in t(...) - unlike run()'s
-        // t(...) calls above, this shows the literal text "home:cache_cleared" as the
-        // toast, not a translation. Preserved inconsistency, not unified with run().
-        logger.success('home:cache_cleared');
+        logger.success(t('home:cache_cleared'));
         setTimeout(() => {
-          window.location.href = base || '/';
+          window.location.href = appBase() || '/';
         }, 1000);
       })
       .catch((e) => {
         console.error(e);
-        logger.error('home:error_clearing_cache');
+        logger.error(t('home:error_clearing_cache'));
       });
   }
 </script>

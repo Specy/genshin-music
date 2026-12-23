@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import BaseBlogPost from '$cmp/blog/BaseBlogPost.svelte';
   import BlogImage from '$cmp/blog/BlogImage.svelte';
   import AppLink from '$cmp/AppLink.svelte';
@@ -26,7 +26,7 @@
     just tapping. Your score is in the top right corner. The song plays while you press, so if you
     are on time it sounds like you are the one playing it.
   </p>
-  <BlogImage src="{base}/assets/blog/help-vsrg-beatmap.webp" alt="The VSRG player" />
+  <BlogImage src={asset('assets/blog/help-vsrg-beatmap.webp')} alt="The VSRG player" />
 
   <Header type="h2" textSize="2rem" margin="1rem 0">The composer</Header>
   <p class="blog-p">
@@ -36,7 +36,7 @@
       href="/blog/posts/how-to-use-vsrg-composer">VSRG composer guide</AppLink
     >, this post is about going from nothing to a beatmap you can actually play.
   </p>
-  <BlogImage src="{base}/assets/blog/help-vsrg-beatmap-2.webp" alt="The VSRG composer" />
+  <BlogImage src={asset('assets/blog/help-vsrg-beatmap-2.webp')} alt="The VSRG composer" />
 
   <Header type="h2" textSize="2rem" margin="1rem 0">Choosing the song</Header>
   <p class="blog-p">
@@ -54,7 +54,10 @@
     want to play, and it places the notes for you. It's a first draft, everything it puts down can
     be moved, changed or deleted after.
   </p>
-  <BlogImage src="{base}/assets/blog/help-vsrg-beatmap-3.webp" alt="The generate beatmap window" />
+  <BlogImage
+    src={asset('assets/blog/help-vsrg-beatmap-3.webp')}
+    alt="The generate beatmap window"
+  />
   <ol class="blog-ol">
     <li>
       <b class="blog-b">Source song</b>: the song the beatmap is being made from, which is the
@@ -95,7 +98,7 @@
     When it's finished, a "Result" box appears at the bottom of the window and the new beatmap is
     already open behind it, so you can close the window and listen to it straight away.
   </p>
-  <BlogImage src="{base}/assets/blog/help-vsrg-beatmap-4.webp" alt="The result of a generation" />
+  <BlogImage src={asset('assets/blog/help-vsrg-beatmap-4.webp')} alt="The result of a generation" />
   <ol class="blog-ol">
     <li>
       How hard the beatmap came out, from 1 to 10. This is not the same thing as the "Difficulty"

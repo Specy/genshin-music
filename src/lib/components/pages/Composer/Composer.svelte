@@ -1,21 +1,33 @@
 <script module lang="ts">
   /**
-   * WHAT THE KEYBOARD IS HANDED WHILE THE LOWERED SHEET IS CLEARED (spec §4, see
-   * `noteStatesCleared`): ONE Set for the life of the module, so every column advance during such a
-   * playback hands the keys the same reference and no key's `held` prop can change. A fresh empty
-   * Set per advance would clear the marks just as well and repaint the whole keyboard doing it,
-   * which is the cost the clear exists to avoid.
+   * WHAT THE KEYBOARD IS HANDED WHEN NO BUTTON IS HELD - while the lowered sheet is cleared (spec
+   * §4, see `noteStatesCleared`) and on every column that simply holds nothing (`heldButtons`):
+   * ONE Set for the life of the module, so every column advance that holds nothing hands the keys
+   * the same reference and no key's `held` prop can change. A fresh empty Set per advance would
+   * clear the marks just as well and make every key re-ask, which is the cost both exist to avoid.
    *
    * A plain Set and not a SvelteSet, like every other module-level constant here: it is never
    * written and nothing may observe it change.
    */
-  const NO_HELD_BUTTONS = new Set<number>();
+  const NO_HELD_BUTTONS: ReadonlySet<number> = new Set<number>();
+  /**
+   * InstrumentControls' "used in the selected column" marks when the column has no note: one Set,
+   * for the reason NO_HELD_BUTTONS is one (see `usedLayersInSelectedColumn`). Never written.
+   */
+  const NO_USED_LAYERS: ReadonlySet<number> = new Set<number>();
+  /**
+   * The canvas' cut band while no cut is pending (`cutColumnIndexes`): ONE array, for the reason
+   * NO_HELD_BUTTONS is one Set - the renderer compares the band by identity and repaints its whole
+   * window when it moves, so an empty band must stay the same empty array. Never written.
+   */
+  const NO_CUT_COLUMNS: number[] = [];
 </script>
 
 <script lang="ts">
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { game } from '$game';
   import { APP_NAME } from '$core/legacyConfig';
@@ -23,6 +35,7 @@
   import { t } from '$i18n/binding.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
+  import PlaceMark from '$cmp/music/PlaceMark.svelte';
   import MidiParser from './MidiParser/MidiParser.svelte';
   import ComposerTools from './ComposerTools.svelte';
   import ComposerKeyboard from './ComposerKeyboard.svelte';
@@ -34,17 +47,32 @@
   import { InstrumentPickSession } from './instrumentPickSession';
   import CanvasTool from './CanvasTool.svelte';
   import InstrumentControls from './InstrumentControls.svelte';
+  import { composerCanvasCssSize } from './composerCanvasGeometry';
+  import { selectionAfterLayerMove } from './layerDrag';
   import IconUndo from '~icons/lucide/undo-2';
   import IconRedo from '~icons/lucide/redo-2';
   import { Instrument, type ObservableNote } from '$lib/audio/Instrument.svelte';
   import { ComposerTransport, TRANSPORT_START_MARGIN_S } from '$lib/audio/ComposerTransport';
-  import { exportSongAudio as exportAudio } from '$lib/audio/exportSongAudio';
-  import Analytics from '$core/Analytics';
+  import {
+    exportSongAudio as exportAudio,
+    type AudioExportFormat,
+    type AudioExportStage,
+  } from '$lib/audio/exportSongAudio';
+  import { emit, eventWord, span } from '$lib/telemetry';
+  import { changedInstrumentNames, composerUsage, layerSwitchEvents } from './composerUsage';
+  import { dropCarriedNote, endDragNote, toggleRightPress } from './carryEdits';
+  import type { ComposerRightPressCallbacks } from './ComposerRenderer';
+  import { midiImportUsage } from './MidiParser/midiImportUsage';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { clearPendingMidiImport, consumePendingMidiImport } from '$stores/PendingMidiImportStore';
   import { claimComposerImports } from '$stores/ComposerImportRoute';
-  import { ComposedSong, type ComposedSongHistory } from '$core/Songs/ComposedSong.svelte';
+  import {
+    ComposedSong,
+    type ClipboardTrack,
+    type ComposedSongHistory,
+    type CutSource,
+  } from '$core/Songs/ComposedSong.svelte';
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import { VsrgSong } from '$core/Songs/VsrgSong.svelte';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
@@ -64,9 +92,17 @@
   import { AudioProvider } from '$lib/providers/AudioProvider';
   import { settingsService } from '$core/Services/SettingsService';
   import { songsStore } from '$stores/SongsStore.svelte';
+  import { savedForm, stampSaved } from '$lib/music/lastEditor';
   import { songService } from '$core/Services/SongService';
   import { fileService } from '$core/Services/FileService';
-  import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
+  import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+  import { askSongName } from '$lib/music/songPlaces.svelte';
+  import { saySongNotSaved } from '$cmp/songNotSaved';
+  import { EditorSession, addressNaming, writtenAsBegun } from '$lib/music/editorSession.svelte';
+  import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { music } from '$lib/music/switch.svelte';
+  import type { ChosenPlace } from '$lib/sync/engine';
+  import type { OpenedVersion } from '$lib/sync/rules';
   import {
     createKeyboardListener,
     createReleaseGuard,
@@ -83,6 +119,8 @@
     type ComposerPopoverAnchor,
     type ScreenRect,
   } from './composerInput';
+  import { HeldButtonsReader, longestSpansByTrack, NumberSetMemo } from './heldButtons';
+  import { extendColumnRange } from './toolsRange';
   import {
     HeldNoteRegistry,
     holderToken,
@@ -90,14 +128,16 @@
     type HeldSource,
   } from '$lib/audio/HeldNoteRegistry';
   import { spanForHeldMs } from '$core/Songs/sustainQuantize';
-  import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
-  import { calculateSongLength, clamp, formatMs } from '$core/utils/Utilities';
+  import { navigationGuard, registerLeaveHandler } from '$stores/navigationGuard.svelte';
+  import { clamp, formatMs, songLengthAt, songLengthPrefix } from '$core/utils/Utilities';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     songId = null,
     showMidi = false,
     inPreview = false,
     previewHeight = 0,
+    previewWidth = 0,
   }: {
     songId?: string | null;
     showMidi?: boolean;
@@ -109,6 +149,8 @@
      * `frameHeight`). 0 off the preview, and 0 until the first measurement lands.
      */
     previewHeight?: number;
+    /** ...and its width, which the preview's canvas fills (composerCanvasGeometry's `frameWidth`). */
+    previewWidth?: number;
   } = $props();
 
   let settings: ComposerSettingsDataType = $state(settingsService.getDefaultComposerSettings());
@@ -139,7 +181,9 @@
   // the renderer calls `selectedColumns.includes(i)` once per visible column on every draw, so it
   // has to stay a PLAIN array rather than a deep proxy whose every element read is a trap. The
   // rule that comes with it: assign a new array, never push/splice (every write below already
-  // does, see selectColumn).
+  // does, see selectColumn). AND IT IS ALWAYS EMPTY OR ONE ASCENDING RUN OF CONSECUTIVE COLUMNS -
+  // every write is `[]`, `[song.selected]` or extendColumnRange's answer - which is what lets that
+  // function read the range's ends instead of walking it on every column the tools see selected.
   let selectedColumns: number[] = $state.raw([]);
   /**
    * THE SONG'S UNDO STEP HISTORY (ADR-0013, CONTEXT.md § Composer Editing). The composer owns no
@@ -161,22 +205,69 @@
   /**
    * The tools panel's clipboard, and it is COMPOUND for a reason: the copied columns hold ABSOLUTE
    * Note Numbers (ADR-0007), which name the buttons they were copied from only together with the
-   * Basepoint each SOURCE track was stated at — so that is captured with
-   * them (`ComposedSong.trackPitches`, indexed by source track) and the paste restates the numbers
-   * in the destination's terms. Without it a copy at Basepoint C pasted into a song at F reproduces
-   * different buttons, which is the one thing a clipboard may not do.
+   * instrument and Basepoint of each SOURCE track — so those are captured with them
+   * (`ComposedSong.clipboardTracks`, indexed by source track) and the paste restates the numbers BY
+   * BUTTON in the destination's terms, creating any layer the destination lacks as the instrument
+   * that was copied. Without them a copy at Basepoint C pasted into a song at F,
+   * or a Lyre phrase pasted onto a Vintage-Lyre layer, reproduces different buttons or none, which
+   * is the one thing a clipboard may not do.
    *
    * ONE value rather than two parallel `$state`s: the clipboard deliberately outlives the song it
    * was copied from (see loadSong), so a copy that installed columns beside the PREVIOUS copy's
-   * Basepoints would silently transpose every paste after it.
+   * terms would silently move every paste after it.
    *
    * `$state.raw`, like selectedColumns: every write below replaces the whole value, and the
    * columns are handed to the model rather than read element-by-element. The rule that comes with
    * it: assign a new object, never mutate this one in place.
+   *
+   * `cut` IS THE THIRD HALF, set by Cut and by nothing else (CONTEXT.md: Cut): the live notes the
+   * next paste moves rather than copies, and the song they live in. It does not change what is
+   * pasted - `columns` is the cut's snapshot exactly as it is a copy's - only what the paste takes
+   * out first, and it is spent by that paste. Read it through `pendingCut`, never directly.
    */
-  type ComposerClipboard = { columns: NoteColumn[]; pitches: Pitch[] };
-  let clipboard: ComposerClipboard = $state.raw({ columns: [], pitches: [] });
+  type ComposerCut = CutSource & { song: ComposedSong };
+  type ComposerClipboard = {
+    columns: NoteColumn[];
+    tracks: ClipboardTrack[];
+    cut: ComposerCut | null;
+  };
+  /** What `composer.song.saved` says of a save: the menu's Save, or one on the way to something else. */
+  type SaveHow = 'button' | 'before';
+  let clipboard: ComposerClipboard = $state.raw({ columns: [], tracks: [], cut: null });
+  /**
+   * THE CUT THE NEXT PASTE MOVES, or null when it would copy. Only a cut made in the song on the
+   * canvas qualifies: the clipboard outlives a song change (see loadSong) and its notes would be
+   * found nowhere in the new one, so there a cut simply pastes as the copy it also is - which this
+   * one comparison says without any install point having to clear it.
+   */
+  const pendingCut = $derived(clipboard.cut?.song === song ? clipboard.cut : null);
+  /**
+   * WHERE THE PENDING CUT IS ON THE CANVAS NOW: the indexes of its live columns, for the canvas'
+   * cut band. Derived from `song.columns`, which subscribes to the structure version, so the band
+   * follows a column added or removed before the paste the way the cut itself does (it follows its
+   * notes, never their indexes). A fresh array per structural edit while a cut pends, which the
+   * renderer answers with one full repaint of the window; the constant below otherwise, so the
+   * identity it compares does not move on edits made with no cut pending.
+   */
+  const cutColumnIndexes: number[] = $derived.by(() => {
+    if (pendingCut === null) return NO_CUT_COLUMNS;
+    const cut = new Set(pendingCut.columns);
+    const indexes: number[] = [];
+    song.columns.forEach((column, index) => {
+      if (cut.has(column)) indexes.push(index);
+    });
+    return indexes;
+  });
   let isToolsVisible = $state(false);
+
+  // Back closes the tools the person opened, as their button does, which ends the copy session.
+  closesOnBack(
+    'composer.tools',
+    () => isToolsVisible,
+    () => {
+      if (isToolsVisible) toggleTools();
+    }
+  );
   // One-time seed from the prop; later showMidi changes (callers never send any) are not tracked.
   // svelte-ignore state_referenced_locally
   let isMidiVisible = $state(showMidi || false);
@@ -192,6 +283,12 @@
    */
   let midiPreviewLoaded = $state(false);
   /**
+   * The preview's layers whose track has its settings open in the MIDI importer: the layer list
+   * frames them as the importer frames those open rows, without selecting them. Reported by the
+   * importer, which empties it as it closes.
+   */
+  let importerOpenLayers: readonly number[] = $state.raw([]);
+  /**
    * WHETHER THE OPEN SONG HAS UNSAVED WORK, and the ONE answer every prompt below reads (CONTEXT.md
    * § Savepoint): the leave guard, the load/create/import questions, the menu's dot, the export
    * question. Derived from the history's Savepoint, so undoing back to the last save makes the song
@@ -203,6 +300,27 @@
    * song.
    */
   const songIsDirty = $derived(history.isDirty || midiPreviewLoaded);
+  /**
+   * The song open here as sync knows it, while the switch is on (decision 0037 of specy-services):
+   * the version it was opened at, which each save says it was made from, so that a save never
+   * replaces unseen a version sync took meanwhile; and, with no unsaved work, a newer version that
+   * comes is opened in its place. With the switch off the Composer saves as it always did.
+   */
+  const editing = new EditorSession({
+    songId: () => song.id,
+    clean: () => !songIsDirty && !songLocked,
+    reload: (serialized, opened) => void loadSong(serialized, { opened }),
+    // A save went to a new song, which the Composer goes on with: its address names that one, so
+    // that a reload opens it rather than the song it was made from.
+    moved: (from, to) => {
+      const next = addressNaming(new URL(window.location.href), from, to);
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- the page's own address, with only its song changed
+      if (next !== null) void goto(next, { shallow: true, replace: true, state: page.state });
+    },
+    // A save through sync says who last edited the song in the very form it writes (lastEditor.ts)
+    stamp: (edited, serialized) =>
+      edited instanceof ComposedSong ? stampSaved(edited, serialized) : Promise.resolve(),
+  });
   // The file MidiParser parses on mount. Seeded from the pending slot only when this page was
   // opened by a hand-off (?showMidi=true, ComposerImportRoute's navigation): that is the one moment
   // the slot is valid. Later, a file handed over on this page arrives through openImporterWith, and
@@ -253,6 +371,30 @@
    */
   const proView = $derived(Boolean(settings.proView.value));
   /**
+   * THE LAYER LIST REACHES THE CANVAS' BOTTOM EDGE (user request 2026-12-08). The list was as tall
+   * as its rows, so with a few layers its box stopped short of the canvas beside it and the column
+   * ended in a ragged step. The row the canvas stands in is measured (`bind:clientHeight` below)
+   * because nothing else knows its height in every mode: the /theme preview's canvas is sized in px
+   * by the renderer itself. Until that first measurement lands, composerCanvasCssSize's expression
+   * stands in for it - it is the very height `.canvas-wrapper` is given before the canvas exists,
+   * so on /composer the list is already the right height in the prerendered page and does not move
+   * when the measurement replaces it. In the preview it is null and the list keeps its own height
+   * for that first frame.
+   *
+   * THE NORMAL COMPOSER ONLY (user revision 2026-12-08). In the Pro View the canvas runs to the
+   * window's bottom, so the list would fill the whole column; there it stays as tall as its rows,
+   * and leaving the variable unset is what does that (the rule's fallback is no minimum at all).
+   *
+   * THE ONE PLACE THIS TURNS INTO A RULE is `.instruments-button-wrapper`'s `min-height` in
+   * InstrumentControls.svelte.
+   */
+  let canvasRowHeight = $state(0);
+  const canvasRowHeightCss = $derived.by(() => {
+    if (proView) return undefined;
+    if (canvasRowHeight > 0) return `${canvasRowHeight}px`;
+    return composerCanvasCssSize({ inPreview: Boolean(inPreview) })?.height;
+  });
+  /**
    * Whether the Pro View's keyboard sheet is up. EPHEMERAL and never persisted (spec §5): every
    * composer mount starts with it lowered, and it means nothing at all in the Compressed View,
    * where the keyboard is simply the bottom of the page.
@@ -269,7 +411,7 @@
    * THE LOWERED SHEET'S PLAYBACK CLEAR (spec §4). While the song plays with the Pro View's keyboard
    * sheet down, the keys show NOTHING - every one of them unselected, no held marks - and cost
    * nothing per column: the two derived that paint them (`heldButtons` below and ComposerKeyboard's
-   * `layerStatuses`) return module constants without reading the column at all, so a column advance
+   * `cellMarks`) return module constants without reading the column at all, so a column advance
    * stops reaching the keyboard's DOM. Nobody can see that surface, and animating it was the one
    * per-tick cost the Pro View's sheet had left.
    *
@@ -328,9 +470,25 @@
    */
   const instrumentPicks = new InstrumentPickSession();
 
+  /**
+   * The roster's instrument names as the layer settings opened, so that their close can tell which
+   * instruments were changed (`composer.instrument.changed`): a run of auditioned picks is one
+   * change, the one the person kept.
+   */
+  let instrumentsAtSettingsOpen: string[] | null = null;
+
   function layerSettingsOpenChanged(open: boolean) {
     layerSettingsDismissesClicks = open;
     instrumentPicks.reset();
+    if (open) {
+      instrumentsAtSettingsOpen = song.instruments.map((instrument) => instrument.name);
+      return;
+    }
+    const before = instrumentsAtSettingsOpen;
+    instrumentsAtSettingsOpen = null;
+    for (const name of changedInstrumentNames(before, song.instruments)) {
+      emit('composer.instrument.changed', { detail: eventWord(name) });
+    }
   }
 
   let broadcastChannel: BroadcastChannel | null = null;
@@ -340,18 +498,33 @@
     getLayers: () => layers,
     setLayers: (nextLayers) => (layers = nextLayers),
     isMounted: () => mounted,
-    onLoadError: () => logger.error(t('logs:error_loading_instrument')),
+    onLoadError: () => logger.error(t('toast:instrument_not_loaded')),
     //ADR-0006 resync-on-mutation: an instrument swap replaces the layer that would sound the
     //committed window, and only NOW does the loaded replacement exist to recommit through.
     onSynced: () => resyncPlayback(),
   });
 
   const currentInstrument = $derived(layers[layer]);
-  const songLength = $derived(calculateSongLength(song.columns, settings.bpm.value, song.selected));
+  /**
+   * THE TIME READOUT (`song-info`), in two halves so that a column advance costs nothing that grows
+   * with the song: the running sums are rebuilt only when the song's content or the tempo changes
+   * (`song.columns` subscribes to the structure version and not to `selected`), and the selected
+   * column only reads its entry out of them. The values are calculateSongLength's to the last bit -
+   * see songLengthPrefix - which walked the whole song on every advance to get them.
+   */
+  const songLengthSums = $derived(songLengthPrefix(song.columns, settings.bpm.value));
+  const songLength = $derived(songLengthAt(songLengthSums, song.selected));
+  /**
+   * Rebuilt whenever the song graph or the selected column changes; the instrument panel only
+   * needs membership checks, not a reactive collection of its own. Through a NumberSetMemo, so a
+   * column that uses the same layers as the one before - most of a playback's advances - hands the
+   * panel the same Set and none of its rows re-asks (an empty column, NO_USED_LAYERS).
+   */
+  const usedLayersMemo = new NumberSetMemo(NO_USED_LAYERS);
   const usedLayersInSelectedColumn = $derived.by(() => {
-    // Rebuilt as one immutable value whenever the song graph or selected column changes; the
-    // instrument panel only needs membership checks, not a reactive collection of its own.
-    return new Set(song.selectedColumn?.notes.map((note) => note.trackIndex) ?? []);
+    const used = usedLayersMemo.start();
+    for (const note of song.selectedColumn?.notes ?? []) used.add(note.trackIndex);
+    return usedLayersMemo.finish();
   });
 
   // No refreshSong() any more (2026-08-06 reactive-model plan, phase 1). ComposedSong publishes
@@ -411,7 +584,14 @@
         togglePlay(event.data === 'play');
       });
     }
-    cleanup.push(registerLeaveHandler(prepareToLeave));
+    // /theme's preview never asks before the page is left - neither the in-app "save changes?"
+    // question nor the browser's own leave prompt below (user request 2026-12-05). The preview is a
+    // look at the theme, and a question about a song on the way out of the theme page reads as the
+    // theme page holding you back.
+    if (!inPreview) cleanup.push(registerLeaveHandler(prepareToLeave));
+    // Usage telemetry (composerUsage.ts): this visit's counts, sent as it ends. The preview's
+    // Composer is no visit, so everything it would count is dropped there.
+    if (!inPreview) cleanup.push(composerUsage.watch(), () => midiImportUsage.closed());
     // A file only the MIDI importer can read - picked or dropped anywhere while this page is up -
     // opens the importer here instead of asking to navigate to the page we are already on. The
     // /theme preview leaves the route alone: there, a dropped MIDI asks to open the real composer.
@@ -428,7 +608,8 @@
         if (playbackActive || transport.isRunning) void togglePlay(false);
       })
     );
-    if (window.location.hostname !== 'localhost') {
+    const asksBeforeUnload = !inPreview && window.location.hostname !== 'localhost';
+    if (asksBeforeUnload) {
       window.addEventListener('beforeunload', handleUnload);
     }
     return () => {
@@ -457,7 +638,7 @@
       KeyboardProvider.unregisterById('composer_keyboard');
       MIDIProvider.removeListener(handleMidi);
       MIDIProvider.removeInputsListener(handleMidiInputsChange);
-      if (window.location.hostname !== 'localhost') {
+      if (asksBeforeUnload) {
         window.removeEventListener('beforeunload', handleUnload);
       }
     };
@@ -484,6 +665,7 @@
     });
     try {
       if (!songId) return;
+      if (music.on) return await openStoredSong(songId, () => song === initialSong);
       const loadedSong = await songService.getSongById(songId);
       if (!loadedSong || song !== initialSong) return;
       loadSong(loadedSong);
@@ -731,16 +913,22 @@
       }
       event.preventDefault();
       togglePlay();
-      if (settings.syncTabs.value) {
-        // QUIRK: broadcasts wasPlaying ? 'play' : 'stop'. The play/pause button's own
-        // onclick below broadcasts the opposite mapping for the same toggle gesture -
-        // both intentional and deliberately left inconsistent; do not unify them.
-        broadcastChannel?.postMessage?.(wasPlaying ? 'play' : 'stop');
-      }
+      syncTabsPlaying(!wasPlaying);
     }
   };
 
+  /**
+   * Tells the other composer tabs to play or stop with this one (the Sync tabs setting). The
+   * shortcut used to send the opposite of what this tab did, so stopping here started the others.
+   */
+  function syncTabsPlaying(playing: boolean) {
+    if (settings.syncTabs.value) broadcastChannel?.postMessage?.(playing ? 'play' : 'stop');
+  }
+
   function handleUnload(event: BeforeUnloadEvent) {
+    // Leaving was asked about already, through the leave handler (a newer version loaded at a
+    // change of page, src/routes/+layout.svelte).
+    if (navigationGuard.unloadApproved) return;
     event.preventDefault();
     event.returnValue = '';
   }
@@ -763,12 +951,21 @@
    */
   function countActivity() {
     changes++;
-    if (!suppressAutoSave && changes > 5 && settings.autosave.value) {
-      //TODO maybe add here that songs which arent saved dont get autosaved
-      if (song.name !== 'Untitled') {
-        updateSong(song);
-      }
+    if (!suppressAutoSave && changes > 5 && autoSaves()) {
+      updateSong(song, null);
     }
+  }
+
+  /**
+   * Whether autosave looks after the open song: the setting is on AND the song is already in the
+   * library. One that is not - a new Untitled song, a MIDI preview, a recorded song opened as
+   * "- Composed" - can only be saved by naming it, so it is never saved unasked: editing leaves it
+   * be, and leaving, loading and exporting ask about it as they would with the setting off, "Don't
+   * save" included. Asking for the name straight away instead would leave a cancel nowhere to go
+   * but back to the page.
+   */
+  function autoSaves(): boolean {
+    return settings.autosave.value && song.id !== null && song.name !== 'Untitled';
   }
 
   function handleMidi([eventType, note, velocity]: MIDIEvent) {
@@ -792,6 +989,7 @@
       return;
     }
     if (MIDIProvider.isDown(eventType) && velocity !== 0) {
+      composerUsage.midiNote();
       const keyboardNotes = MIDIProvider.getNotesOfMIDIevent(note);
       keyboardNotes.forEach((keyboardNote) => {
         //a MIDI preset slot addresses a BUTTON of the current instrument (persisted settings,
@@ -814,6 +1012,7 @@
       });
       const shortcut = MIDIProvider.settings.shortcuts.find((e) => e.midi === note);
       if (!shortcut) return;
+      composerUsage.midiShortcut();
       switch (shortcut.type) {
         case 'toggle_play':
           togglePlay();
@@ -887,6 +1086,7 @@
     if (pitchChanged) {
       song.changeBasepoint('song', data.value as Pitch);
       handleAutoSave();
+      emit('composer.pitch.changed', { detail: eventWord(String(data.value)) });
     } else if (key === 'bpm' || key === 'pitch') {
       //ADR-0006 resync-on-mutation: bpm re-times every uncommitted boundary, so it retracts and
       //recommits the window (a pitch key that changed nothing lands here too, and recommitting an
@@ -895,6 +1095,8 @@
       //same reason — neither changes what should be committed, so neither resyncs.
       resyncPlayback();
     }
+    if (key === 'bpm') composerUsage.bpmChanged(Number(data.value));
+    if (key === 'proView') emit('composer.proview.toggled', { value: data.value ? 1 : 0 });
     updateSettings();
   }
 
@@ -902,10 +1104,12 @@
     if (songLocked) return;
     if (song.instruments.length >= NoteLayer.MAX_LAYERS)
       return logger.error(
+        t('toast:too_many_layers'),
         t('composer:cant_add_more_than_n_layers', { max_layers: NoteLayer.MAX_LAYERS })
       );
     song.addInstrument(game.instruments.list[0]);
     syncInstruments(song);
+    emit('composer.layer.added', { value: song.instruments.length });
   }
 
   /**
@@ -919,6 +1123,7 @@
     song.removeInstrument(index);
     syncInstruments(song);
     layer = Math.max(0, index - 1);
+    emit('composer.layer.removed', { value: song.instruments.length });
   }
 
   /**
@@ -942,6 +1147,10 @@
     // the note-edit funnel, as every path that changes what playback would sound: the ADR-0006
     // resync plus the autosave cadence
     handleAutoSave();
+    emit('composer.layer.merged', {
+      detail: direction === -1 ? 'up' : 'down',
+      value: song.instruments.length,
+    });
   }
 
   function editInstrument(instrument: InstrumentData, index: number) {
@@ -956,7 +1165,9 @@
     //
     // THROUGH THE PICK SESSION, which is setInstrument for every edit but a run of instrument picks:
     // a pick that follows another one on this layer undoes it first and swaps from the original.
+    const before = song.instruments[index];
     instrumentPicks.apply(song, index, instrument);
+    for (const [name, value] of layerSwitchEvents(before, instrument)) emit(name, { value });
     //THE NOTE-EDIT FUNNEL, not a bare resync: everything the popup writes is part of the saved song
     //(name, Basepoint override, volume, mute, alias, icon, visibility), and a swap or an override
     //change rewrites the track's notes as well.
@@ -1328,6 +1539,7 @@
     let note = song.selectedColumn.findNote(layer, id);
     if (note === null) {
       song.addNoteAt(startColumn, layer, id);
+      composerUsage.noteAdded();
       handleAutoSave();
       note = song.columns[startColumn]?.findNote(layer, id) ?? null;
     }
@@ -1491,8 +1703,10 @@
       //its authored spans behind. Sound only, exactly as the deferred path resolved it on release.
       if (covering) return;
       const pressed = song.selectedColumn.findNote(layer, id);
-      if (pressed === null) song.addNoteAt(song.selected, layer, id);
-      else song.removeNoteAt(song.selected, layer, id);
+      if (pressed === null) {
+        song.addNoteAt(song.selected, layer, id);
+        composerUsage.noteAdded();
+      } else song.removeNoteAt(song.selected, layer, id);
       handleAutoSave();
       return;
     }
@@ -1507,6 +1721,7 @@
     const existing = song.selectedColumn.findNote(layer, id);
     if (existing === null) {
       song.addNoteAt(song.selected, layer, id);
+      composerUsage.noteAdded();
       handleAutoSave();
     }
     notePresses.set(id, {
@@ -1588,6 +1803,7 @@
     if (existing === undefined) return;
     if (existing === null) {
       song.addNoteAt(columnIndex, layer, id);
+      composerUsage.noteAdded();
     } else {
       song.removeNoteAt(columnIndex, layer, id);
     }
@@ -1617,6 +1833,40 @@
     if (action === 'inert') return;
     toggleNoteInColumn(columnIndex, id);
   }
+
+  /**
+   * CONTEXT.md: Carried Note, End Drag - a right press on the canvas, in either view. The canvas
+   * resolves what the press is about and calls ONE of these at its release (the song is untouched
+   * until then); carryEdits.ts makes the write, as one Undo Step.
+   *
+   * The sound IGNORES MUTE AND SOLO, unlike a tap edit's (playSound): a right press's own rule, so a
+   * muted track still says which pitch a held note is on. Left taps, keys and MIDI keep theirs.
+   *
+   * A press names the track it was made on, and one that no longer matches the current layer writes
+   * nothing - the canvas abandons a carry on a layer switch, and this is the model-side check of it.
+   */
+  const rightPressHandlers: ComposerRightPressCallbacks = {
+    sound: (trackIndex, number) => playAuditionSound(trackIndex, number),
+    toggle: (toggle) => {
+      if (songLocked || isPlaying || toggle.trackIndex !== layer) return;
+      dismissDurationPopover();
+      if (!toggleRightPress(song, toggle)) return;
+      if (toggle.kind === 'add') composerUsage.noteAdded();
+      handleAutoSave();
+    },
+    drop: (drop) => {
+      if (songLocked || isPlaying || drop.trackIndex !== layer) return;
+      dismissDurationPopover();
+      if (!dropCarriedNote(song, drop)) return;
+      if (!drop.origin) composerUsage.noteAdded();
+      handleAutoSave();
+    },
+    endDrag: (edit) => {
+      if (songLocked || isPlaying || edit.trackIndex !== layer) return;
+      dismissDurationPopover();
+      if (endDragNote(song, edit)) handleAutoSave();
+    },
+  };
 
   /**
    * A PRO VIEW CELL HELD (spec §7): the composer keyboard's own long press, arriving from the canvas
@@ -1888,53 +2138,59 @@
   }
 
   /**
+   * THE LONGEST SPAN OF EACH TRACK, which bounds `heldButtons`' walk back from the selected column
+   * (heldButtons.ts says why that bound leaves its answer unchanged). A derived of `song.columns`
+   * alone: the getter subscribes to the song's structure version, which every edit of the
+   * column/note graph bumps - a span lengthened or shortened, a note added, removed, moved or
+   * pasted, columns inserted or removed, an undo or redo, a track's instrument, Basepoint or place
+   * changed - and a song install replaces `song` itself. So it is recomputed, one pass over the
+   * notes, when the content changes and never when only the selection moves; and while the cleared
+   * sheet keeps `heldButtons` from reading it, not at all.
+   */
+  const longestSpanByTrack = $derived(longestSpansByTrack(song.columns));
+  /** The walk's working sets and its previous answer, kept between reads (heldButtons.ts). */
+  const heldButtonsReader = new HeldButtonsReader(NO_HELD_BUTTONS);
+  /**
    * Buttons of the current layer's instrument occupied by a span in the selected column
    * (tails, plus span starts so a long note reads as long).
    *
    * Deliberately BUTTONS, not Note Numbers (ADR-0004/0005/0007): the composer keyboard's rows
    * really are the current instrument's Buttons, and its other per-button side table
-   * (`computeButtonLayerStatuses`) keys by the SAME instrument's Buttons — every track's notes
+   * (`computeButtonCellMarks`) keys by the SAME instrument's Buttons — every track's notes
    * resolved against the keyboard on screen at ITS Basepoint, dropping the numbers it cannot
    * voice. One coordinate space for both side tables, addressed through the Button the Shape
    * hands the snippet; the -1 drop keeps numbers this instrument lacks out of it, here and
    * there alike.
+   *
+   * IT RE-RUNS ON EVERY COLUMN ADVANCE, so it walks back no farther than the track's longest span
+   * (`longestSpanByTrack`) rather than to the song's first column, and it hands back the SAME Set
+   * while the held buttons stay the same - NO_HELD_BUTTONS when none is - so an advance that holds
+   * what the last one held changes nothing on the keyboard (heldButtons.ts, for both and for why
+   * the answer is the one the full walk gave). Nothing downstream writes the Set or relies on a
+   * fresh one: the keys only ask it `has`.
    */
   const heldButtons = $derived.by(() => {
     //FIRST, and reading nothing but the gate: a column advance under the clear must not re-enter
     //the scan below at all, and it does not - this derived has no other dependency to invalidate on
     //once it has returned here (see noteStatesCleared).
     if (noteStatesCleared) return NO_HELD_BUTTONS;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt wholesale by this derived, never mutated after return
-    const held = new Set<number>();
     const keyboard = layers[layer];
-    if (!keyboard) return held;
-    //the keyboard IS the selected layer's instrument, so its Basepoint is that track's
-    const pitch = song.instruments[layer]?.pitch || song.pitch;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local dedupe set
-    const seen = new Set<number>();
-    for (let start = song.selected - 1; start >= 0; start--) {
-      for (const spanNote of song.columns[start]?.notesOfTrack(layer) ?? []) {
-        if (seen.has(spanNote.id)) continue;
-        seen.add(spanNote.id);
-        if (start + spanNote.span > song.selected) {
-          const button = keyboard.getButtonOfNumber(spanNote.id, pitch);
-          if (button !== -1) held.add(button);
-        }
-      }
-    }
-    for (const spanNote of song.selectedColumn?.notesOfTrack(layer) ?? []) {
-      if (spanNote.span > 1) {
-        const button = keyboard.getButtonOfNumber(spanNote.id, pitch);
-        if (button !== -1) held.add(button);
-      }
-    }
-    return held;
+    if (!keyboard) return heldButtonsReader.none();
+    return heldButtonsReader.read({
+      columns: song.columns,
+      selected: song.selected,
+      track: layer,
+      longestSpan: longestSpanByTrack.get(layer) ?? 0,
+      keyboard,
+      //the keyboard IS the selected layer's instrument, so its Basepoint is that track's
+      pitch: song.instruments[layer]?.pitch || song.pitch,
+    });
   });
 
   /**
-   * The song MENU's rename, which is a rename of a LIBRARY ROW: songService.renameSong reads the
-   * stored song, renames it and writes it straight back, so the new name is on disk before this
-   * returns - and it takes none of the open song's unsaved edits with it.
+   * The song MENU's rename, which is a rename of a LIBRARY ROW: songService.renameSong writes only
+   * the stored song's name, so the new name is on disk before this returns - and it takes none of
+   * the open song's unsaved edits with it.
    *
    * WHICH IS WHY THE MIRROR BELOW IS NOT AN UNDO STEP, `song.rename()` notwithstanding (that
    * recorder exists for a name change made as an EDIT; nothing routes to it yet). A Step here would
@@ -1951,8 +2207,10 @@
     }
   }
 
-  async function addSong(songToAdd: ComposedSong | RecordedSong) {
-    const id = await songsStore.addSong(songToAdd);
+  /** `place` is where the prompt that named the song asked to keep it, when it asked. */
+  async function addSong(songToAdd: ComposedSong | RecordedSong, place?: ChosenPlace) {
+    // An editor's save: the song as it is written says who last edited it and when (lastEditor.ts)
+    const id = await songsStore.addSong(songToAdd, place, await savedForm(songToAdd));
     songToAdd.id = id;
     return songToAdd;
   }
@@ -1962,52 +2220,97 @@
    * Savepoint): the song is clean exactly while its history sits where markSavepoint left it, so
    * undoing back to a save un-dirties the song and nothing prompts about work that was undone.
    *
+   * Each marks where the history stood as the write took the song, not where it stands once the
+   * write has ended (writtenAsBegun; a new song is marked just before its write takes it): an edit
+   * made while the write is under way stays unsaved, and is asked about on leaving.
+   *
    * Marked on the SAVED song's own history rather than this component's field: `songToSave` is the
    * open song at every call site today, and a save of some other song must not clean this one.
    * `changes` is reset with it as the autosave cadence, which is all it still is.
+   *
+   * `how` is what `composer.song.saved` says of the save (the menu's button, or on the way to
+   * something else); null for the autosave cadence, which is not sent. Every write below ends in
+   * `written(how)`, the one place that sends it; the retry at the bottom sends its own.
+   *
+   * It rejects when the device did not take the song; updateSong, which everything calls, says so.
    */
-  async function updateSong(songToSave: ComposedSong): Promise<boolean> {
+  async function writeSong(songToSave: ComposedSong, how: SaveHow | null): Promise<boolean> {
     //if it is the default song, ask for name and add it
     if (songToSave.name === 'Untitled') {
-      const name = await asyncPrompt(t('question:ask_song_name_cancellable'));
-      if (name === null || !mounted) return false;
-      songToSave.name = name;
+      const answer = await askSongName(t('question:ask_song_name_cancellable'));
+      if (answer === null || !mounted) return false;
+      songToSave.name = answer.name;
       changes = 0;
-      songToSave.history?.markSavepoint();
-      await addSong(songToSave);
+      await writtenAsBegun(songToSave.history, () => addSong(songToSave, answer.place));
+      editing.added(songToSave);
       midiPreviewLoaded = false;
-      return true;
+      return written(how);
+    }
+    //with the switch on, the save says which version it was made from (editing, above): it never
+    //writes over what anyone wrote meanwhile, and is never dropped. It marks the savepoint itself,
+    //at the history's position as the save began, which is what it writes: an edit made while it
+    //is under way stays unsaved
+    if (editing.tracks(songToSave.id) && (await editing.save(songToSave, songToSave.history))) {
+      changes = 0;
+      midiPreviewLoaded = false;
+      return written(how);
     }
     //if it exists, update it
-    const existingSong = await songService.getSongById(songToSave.id!);
+    const existingSong = await songService.getSongInfo(songToSave.id);
     if (existingSong) {
-      songToSave.folderId = existingSong.folderId;
-      await songsStore.updateSong(songToSave);
+      songToSave.folderId = existingSong.song.folderId;
+      await writtenAsBegun(songToSave.history, async () =>
+        songsStore.updateSong(songToSave, await savedForm(songToSave))
+      );
       console.log('song saved:', songToSave.name);
       changes = 0;
-      songToSave.history?.markSavepoint();
       midiPreviewLoaded = false;
     } else {
       //if it doesn't exist, add it
       if (songToSave.name.includes('- Composed')) {
-        const name = await asyncPrompt(t('composer:ask_song_name_for_composed_song_version'));
-        if (name === null) return false;
-        songToSave.name = name;
-        await addSong(songToSave);
+        const answer = await askSongName(t('composer:ask_song_name_for_composed_song_version'));
+        if (answer === null) return false;
+        songToSave.name = answer.name;
+        await writtenAsBegun(songToSave.history, () => addSong(songToSave, answer.place));
+        editing.added(songToSave);
         changes = 0;
-        songToSave.history?.markSavepoint();
         midiPreviewLoaded = false;
-        return true;
+        return written(how);
       }
       console.warn("song doesn't exist");
       songToSave.name = 'Untitled';
-      return updateSong(songToSave);
+      return writeSong(songToSave, 'before');
     }
+    return written(how);
+  }
+
+  /**
+   * Saves the song (writeSong). True once it is stored; false when the person was asked its name
+   * and canceled, or when the device did not take it, which is said: the song then stays unsaved,
+   * and the autosave tries again after as many edits as it waits for after a save.
+   */
+  async function updateSong(
+    songToSave: ComposedSong,
+    how: SaveHow | null = 'before'
+  ): Promise<boolean> {
+    try {
+      return await writeSong(songToSave, how);
+    } catch (error) {
+      changes = 0;
+      saySongNotSaved(songToSave.name, error);
+      return false;
+    }
+  }
+
+  /** Sends `composer.song.saved` for a save made `how` (none for null); true, for updateSong. */
+  function written(how: SaveHow | null): true {
+    if (how !== null) emit('composer.song.saved', { detail: how });
     return true;
   }
 
+  /** The Save button: saves the song, then sends it to the Account now if it waits (ADR-0025). */
   async function updateThisSong() {
-    updateSong(song);
+    if (await updateSong(song, 'button')) editing.sendNow(song.id);
   }
 
   async function askForSongUpdate() {
@@ -2025,9 +2328,9 @@
         if (!(await updateSong(song))) return;
       }
     }
-    const name = await asyncPrompt(t('question:ask_song_name_cancellable'));
-    if (name === null) return;
-    const newSong = new ComposedSong(name, [
+    const answer = await askSongName(t('question:ask_song_name_cancellable'));
+    if (answer === null) return;
+    const newSong = new ComposedSong(answer.name, [
       game.instruments.list[0],
       game.instruments.list[0],
       game.instruments.list[0],
@@ -2040,11 +2343,17 @@
     newSong.pitch = settings.pitch.value;
     changes = 0;
     if (!mounted) return;
-    const added = (await addSong(newSong)) as ComposedSong;
+    let added: ComposedSong;
+    try {
+      added = (await addSong(newSong, answer.place)) as ComposedSong;
+    } catch (error) {
+      return saySongNotSaved(newSong.name, error);
+    }
     if (!mounted) return;
     //same reason as loadSong's guard: creating replaces the song under a running transport
     if (playbackActive || transport.isRunning) void togglePlay(false);
     song = added;
+    editing.added(added);
     layer = 0;
     // The roster above drives the controls, but notes sound through the separate loaded
     // Instrument array. Rebuild it when the song is replaced just as loadSong does; otherwise a
@@ -2056,17 +2365,31 @@
     selectedColumns = [];
     installHistory(added);
     midiPreviewLoaded = false;
-    Analytics.songEvent({ type: 'create' });
+    emit('composer.song.created', { detail: 'blank' });
   }
 
+  /**
+   * `opened`: the version a stored song was opened at, read through sync with it (editing).
+   * `selectedLayer`: the layer to show once it is in, clamped to its roster. Only the MIDI importer
+   * passes one - each edit there rebuilds the preview, and the layer the person was looking at
+   * must survive that (it says which, as it knows how the edit moved the layers); every other load
+   * starts on the first layer.
+   */
   async function loadSong(
     songToLoad: SerializedSong | ComposedSong,
-    { preview = false }: { preview?: boolean } = {}
+    {
+      preview = false,
+      opened,
+      selectedLayer = 0,
+    }: { preview?: boolean; opened?: OpenedVersion; selectedLayer?: number } = {}
   ) {
     //loading replaces the song under a running transport, and the committed window, the
     //sounding position and the play-run promise all belong to the song being replaced — playing
     //the incoming song from a stale index would be an accident, not a behavior. Stop first.
     if (playbackActive || transport.isRunning) void togglePlay(false);
+    // From the song chosen to its instruments loaded, ready to edit; the importer's previews are
+    // not timed, nor the wait for the person's answer below.
+    let timed = preview ? null : span('timing.song.load');
     try {
       let parsed: ComposedSong | null = null;
       if (songToLoad instanceof ComposedSong) {
@@ -2085,7 +2408,7 @@
       }
       if (!parsed) return;
       if (!preview && songIsDirty) {
-        let confirm = settings.autosave.value && song.name !== 'Untitled';
+        let confirm = autoSaves();
         if (!confirm) {
           //TODO is there a reason why this was not cancellable before?
           const promptResult = await asyncConfirm(
@@ -2096,6 +2419,7 @@
           confirm = promptResult;
         }
         if (confirm && !(await updateSong(song))) return;
+        timed = span('timing.song.load');
       }
       if (!mounted) return;
       // The confirmation/save awaits above leave the page interactive (and synced-tab messages
@@ -2108,8 +2432,9 @@
       AudioProvider.setReverb(parsed.reverb);
       changes = 0;
       console.log('song loaded');
-      layer = 0;
+      layer = Math.max(0, Math.min(selectedLayer, parsed.instruments.length - 1));
       song = parsed;
+      editing.hold(opened ?? null, songToLoad instanceof ComposedSong ? null : songToLoad);
       midiPreviewLoaded = preview;
       selectedColumns = [];
       // A HISTORY BELONGS TO ONE SONG (ADR-0013): its deltas hold notes and columns of the song
@@ -2119,18 +2444,43 @@
       // the clipboard is deliberately NOT reset: its NoteColumns were cloned by copyColumns(), so
       // they are safe to carry across songs and serve as the tools panel's clipboard — and it
       // carries the Basepoints they were copied at, which is what lets the incoming song restate
-      // them rather than paste another song's numbers verbatim (see its declaration).
-      syncInstruments();
+      // them rather than paste another song's numbers verbatim (see its declaration). A CUT it
+      // holds pastes into the incoming song as a copy: its notes are the song being replaced's,
+      // which `pendingCut` sees without anything here clearing it.
+      void syncInstruments().then(() => timed?.('composer'));
     } catch (e) {
       console.error(e);
-      logger.error(t('logs:error_loading_song'));
+      logger.error(t('toast:song_not_loaded'));
     }
   }
 
   /** Song-menu loads close the importer explicitly; mount-time loads deliberately do not. */
   async function loadSongFromMenu(songToLoad: SerializedSong) {
+    const { id } = songToLoad;
+    if (music.on && id !== null) {
+      if (mustPickFirst(id) && !(await pickFirst(id, songToLoad.name))) return;
+      if (isMidiVisible) await changeMidiVisibility(false);
+      return openStoredSong(id, () => true, songToLoad);
+    }
     if (isMidiVisible) await changeMidiVisibility(false);
     await loadSong(songToLoad);
+  }
+
+  /**
+   * Opens the stored song `id` while the switch is on: one changed on another device once the person
+   * picked a version (src/lib/music/songGuard.ts), and read with the version it is opened at.
+   * `still` says whether it is still wanted once read; `read` is the song as the menu read it, for
+   * when sync is not running.
+   */
+  async function openStoredSong(id: string, still: () => boolean, read?: SerializedSong) {
+    if (mustPickFirst(id)) {
+      const name = read?.name ?? (await songService.getSongById(id))?.name ?? '';
+      if (!(await pickFirst(id, name))) return;
+    }
+    const opened = await editing.open(id);
+    const loaded = opened?.song ?? read ?? (await songService.getSongById(id));
+    if (loaded === null || !still() || !mounted) return;
+    await loadSong(loaded, { opened: opened?.opened });
   }
 
   // In both functions the funnel (and its resync) runs BEFORE the selection move, not after.
@@ -2186,6 +2536,7 @@
       layers.forEach((layer) => layer?.releaseAllNotes());
       playbackEnded?.resolve();
       playbackEnded = null;
+      composerUsage.playStopped();
       return;
     }
     //play while already playing (a duplicate 'play' broadcast from a synced tab): one
@@ -2227,6 +2578,7 @@
     }
     playbackStarting = false;
     isPlaying = true;
+    composerUsage.playStarted();
     return promise;
   }
 
@@ -2291,14 +2643,25 @@
     // installed preview clean - `songIsDirty` carries the preview flag for exactly that reason, and
     // route navigation can unmount the composer without ever taking the importer's close path.
     if (!songIsDirty) return true;
-    if (settings.autosave.value) return updateSong(song);
-    const shouldSave = await asyncConfirm(
-      t('question:unsaved_song_save', { song_name: song.name }),
-      true
-    );
-    if (shouldSave === null) return false;
-    if (!shouldSave) return true;
-    return updateSong(song);
+    // Looked at again after each save: a save marks only what it wrote, so an edit made while it
+    // was under way is still unsaved when it ends, and is saved too; the question comes back only
+    // should edits keep coming, or a save nobody asked for fail, so that the page can be left.
+    let ask = !autoSaves();
+    for (let saves = 0; songIsDirty; saves++) {
+      const asked = ask || saves >= 3;
+      if (asked) {
+        const shouldSave = await asyncConfirm(
+          t('question:unsaved_song_save', { song_name: song.name }),
+          true
+        );
+        if (shouldSave === null) return false;
+        if (!shouldSave) return true;
+      }
+      const saved = await updateSong(song);
+      if (!saved && asked) return false;
+      ask = !saved;
+    }
+    return true;
   }
 
   async function changePage(pageName: string) {
@@ -2338,11 +2701,11 @@
     //...AFTER the write, which is the whole input the re-ask adds (see reapplyDurationHold)
     if (jumped && holding) reapplyDurationHold();
     if (isToolsVisible && clipboard.columns.length === 0) {
-      // the clicked column only ever feeds the min/max below, which then replace the array
-      // wholesale - so extend the RANGE rather than pushing into the array (see its declaration)
-      const min = Math.min(index, ...selectedColumns);
-      const max = Math.max(index, ...selectedColumns);
-      selectedColumns = new Array(max - min + 1).fill(0).map((_, i) => min + i);
+      // the clicked column only ever widens the RANGE, which then replaces the array wholesale
+      // rather than being pushed into (see its declaration) - and is left alone, the same array,
+      // when the column is already inside it. Read in constant time off its two ends, since this
+      // runs on every playback tick while the tools are open (see extendColumnRange).
+      selectedColumns = extendColumnRange(selectedColumns, index);
     }
     // Only the transport callback may advance selection without changing its private cursor.
     // Renderer gestures also pass ignoreAudio (they should not preview a tap), but while playing
@@ -2393,15 +2756,17 @@
     isToolsVisible = !wasVisible;
     selectedColumns = wasVisible ? [] : [song.selected];
     // CLOSING THE PANEL ENDS THE COPY SESSION (user revision 2026-08-22). A copy still crosses
-    // songs - that is what the clipboard's captured Basepoints are for, and loadSong still keeps it
+    // songs - that is what the clipboard's captured track terms are for, and loadSong still keeps it
     // - but only for as long as the panel stays open; closing discards it, so reopening always
     // starts clean rather than offering a paste from whatever was copied hours ago. Opening
     // discards nothing, there being nothing yet to discard.
-    if (wasVisible) clipboard = { columns: [], pitches: [] };
+    // A CUT GOES WITH IT, and with nothing to undo: its notes only ever leave at a paste
+    // (CONTEXT.md: Cut), so one that was never pasted has changed nothing.
+    if (wasVisible) clipboard = { columns: [], tracks: [], cut: null };
   }
 
   function resetSelection() {
-    clipboard = { columns: [], pitches: [] };
+    clipboard = { columns: [], tracks: [], cut: null };
     selectedColumns = [song.selected];
   }
 
@@ -2485,6 +2850,7 @@
   }
 
   function undo() {
+    composerUsage.undone();
     walkHistory('undo');
   }
 
@@ -2497,12 +2863,41 @@
   // mutation. (copyColumns mutates nothing that sounds; its resync is the uniform rule
   // recommitting an unchanged window, and keeping the sites identical beats special-casing one.)
   function copyColumns(targetLayer: number | 'all') {
-    // the Basepoints go in the same assignment as the columns, and they are the SOURCE song's:
+    // the copied tracks go in the same assignment as the columns, and they are the SOURCE song's:
     // read them now, because by paste time this component may be showing another song entirely
     clipboard = {
       columns: song.copyColumns(selectedColumns, targetLayer),
-      pitches: song.trackPitches(),
+      tracks: song.clipboardTracks(),
+      cut: null,
     };
+    emit('composer.columns.copied', {
+      detail: targetLayer === 'all' ? 'all' : 'layer',
+      value: clipboard.columns.length,
+    });
+    changes++;
+    resyncPlayback();
+    selectedColumns = [];
+  }
+
+  /**
+   * CUT (CONTEXT.md: Cut): what Copy takes, plus the notes the next paste MOVES. Nothing leaves
+   * the song here - the paste takes the cut's notes out in its own Undo Step - so this is Copy's
+   * path with the cut beside it, down to the uniform tail, and it is guarded where Copy is not only
+   * because the paste it sets up writes.
+   */
+  function cutColumns(targetLayer: number | 'all') {
+    if (songLocked) return;
+    // ONE assignment, as in copyColumns: the snapshot, the terms it was written in and the live
+    // notes it moves all describe the same moment
+    clipboard = {
+      columns: song.copyColumns(selectedColumns, targetLayer),
+      tracks: song.clipboardTracks(),
+      cut: { ...song.cutSource(selectedColumns, targetLayer), song },
+    };
+    emit('composer.columns.cut', {
+      detail: targetLayer === 'all' ? 'all' : 'layer',
+      value: clipboard.columns.length,
+    });
     changes++;
     resyncPlayback();
     selectedColumns = [];
@@ -2510,12 +2905,21 @@
 
   function pasteColumns(insert: boolean, targetLayer: number | 'all') {
     if (songLocked) return;
-    if (targetLayer === 'all') song.pasteColumns(clipboard.columns, insert, clipboard.pitches);
+    // a cut from another song is undefined here and pastes as the copy it also is (pendingCut)
+    const cut = pendingCut ?? undefined;
+    if (targetLayer === 'all') song.pasteColumns(clipboard.columns, insert, clipboard.tracks, cut);
     else if (Number.isFinite(targetLayer))
-      song.pasteLayer(clipboard.columns, insert, targetLayer, clipboard.pitches);
+      song.pasteLayer(clipboard.columns, insert, targetLayer, clipboard.tracks, cut);
+    // A CUT MOVES ONCE: from here the clipboard pastes as the copy it also is, so a second paste
+    // places the notes again rather than taking out notes that have already left
+    if (clipboard.cut !== null) clipboard = { ...clipboard, cut: null };
     syncInstruments();
     changes++;
     resyncPlayback();
+    emit(cut ? 'composer.columns.moved' : 'composer.columns.pasted', {
+      detail: insert ? 'insert' : 'replace',
+      value: clipboard.columns.length,
+    });
   }
 
   function eraseColumns(targetLayer: number | 'all') {
@@ -2536,17 +2940,31 @@
     resyncPlayback();
   }
 
-  function switchLayerPosition(direction: 1 | -1) {
+  /**
+   * The layer panel's reorder: a row dragged to another place in the list, or the settings popup's
+   * up/down arrows (a move to the neighbour). One Undo Step, notes and roster together (ADR-0013).
+   *
+   * THE SELECTION STAYS ON THE SAME TRACK, wherever the move leaves it: a reorder changes where a
+   * layer sits, never which one the keyboard writes to, so it neither selects nor auditions.
+   */
+  function moveLayer(from: number, to: number, via: 'drag' | 'button') {
     if (songLocked) return;
-    const toSwap = layer + direction;
-    if (toSwap < 0 || toSwap > song.instruments.length - 1) return;
-    // ONE call for both halves of the move — the notes' track index and the roster entry (ADR-0013).
-    // It was this call site that used to pair them, which is a move that can be half-applied
-    song.swapTracks(layer, toSwap);
-    changes++;
-    resyncPlayback();
-    syncInstruments();
-    layer = toSwap;
+    const last = song.instruments.length - 1;
+    if (from === to || from < 0 || to < 0 || from > last || to > last) return;
+    // A note held on a key or a MIDI note is being recorded on a track INDEX, which the move is about
+    // to give to another track - so it ends here and keeps the span it has, the way a layer change
+    // ends it. A finger can hold a key while another drags a row.
+    dismissDurationPopover();
+    endAllSustainRecordings();
+    abandonNotePresses();
+    song.moveTrack(from, to);
+    // BEFORE the funnel below, as in mergeLayer: the engine list is re-requested for the notes' new
+    // track indexes, and sync() reorders it synchronously, reusing every instrument already loaded
+    syncInstruments(song);
+    layer = selectionAfterLayerMove(layer, from, to);
+    // the note-edit funnel: the ADR-0006 resync plus the autosave cadence
+    handleAutoSave();
+    emit('composer.layer.moved', { detail: via, value: Math.abs(to - from) });
   }
 
   function deleteColumns() {
@@ -2606,7 +3024,8 @@
       midiPreviewLoaded = false;
       isMidiVisible = true;
       midiOpening = false;
-      Analytics.songEvent({ type: 'create_MIDI' });
+      emit('composer.song.created', { detail: 'midi' });
+      midiImportUsage.opened();
       return true;
     }
 
@@ -2615,6 +3034,7 @@
     // a fresh, clean one. Only a real save - or another song replacing this one - clears it, so
     // opening and closing the empty panel still turns no untouched song into unsaved work.
     pendingMidiFile = null;
+    if (isMidiVisible) midiImportUsage.closed();
     isMidiVisible = false;
     midiOpening = false;
     return true;
@@ -2651,7 +3071,7 @@
   async function downloadSong(songToDownload: SerializedSong, as: 'song' | 'midi') {
     try {
       if (songToDownload.id === song.id) {
-        if (settings.autosave.value) {
+        if (autoSaves()) {
           await updateSong(song);
           songToDownload = song.serialize();
         } else {
@@ -2675,16 +3095,25 @@
         fileService.downloadSong([file], `${songName}.${APP_NAME.toLowerCase()}sheet`);
         logger.success(t('logs:song_downloaded'));
         if (droppedNotes > 0)
-          logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
-        Analytics.userSongs('download', { page: 'composer' });
+          logger.warn(
+            t('toast:notes_left_out'),
+            t('logs:old_format_export_dropped_notes', { count: droppedNotes })
+          );
+        emit('composer.song.downloaded');
+        emit('composer.export.finished', { detail: 'json' });
       } else if (as === 'midi') {
+        emit('composer.export.started', { detail: 'midi' });
         const agrees = await asyncConfirm(t('menu:midi_download_warning'));
         const parsed = songService.parseSong(songToDownload);
         if (parsed instanceof VsrgSong) throw new Error("Can't convert Vsrg to MIDI");
         const midi = parsed.toMidi();
-        if (!agrees) return;
+        if (!agrees) {
+          emit('composer.export.cancelled', { detail: 'midi' });
+          return;
+        }
         fileService.downloadMidi(midi);
         logger.success(t('logs:song_downloaded'));
+        emit('composer.export.finished', { detail: 'midi' });
       }
     } catch (e) {
       console.error(e);
@@ -2703,12 +3132,12 @@
       if (song.id === null || song.name === 'Untitled') {
         //never stored, so there is no saved version to fall back on and nothing updateSong could
         //write without stopping to ask for a name mid-export: what is on screen is what goes out
-        logger.warn(t('logs:exporting_unsaved_song'));
-        return exportAudio(song, song.name);
+        logger.warn(t('toast:song_not_saved_yet'), t('logs:exporting_unsaved_song'));
+        return exportAudio(song, song.name, exportStage);
       }
-      if (settings.autosave.value) {
+      if (autoSaves()) {
         await updateSong(song);
-        return exportAudio(song, song.name);
+        return exportAudio(song, song.name, exportStage);
       }
       const shouldSave = await asyncConfirm(
         t('question:unsaved_song_save', { song_name: song.name }),
@@ -2717,7 +3146,7 @@
       if (shouldSave === null) return;
       if (shouldSave) {
         await updateSong(song);
-        return exportAudio(song, song.name);
+        return exportAudio(song, song.name, exportStage);
       }
     }
     //any other row, a clean open song, or a "no" above: `songToExport` is the version the caller
@@ -2725,11 +3154,16 @@
     try {
       const parsed = songService.parseSong(songToExport);
       if (parsed instanceof VsrgSong) throw new Error("Can't render a Vsrg song to audio");
-      await exportAudio(parsed, parsed.name);
+      await exportAudio(parsed, parsed.name, exportStage);
     } catch (e) {
       console.error(e);
-      logger.error(t('logs:error_exporting_song_audio'));
+      logger.error(t('toast:audio_not_exported'));
     }
+  }
+
+  /** The audio export's stages as the Composer's usage events (detail = wav or mp3). */
+  function exportStage(stage: AudioExportStage, format: AudioExportFormat) {
+    emit(`composer.export.${stage}` as const, { detail: format });
   }
 
   async function exportCurrentSongAudio() {
@@ -2782,7 +3216,9 @@
     class="tool-icon"
     style="fill:currentcolor"
   >
-    <g>
+    <!-- mirrored so the bar is on the LEFT and the sign on the right: |+ and |- read as "after
+         this column", which is where the column is added or taken away -->
+    <g transform="matrix(-1 0 0 1 194.40327 0)">
       <rect
         width="50.962246"
         height="290.853"
@@ -2808,7 +3244,9 @@
     class="tool-icon"
     style="fill:currentcolor"
   >
-    <g>
+    <!-- mirrored so the bar is on the LEFT and the sign on the right: |+ and |- read as "after
+         this column", which is where the column is added or taken away -->
+    <g transform="matrix(-1 0 0 1 194.40327 0)">
       <rect
         width="50.962246"
         height="290.853"
@@ -2820,21 +3258,6 @@
       <rect width="110.35661" height="35.805271" x="0" y="127.52386" rx="3.96875" />
     </g>
   </svg>
-{/snippet}
-
-{#snippet addPageIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 448 512"
-    height="16"
-    width="16"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M416 208H272V64c0-17.67-14.33-32-32-32h-32c-17.67 0-32 14.33-32 32v144H32c-17.67 0-32 14.33-32 32v32c0 17.67 14.33 32 32 32h144v144c0 17.67 14.33 32 32 32h32c17.67 0 32-14.33 32-32V304h144c17.67 0 32-14.33 32-32v-32c0-17.67-14.33-32-32-32z"
-    /></svg
-  >
 {/snippet}
 
 <!-- THE VIEW LOCK'S TWO STATES (Pro View only), a closed padlock while the frame is pinned to the
@@ -2886,6 +3309,7 @@
 {/snippet}
 
 <PageMetadata
+  image={SHARE_IMAGES.composer}
   text={song.name !== 'Untitled'
     ? documentTitle(`${song.name} - ${t('home:composer_name')}`)
     : documentTitle(t('home:composer_title', { APP_NAME: game.display.name }))}
@@ -2896,11 +3320,13 @@
     <MidiParser
       data={{
         selectedColumn: song.selected,
+        selectedLayer: layer,
       }}
       initialFile={pendingMidiFile}
       functions={{
         changeMidiVisibility,
         loadSong,
+        highlightLayers: (layers) => (importerOpenLayers = layers),
       }}
     />
   {/key}
@@ -2924,17 +3350,16 @@
     proView && keyboardSheetRaised && 'composer-grid-pro-raised',
   ]}
 >
-  <div class="column composer-left-control">
+  <!-- `--canvas-row-height` is the canvas' row (see `canvasRowHeight`); InstrumentControls takes the
+       layer list's `min-height` from it, less this column's play button and undo/redo row. -->
+  <div class="column composer-left-control" style:--canvas-row-height={canvasRowHeightCss}>
     <AppButton
       class="flex-centered"
       style="height:3rem;min-height:3rem;border-radius:0.3rem;background-color:var(--primary-darken-10)"
       onclick={() => {
         const wasPlaying = playbackActive;
         togglePlay();
-        if (settings.syncTabs.value) {
-          // QUIRK: opposite ternary from handleShortcut's toggle_play broadcast - see that function.
-          broadcastChannel?.postMessage?.(wasPlaying ? 'stop' : 'play');
-        }
+        syncTabsPlaying(!wasPlaying);
       }}
       ariaLabel={playbackActive ? t('common:pause') : t('common:play')}
     >
@@ -2983,11 +3408,12 @@
       instruments={song.instruments}
       selected={layer}
       usedLayers={usedLayersInSelectedColumn}
+      highlightedLayers={importerOpenLayers}
       onLayerSelect={changeLayer}
       onInstrumentAdd={addInstrument}
       onInstrumentChange={editInstrument}
       onInstrumentDelete={removeInstrument}
-      onChangePosition={switchLayerPosition}
+      onMoveLayer={moveLayer}
       onMerge={mergeLayer}
       onEditGroupStart={beginInstrumentEditGroup}
       onEditGroupEnd={endInstrumentEditGroup}
@@ -3006,7 +3432,11 @@
          canvas keeps its own height either way (App.css gives `.canvas-wrapper` `align-self:
          flex-start` there). Inline rather than in App.css because an inline `height` is exactly
          what a stylesheet rule cannot override. -->
-    <div class="row" style="height:{proView ? '100%' : 'fit-content'};width:100%">
+    <div
+      class="row"
+      style="height:{proView ? '100%' : 'fit-content'};width:100%"
+      bind:clientHeight={canvasRowHeight}
+    >
       <!--
         BOTH KEYS, AS ONE STRING. A flip of either one changes the canvas' size, every column
         texture in the ComposerCache and (for `proView`) which end of the canvas the mini-timeline
@@ -3028,9 +3458,11 @@
           currentLayer={layer}
           {inPreview}
           {previewHeight}
+          {previewWidth}
           {settings}
           breakpoints={song.breakpoints}
           {selectedColumns}
+          cutColumns={cutColumnIndexes}
           {viewLocked}
           keyboardRaised={keyboardSheetRaised}
           {overlayDismissesClicks}
@@ -3038,12 +3470,14 @@
           {selectColumn}
           {toggleBreakpoint}
           onProCellTap={handleProCellTap}
+          rightPress={rightPressHandlers}
           onProCellLongPress={handleProCellLongPress}
           onProCellLongPressDrag={dragPopoverSpan}
           onProCellLongPressEnd={handleProCellLongPressEnd}
           onCanvasMeasures={(measures) => (canvasMeasures = measures)}
           onKeyboardDismiss={() => (keyboardRaised = false)}
           onViewUnlock={() => (viewLocked = false)}
+          onAddPage={() => addColumns(Number(settings.beatMarks.value) * 4, 'end')}
           {heldNoteKeyCodes}
         />
       {/key}
@@ -3064,14 +3498,8 @@
         >
           {@render removeColumnIcon()}
         </CanvasTool>
-        <CanvasTool
-          onclick={() => addColumns(Number(settings.beatMarks.value) * 4, 'end')}
-          disabled={songLocked}
-          tooltip={t('composer:add_new_page')}
-          ariaLabel={t('composer:add_new_page')}
-        >
-          {@render addPageIcon()}
-        </CanvasTool>
+        <!-- no add-page tool here: the canvas draws that button past the last column, where the
+             page it adds will be (ComposerRenderer's ADD_PAGE_FILL_ALPHA) -->
         <CanvasTool
           onclick={toggleTools}
           toggled={isToolsVisible}
@@ -3080,13 +3508,13 @@
         >
           {@render toolsIcon()}
         </CanvasTool>
-        <!-- THE VIEW LOCK, a fifth tool in this same column and only in the Pro View - there is no
+        <!-- THE VIEW LOCK, a fourth tool in this same column and only in the Pro View - there is no
              frame to lock in the Compressed View, whose canvas shows every row of every column at
              once. Locked (the default), the canvas stays framed on the current layer's Editable Zone
              and a drag scrolls horizontally as it always has; unlocked, that drag pans vertically as
              well and the frame stays where the hand left it, until this button eases it back
              (CONTEXT.md: View Lock). App.css's `.composer-grid-pro` variant of this column is what
-             keeps five buttons the size four were. -->
+             keeps four buttons the size three were. -->
         {#if proView}
           <CanvasTool
             onclick={() => (viewLocked = !viewLocked)}
@@ -3111,7 +3539,6 @@
                the View Lock. As a row of the same grid they cannot overlap at any height - the
                tools shrink toward it instead (App.css's `repeat(5, ...) 1fr`). -->
           <ComposerTempoChangers
-            {isPlaying}
             currentColumn={song.selectedColumn}
             {handleTempoChanger}
             {songLocked}
@@ -3189,6 +3616,7 @@
     settings,
     hasChanges: songIsDirty,
     currentSongId: song.id,
+    currentSongName: song.name,
     songLocked,
   }}
   functions={{
@@ -3213,12 +3641,14 @@
     isToolsVisible,
     layer,
     hasCopiedColumns: clipboard.columns.length > 0,
+    cutPending: pendingCut !== null,
     selectedColumns,
     proView,
     songLocked,
   }}
   functions={{
     copyColumns,
+    cutColumns,
     eraseColumns,
     moveNotesBy,
     pasteColumns,
@@ -3232,12 +3662,18 @@
      it floats over the canvas is one row of the axis instead of two. It reserves nothing and is
      under the keyboard sheet, which may cover it (App.css, user revision 2026-08-22). -->
 <div class={['song-info', proView && 'song-info-pro']}>
-  <div class="text-ellipsis">
-    {song.name}
-  </div>
-  <div>
-    {formatMs(songLength.current)}
-    /
-    {formatMs(songLength.total)}
+  <div class="song-info-content">
+    <div class="text-ellipsis">
+      {song.name}{#if music.on && music.signedIn}<PlaceMark
+          id={song.id}
+          name={song.name}
+          tooltipPosition="top"
+        />{/if}
+    </div>
+    <div>
+      {formatMs(songLength.current)}
+      /
+      {formatMs(songLength.total)}
+    </div>
   </div>
 </div>

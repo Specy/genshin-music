@@ -5,7 +5,7 @@
 // Same config-derived, never-branch-on-the-game rule as noteNumberTransforms.test.ts: instrument
 // roles are found by capability, so the file runs under both PUBLIC_GAME builds and follows the
 // config wherever it moves.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {INSTRUMENTS, InstrumentData, RecordedNote, RecordedSong, isTrackAudible} from './imports'
 import {retargetInstruments, retargetSong} from '../src/lib/core/Songs/songRetarget'
 import {

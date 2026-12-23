@@ -1,17 +1,48 @@
 import {flushSync, mount, unmount, type ComponentProps} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 const mocks = vi.hoisted(() => {
     const pendingDelays: {ms: number, resolve: () => void}[] = []
+    // THE APPROACH COUNTDOWN'S BEATS are parked here too, each until the test resolves it: the
+    // countdown waits on its beat with the global setTimeout (PlayerKeyboard's countdownWait, which
+    // a pause or a teardown can wake early), and its beat - the preparation over its three numbers -
+    // is the only timer of that length, so only it is held. A beat cleared (woken early) leaves the
+    // list; every other timer runs as it would, and vi.useFakeTimers still takes over from here.
+    const countdownBeatMs = (2000 * 0.65) / 3
+    const realSetTimeout = globalThis.setTimeout
+    const realClearTimeout = globalThis.clearTimeout
+    const parked = new Map<number, {ms: number, resolve: () => void}>()
+    let nextParked = -1
+    globalThis.setTimeout = ((handler: TimerHandler, ms?: number, ...rest: unknown[]) => {
+        if (typeof handler !== 'function' || ms === undefined || Math.abs(ms - countdownBeatMs) > 0.001) {
+            return realSetTimeout(handler, ms, ...rest)
+        }
+        const id = nextParked--
+        const beat = {ms, resolve: () => {
+            parked.delete(id)
+            handler()
+        }}
+        parked.set(id, beat)
+        pendingDelays.push(beat)
+        return id
+    }) as typeof globalThis.setTimeout
+    globalThis.clearTimeout = ((id?: number) => {
+        const beat = id === undefined ? undefined : parked.get(id)
+        if (beat === undefined) return realClearTimeout(id)
+        parked.delete(id!)
+        const at = pendingDelays.indexOf(beat)
+        if (at >= 0) pendingDelays.splice(at, 1)
+    }) as typeof globalThis.clearTimeout
     return {
         pendingDelays,
         delay: vi.fn((ms: number) => new Promise<void>(resolve => pendingDelays.push({ms, resolve}))),
-        songEvent: vi.fn(),
+        emit: vi.fn(),
     }
 })
 
-// PlayerKeyboard's real delay uses worker-timers (which jsdom cannot run). Keeping each promise
-// pending also gives the test direct control over every phase of an approach run's preparation.
+// The App's real delay uses worker-timers (which jsdom cannot run); Player.svelte still waits on it.
+// Keeping each promise pending, as the countdown's beats above are, gives the test direct control
+// over every phase of an approach run's preparation.
 vi.mock('$core/utils/Utilities', async importOriginal => ({
     ...(await importOriginal<typeof import('../src/lib/core/utils/Utilities')>()),
     delay: mocks.delay,
@@ -38,7 +69,13 @@ vi.mock('$lib/providers/MIDIProvider', () => ({
     },
 }))
 
-vi.mock('$core/Analytics', () => ({default: {songEvent: mocks.songEvent}}))
+// Only what is sent is stubbed: the rest of the module (eventWord, the consent the Settings panel
+// reads) stays real, as the Player and its menu use it.
+vi.mock('$lib/telemetry', async importOriginal => ({
+    ...(await importOriginal<typeof import('../src/lib/telemetry')>()),
+    emit: mocks.emit,
+    span: () => () => {},
+}))
 
 // PLAY MODE runs on the audio clock now (ADR-0009), so the component needs both of the transport's
 // seams. jsdom has no AudioContext: the clock below is the (real or faked) wall clock in seconds,
@@ -112,6 +149,8 @@ describe('Player mode transition ownership', () => {
     let recordSoundedNote: ReturnType<typeof vi.fn>
     let cancelScheduledSounds: ReturnType<typeof vi.fn>
     let onSongFinished: ReturnType<typeof vi.fn>
+    /** What the keyboard waits on before a run starts: Player.svelte's instrument loads. */
+    let instrumentsLoaded: Promise<void>
     // the props object the component keeps reading from - the harness mutates it where
     // Player.svelte would republish it (see setHasSong below)
     let data: ComponentProps<typeof PlayerKeyboard>['data']
@@ -123,7 +162,7 @@ describe('Player mode transition ownership', () => {
     beforeEach(() => {
         mocks.pendingDelays.splice(0)
         mocks.delay.mockClear()
-        mocks.songEvent.mockClear()
+        mocks.emit.mockClear()
         playerStore.resetSong()
         playerControlsStore.clearPages()
         playerControlsStore.resetScore()
@@ -157,6 +196,7 @@ describe('Player mode transition ownership', () => {
         recordSoundedNote = vi.fn()
         cancelScheduledSounds = vi.fn(() => teardownOrder.push('cancel'))
         onSongFinished = vi.fn()
+        instrumentsLoaded = Promise.resolve()
         component = mount(PlayerKeyboard, {
             target,
             props: {
@@ -175,6 +215,7 @@ describe('Player mode transition ownership', () => {
                         data.hasSong = hasSong
                     },
                     onSongFinished,
+                    instrumentsLoaded: () => instrumentsLoaded,
                 },
             },
         })
@@ -390,6 +431,41 @@ describe('Player mode transition ownership', () => {
         expect(playerControlsStore.current).toBe(cursor)
         await vi.waitFor(() => expect(onSongFinished).toHaveBeenCalled(), {timeout: 4000})
     }, 15000)
+
+    // A run waits for the instruments Player.svelte is loading for it: started at once, its first
+    // notes went to engines still fetching their samples and were not heard.
+    it('starts a run only once the instruments loading for it have loaded', async () => {
+        let loaded = () => {}
+        instrumentsLoaded = new Promise<void>(resolve => (loaded = resolve))
+        const song = buildRecordedSong()
+        playerStore.play(song, 0, song.notes.length)
+        await new Promise(resolve => setTimeout(resolve, 60))
+        flushSync()
+        expect(commitSongNote).not.toHaveBeenCalled()
+        expect(playerControlsStore.pagesState.pages).toEqual([])
+
+        loaded()
+        await vi.waitFor(() => expect(commitSongNote).toHaveBeenCalled())
+        expect(playerControlsStore.pagesState.pages.length).toBeGreaterThan(0)
+    })
+
+    it('starts only the newest run when another is asked for while the instruments load', async () => {
+        let loaded = () => {}
+        instrumentsLoaded = new Promise<void>(resolve => (loaded = resolve))
+        const song = buildRecordedSong()
+        playerStore.play(song, 0, song.notes.length)
+        await new Promise(resolve => setTimeout(resolve, 20))
+        playerStore.practice(song, 0, song.notes.length)
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(commitSongNote).not.toHaveBeenCalled()
+
+        loaded()
+        await vi.waitFor(() => expect(playerControlsStore.pagesState.pages.length).toBeGreaterThan(0))
+        await new Promise(resolve => setTimeout(resolve, 60))
+        //the play run asked for first never started: practice owns the keyboard
+        expect(commitSongNote).not.toHaveBeenCalled()
+        expect(playerStore.eventType).toBe('practice')
+    })
 
     // Approaching owns nothing but its tick, so that IS its pause: no re-anchoring, and in
     // particular no teardown - a run whose score was reset by a pause would be unplayable.
@@ -845,20 +921,20 @@ describe('Player mode transition ownership', () => {
             !['toClick', 'toClickNext', 'toClickAndNext'].includes(note.status))).toBe(true)
     })
 
-    it('highlights notes to click red on the first track and blue on every later one', async () => {
+    it('highlights notes to click in the main layer colour on the first track and the other one on every later track', async () => {
         await enterPractice()
         // chunk 1 is one track-0 note alone
-        expect(target.querySelectorAll('.note-red')).toHaveLength(1)
-        expect(target.querySelectorAll('.note-blue')).toHaveLength(0)
-        const hitbox = target.querySelector('.note-red')?.closest<HTMLButtonElement>('.button-hitbox-bigger')
+        expect(target.querySelectorAll('.note-to-click-main')).toHaveLength(1)
+        expect(target.querySelectorAll('.note-to-click-other')).toHaveLength(0)
+        const hitbox = target.querySelector('.note-to-click-main')?.closest<HTMLButtonElement>('.button-hitbox-bigger')
         if (!hitbox) throw new Error('Practice mode exposed no clickable current note')
         const press = new Event('pointerdown', {bubbles: true, cancelable: true})
         Object.defineProperty(press, 'pointerId', {value: 1})
         hitbox.dispatchEvent(press)
         flushSync()
         // chunk 2 holds one key from each track (the doubled key dedupes onto its track-0 entry)
-        expect(target.querySelectorAll('.note-red')).toHaveLength(1)
-        expect(target.querySelectorAll('.note-blue')).toHaveLength(1)
+        expect(target.querySelectorAll('.note-to-click-main')).toHaveLength(1)
+        expect(target.querySelectorAll('.note-to-click-other')).toHaveLength(1)
     })
 
     it('does not apply an old practice click to a newer same-mode run during teardown', async () => {
@@ -919,7 +995,7 @@ describe('Player mode switcher', () => {
         localStorage.clear()
         mocks.pendingDelays.splice(0)
         mocks.delay.mockClear()
-        mocks.songEvent.mockClear()
+        mocks.emit.mockClear()
         playerStore.resetSong()
         playerControlsStore.clearPages()
         playerControlsStore.resetScore()
@@ -960,6 +1036,20 @@ describe('Player mode switcher', () => {
         })
         return song
     }
+
+    // Counted once per switch to ANOTHER mode (player.mode.changed): pressing the mode already
+    // running switches nothing, so it is no event either.
+    it('counts a switch to another mode, and not a press of the mode already running', async () => {
+        await runPracticeSection(1, 3)
+        mocks.emit.mockClear()
+
+        pressMode('practice')
+        expect(mocks.emit).not.toHaveBeenCalledWith('player.mode.changed', expect.anything())
+
+        pressMode('approaching')
+        expect(mocks.emit).toHaveBeenCalledWith('player.mode.changed', {detail: 'approaching'})
+        expect(mocks.emit.mock.calls.filter(([name]) => name === 'player.mode.changed')).toHaveLength(1)
+    })
 
     // SWITCHING RUNS THE SECTION AGAIN FROM ITS START (user decision 2026-08-27, replacing "carry
     // on from where the ear is"): the reason to reach for another mode is to take the same stretch

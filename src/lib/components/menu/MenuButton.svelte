@@ -16,6 +16,9 @@
     // home button while '/' IS the current page. A real `disabled`, not a swallowed onclick, so
     // the button also leaves the tab order and stops answering the pointer.
     disabled = false,
+    // The browser's own tooltip. The rail scrolls (`.menu`'s overflow-y), which clips a Tooltip
+    // drawn beside it, so a rail button that says something on hover says it this way.
+    title,
   }: {
     class?: ClassValue;
     style?: string;
@@ -23,6 +26,7 @@
     children?: Snippet;
     ariaLabel: string;
     disabled?: boolean;
+    title?: string;
   } = $props();
 
   function handleClick(e: MouseEvent) {
@@ -31,6 +35,13 @@
   }
 </script>
 
-<button class={['menu-item', cls]} {style} aria-label={ariaLabel} {disabled} onclick={handleClick}>
+<button
+  class={['menu-item', cls]}
+  {style}
+  aria-label={ariaLabel}
+  {title}
+  {disabled}
+  onclick={handleClick}
+>
   {@render children?.()}
 </button>

@@ -96,31 +96,13 @@
     justify-content: space-between;
     gap: 0.4rem;
     padding: 0.4rem;
-    width: min-content;
-    min-width: 30vw;
+    /* a cell of ShortcutEditor's grid, as wide as its column */
+    min-width: 0;
     padding-left: 1rem;
-    border-radius: 0.4rem;
-    background-color: var(--primary);
-    color: var(--primary--text);
-  }
-
-  @media screen and (max-width: 920px) {
-    .shortcut-element {
-      min-width: 50vw;
-    }
-  }
-
-  /* PORTRAIT: 50vw of a phone is ~200px, which the shrink-to-fit width above then turns into a
-     ragged column of rows each as wide as its own label happened to be, with the key button
-     landing in a different place on every line. One full-width row per shortcut instead - the
-     label reads on the left, every key button lines up on the right edge, and long labels wrap
-     inside the row rather than widening it. Must stay AFTER the max-width block above, which it
-     overrides at equal specificity. */
-  @media (orientation: portrait) {
-    .shortcut-element {
-      width: 100%;
-      min-width: 0;
-    }
+    /* a row of the panel it is in, as the Song Library's rows are: a dark tile on the glass */
+    border-radius: var(--control-radius);
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
   }
 
   /* SMALLEST PHONES ONLY. The label half is a <Row>, i.e. a nested flex box, so its min-content

@@ -1,0 +1,8 @@
+{
+  "$comment": "src/ alone, with no Node or DOM types: what a server compiles must need neither.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

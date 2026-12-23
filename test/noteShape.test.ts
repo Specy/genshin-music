@@ -3,7 +3,7 @@
 // decorative: if it disagrees with the path it emits, the ring either empties early (leaving a
 // player holding a note the cue says is done) or never empties at all. These assertions pin the
 // arithmetic that both shipped silhouettes depend on.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {ringGeometry, RING_VIEWBOX} from '../src/lib/games/noteShape'
 import type {NoteShape} from '../src/lib/games/types'
 

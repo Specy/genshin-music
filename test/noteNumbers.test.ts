@@ -8,7 +8,7 @@
 // the tuned rows for free instead of skipping them forever. The named-instrument rows
 // (Vintage-Lyre, Ukulele) are guarded by roster PRESENCE for the same reason — they pin the
 // exact numbers the audit produced, on the build that actually ships those instruments.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {CANONICAL_NOTE_IDS, ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, InstrumentData, PITCHES} from './imports'
 import {
     basepointOffset, buttonToNumber, getNoteIdTable, getSoundingTable, gridRowForNumber,

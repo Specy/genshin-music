@@ -1,14 +1,17 @@
 <script lang="ts">
+  import RailIcon from '$cmp/menu/RailIcon.svelte';
+  import RailFullscreenButton from '$lib/components/menu/RailFullscreenButton.svelte';
   import { onMount } from 'svelte';
   import { isMobile } from 'is-mobile';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import Analytics from '$core/Analytics';
+  import { emit } from '$lib/telemetry';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { folderStore } from '$stores/FoldersStore.svelte';
   import { globalConfigStore } from '$stores/GlobalConfigStore.svelte';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
+  import { withLinkWarning } from '$lib/music/shareLinks';
   import { composerImporter, openInComposerImporter } from '$stores/ComposerImportRoute';
   import { fileService } from '$core/Services/FileService';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
@@ -37,6 +40,10 @@
   import IconPlus from '~icons/fa6-solid/plus';
   import HelpTooltip from '$cmp/utility/HelpTooltip.svelte';
   import DonateButton from '$cmp/DonateButton.svelte';
+  import PublishOpenSong from '$cmp/music/library/PublishOpenSong.svelte';
+  import SaveState from '$cmp/music/SaveState.svelte';
+  import { saveStateOf } from '$lib/music/saveState.svelte';
+  import { music } from '$lib/music/switch.svelte';
 
   let {
     data,
@@ -50,6 +57,8 @@
       // the id of the song open in the composer (null while it is unsaved), so its row in the
       // song list can show it is the one being edited
       currentSongId: string | null;
+      // its name, for what the Save button says of it
+      currentSongName: string;
       songLocked: boolean;
     };
     functions: {
@@ -75,6 +84,20 @@
   } = $props();
 
   const excludedSongs: SongType[] = ['vsrg'];
+
+  // WHERE THE SONG IS, ON ITS SAVE BUTTON (ADR-0025): while signed in, a badge with its mark, and the
+  // words as its title and accessible name; pressing Save also sends an edit that waits to sync.
+  // Signed out, only "Save".
+  const saveState = $derived(
+    music.on && music.signedIn
+      ? saveStateOf(data.currentSongId, data.currentSongName, data.hasChanges)
+      : null
+  );
+  const saveLabel = $derived(
+    saveState === null || saveState.lines.length === 0
+      ? t('common:save')
+      : `${t('common:save')}: ${saveState.lines.join(' ')}`
+  );
 
   // THE SIDEBAR IS A COLUMN OF THE PAGE ON DESKTOP, not something the user opens. Above
   // COMPOSER_MOBILE_MAX_WIDTH App.css pushes `.composer-grid` clear of the strip and hides the
@@ -150,7 +173,9 @@
 
   onMount(() => {
     // Hardcoded key, not routed through createShortcutListener - unlike this codebase's other
-    // shortcut registrations, this one is not user-rebindable.
+    // shortcut registrations, this one is not user-rebindable. Heard only with nothing open over
+    // the page: an open panel (or dropdown, dialog) takes Escape first and closes (closesOnBack),
+    // so the strip hides on the press after that.
     KeyboardProvider.register(
       'Escape',
       () => {
@@ -166,15 +191,23 @@
   }
 
   async function removeSong(name: string, id: string) {
-    const confirm = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
-    if (confirm) {
-      await songsStore.removeSong(id);
-      Analytics.userSongs('delete', { page: 'composer' });
-    }
+    // Removed only as the person was asked about it: with sync running, not once it changed since.
+    const removed = await songsStore.removeAsked(
+      id,
+      name,
+      // A song shared by its link stops being shared once deleted (decision 0047).
+      async () =>
+        (await asyncConfirm(
+          withLinkWarning(t('confirm:delete_song', { song_name: name }), [id])
+        )) === true
+    );
+    if (removed) emit('composer.song.deleted');
   }
 
   async function createFolder() {
-    const name = await asyncPrompt(t('question:enter_folder_name'));
+    const name = await asyncPrompt(t('question:enter_folder_name'), true, {
+      placeholder: t('question:folder_name_placeholder'),
+    });
     if (!name) return;
     folderStore.createFolder(name);
   }
@@ -196,7 +229,7 @@
       );
     } catch (e) {
       console.error(e);
-      logger.error(t('logs:error_importing_file_generic'), 8000);
+      logger.error(t('logs:error_importing_file_generic'));
     }
   }
 </script>
@@ -212,86 +245,6 @@
     xmlns="http://www.w3.org/2000/svg"
     ><path
       d="M16 132h416c8.837 0 16-7.163 16-16V76c0-8.837-7.163-16-16-16H16C7.163 60 0 67.163 0 76v40c0 8.837 7.163 16 16 16zm0 160h416c8.837 0 16-7.163 16-16v-40c0-8.837-7.163-16-16-16H16c-8.837 0-16 7.163-16 16v40c0 8.837 7.163 16 16 16zm0 160h416c8.837 0 16-7.163 16-16v-40c0-8.837-7.163-16-16-16H16c-8.837 0-16 7.163-16 16v40c0 8.837 7.163 16 16 16z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet faTimesIcon()}
-  <svg
-    class="icon"
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 352 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M242.72 256l100.07-100.07c12.28-12.28 12.28-32.19 0-44.48l-22.24-22.24c-12.28-12.28-32.19-12.28-44.48 0L176 189.28 75.93 89.21c-12.28-12.28-32.19-12.28-44.48 0L9.21 111.45c-12.28 12.28-12.28 32.19 0 44.48L109.28 256 9.21 356.07c-12.28 12.28-12.28 32.19 0 44.48l22.24 22.24c12.28 12.28 32.2 12.28 44.48 0L176 322.72l100.07 100.07c12.28 12.28 32.2 12.28 44.48 0l22.24-22.24c12.28-12.28 12.28-32.19 0-44.48L242.72 256z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet faSaveIcon()}
-  <svg
-    class="icon"
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 448 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M433.941 129.941l-83.882-83.882A48 48 0 0 0 316.118 32H48C21.49 32 0 53.49 0 80v352c0 26.51 21.49 48 48 48h352c26.51 0 48-21.49 48-48V163.882a48 48 0 0 0-14.059-33.941zM224 416c-35.346 0-64-28.654-64-64 0-35.346 28.654-64 64-64s64 28.654 64 64c0 35.346-28.654 64-64 64zm96-304.52V212c0 6.627-5.373 12-12 12H76c-6.627 0-12-5.373-12-12V108c0-6.627 5.373-12 12-12h228.52c3.183 0 6.235 1.264 8.485 3.515l3.48 3.48A11.996 11.996 0 0 1 320 111.48z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet faMusicIcon()}
-  <svg
-    class="icon"
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M470.38 1.51L150.41 96A32 32 0 0 0 128 126.51v261.41A139 139 0 0 0 96 384c-53 0-96 28.66-96 64s43 64 96 64 96-28.66 96-64V214.32l256-75v184.61a138.4 138.4 0 0 0-32-3.93c-53 0-96 28.66-96 64s43 64 96 64 96-28.65 96-64V32a32 32 0 0 0-41.62-30.49z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet faCogIcon()}
-  <svg
-    class="icon"
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M487.4 315.7l-42.6-24.6c4.3-23.2 4.3-47 0-70.2l42.6-24.6c4.9-2.8 7.1-8.6 5.5-14-11.1-35.6-30-67.8-54.7-94.6-3.8-4.1-10-5.1-14.8-2.3L380.8 110c-17.9-15.4-38.5-27.3-60.8-35.1V25.8c0-5.6-3.9-10.5-9.4-11.7-36.7-8.2-74.3-7.8-109.2 0-5.5 1.2-9.4 6.1-9.4 11.7V75c-22.2 7.9-42.8 19.8-60.8 35.1L88.7 85.5c-4.9-2.8-11-1.9-14.8 2.3-24.7 26.7-43.6 58.9-54.7 94.6-1.7 5.4.6 11.2 5.5 14L67.3 221c-4.3 23.2-4.3 47 0 70.2l-42.6 24.6c-4.9 2.8-7.1 8.6-5.5 14 11.1 35.6 30 67.8 54.7 94.6 3.8 4.1 10 5.1 14.8 2.3l42.6-24.6c17.9 15.4 38.5 27.3 60.8 35.1v49.2c0 5.6 3.9 10.5 9.4 11.7 36.7 8.2 74.3 7.8 109.2 0 5.5-1.2 9.4-6.1 9.4-11.7v-49.2c22.2-7.9 42.8-19.8 60.8-35.1l42.6 24.6c4.9 2.8 11 1.9 14.8-2.3 24.7-26.7 43.6-58.9 54.7-94.6 1.5-5.5-.7-11.3-5.6-14.1zM256 336c-44.1 0-80-35.9-80-80s35.9-80 80-80 80 35.9 80 80-35.9 80-80 80z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet faHomeIcon()}
-  <svg
-    class="icon"
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 576 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M280.37 148.26L96 300.11V464a16 16 0 0 0 16 16l112.06-.29a16 16 0 0 0 15.92-16V368a16 16 0 0 1 16-16h64a16 16 0 0 1 16 16v95.64a16 16 0 0 0 16 16.05L464 480a16 16 0 0 0 16-16V300L295.67 148.26a12.19 12.19 0 0 0-15.3 0zM571.6 251.47L488 182.56V44.05a12 12 0 0 0-12-12h-56a12 12 0 0 0-12 12v72.61L318.47 43a48 48 0 0 0-61 0L4.34 251.47a12 12 0 0 0-1.6 16.9l25.5 31A12 12 0 0 0 45.15 301l235.22-193.74a12.19 12.19 0 0 1 15.3 0L530.9 301a12 12 0 0 0 16.9-1.6l25.5-31a12 12 0 0 0-1.7-16.93z"
     /></svg
   >
 {/snippet}
@@ -330,61 +283,43 @@
     class={['close-menu', 'menu-pinned-start', isOpen && 'close-menu-panel-open']}
     ariaLabel={t('menu:close_menu')}
   >
-    {@render faTimesIcon()}
+    <RailIcon glyph="close" />
   </MenuButton>
+  <RailFullscreenButton />
   <MenuButton
     onclick={functions.updateThisSong}
-    class={data.hasChanges ? 'not-saved' : ''}
-    ariaLabel="Save"
+    class={[data.hasChanges && 'not-saved', 'has-save-state']}
+    ariaLabel={saveLabel}
+    title={saveState === null || saveState.lines.length === 0
+      ? undefined
+      : saveState.lines.join('\n')}
   >
-    {@render faSaveIcon()}
+    <RailIcon glyph="save" />
+    {#if saveState?.view}
+      <SaveState view={saveState.view} />
+    {/if}
   </MenuButton>
   <MenuItem id="Songs" ariaLabel={t('menu:open_songs_menu')}>
-    {@render faMusicIcon()}
+    <RailIcon glyph="songs" />
   </MenuItem>
   <MenuItem id="Settings" ariaLabel={t('menu:open_settings_menu')}>
-    {@render faCogIcon()}
+    <RailIcon glyph="settings" />
   </MenuItem>
   <!-- Navigates to '/' (the home page) rather than opening the old home overlay - see
-       HomeContent.svelte's header. -->
+       HomeContent.svelte's header. Inert in /theme's preview, which is a picture of the page and
+       not a way off the theme editor. -->
   <MenuButton
     onclick={() => goto(resolve('/'))}
+    disabled={inPreview}
     ariaLabel="Open home menu"
     style="border:solid 0.1rem var(--secondary)"
   >
-    {@render faHomeIcon()}
+    <RailIcon glyph="home" />
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper style={inPreview ? 'position:absolute' : ''}>
+    <MenuPanelWrapper surface="composer.menu" style={inPreview ? 'position:absolute' : ''}>
       <MenuPanel id="Songs">
-        <div class="songs-buttons-wrapper">
-          <HelpTooltip>
-            <ul>
-              <li>{t('tutorials:composer.li_1')}</li>
-              <li>{t('tutorials:composer.li_2')}</li>
-              <li>{t('tutorials:composer.li_3')}</li>
-              <li>{t('tutorials:composer.li_4')}</li>
-              <li>{t('tutorials:composer.li_5')}</li>
-              <li>{t('tutorials:composer.li_6')}</li>
-            </ul>
-          </HelpTooltip>
-          <AppButton
-            onclick={() => {
-              functions.changeMidiVisibility(true);
-              toggleMenu();
-            }}
-            style="margin-left:auto"
-          >
-            {t('composer:create_from_midi_or_audio')}
-          </AppButton>
-          <AppButton onclick={functions.createNewSong}>
-            {#snippet icon()}
-              <IconPlus />
-            {/snippet}
-            {t('composer:create_new_song')}
-          </AppButton>
-        </div>
         <!-- functions.loadSong/.downloadSong/.renameSong are read inline here, not
                      destructured into a top-level const: that would only capture $props()'s
                      initial functions reference and go stale on later updates. -->
@@ -392,7 +327,7 @@
           songs={songsStore.songs}
           exclude={excludedSongs}
           SongComponent={ComposerSongRow}
-          style="margin-top:0.6rem"
+          selectable
           onCreateFolder={createFolder}
           componentProps={{
             folders: folderStore.folders,
@@ -408,7 +343,7 @@
             },
           }}
         >
-          {#snippet importButton()}
+          {#snippet actions()}
             <FilePicker onPick={importFile} as="file" multiple={true}>
               <AppButton>
                 {#snippet icon()}
@@ -417,22 +352,53 @@
                 {t('menu:import_song_sheet')}
               </AppButton>
             </FilePicker>
+            <AppButton
+              onclick={() => {
+                functions.changeMidiVisibility(true);
+                toggleMenu();
+              }}
+            >
+              {t('composer:create_from_midi_or_audio')}
+            </AppButton>
+            <!-- The panel's main action, so the one primary (accent) button in it. -->
+            <AppButton cssVar="accent" onclick={functions.createNewSong}>
+              {#snippet icon()}
+                <IconPlus />
+              {/snippet}
+              {t('composer:create_new_song')}
+            </AppButton>
           {/snippet}
         </SongMenu>
-        <div class="songs-buttons-wrapper" style="margin-top:auto">
-          <!-- Closing the panel is still worth doing (the format dialog would otherwise open over
-               an open menu), but not behind a timer any more: the old recorder waited 300 ms so
-               the panel had finished sliding away before it started capturing the performance,
-               and an offline render has nothing to be disturbed by. -->
-          <AppButton
-            style="margin-top:0.5rem;width:fit-content"
-            onclick={() => {
-              isOpen = false;
-              functions.exportCurrentSongAudio();
-            }}
-          >
-            {t('composer:export_audio')}
-          </AppButton>
+        <!-- The panel's foot (App.css's `.songs-panel-foot`): how the panel works on the left, what
+             to do with the open song on the right. -->
+        <div class="songs-panel-foot">
+          <HelpTooltip above>
+            <ul>
+              <li>{t('tutorials:composer.li_1')}</li>
+              <li>{t('tutorials:composer.li_2')}</li>
+              <li>{t('tutorials:composer.li_3')}</li>
+              <li>{t('tutorials:composer.li_4')}</li>
+              <li>{t('tutorials:composer.li_5')}</li>
+              <li>{t('tutorials:composer.li_6')}</li>
+            </ul>
+          </HelpTooltip>
+          <div class="songs-panel-foot-actions">
+            <!-- Closing the panel is still worth doing (the format dialog would otherwise open over
+                 an open menu), but not behind a timer any more: the old recorder waited 300 ms so
+                 the panel had finished sliding away before it started capturing the performance,
+                 and an offline render has nothing to be disturbed by. -->
+            <AppButton
+              onclick={() => {
+                isOpen = false;
+                functions.exportCurrentSongAudio();
+              }}
+            >
+              {t('composer:export_audio')}
+            </AppButton>
+            {#if music.on}
+              <PublishOpenSong id={data.currentSongId} />
+            {/if}
+          </div>
         </div>
       </MenuPanel>
       <MenuPanel id="Settings">
@@ -461,7 +427,7 @@
               {t('menu:change_app_theme')}
             </AppButton>
           </AppLink>
-          <LanguageSelector />
+          <LanguageSelector align="start" />
         </div>
         <DonateButton />
       </MenuPanel>

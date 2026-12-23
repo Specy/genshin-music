@@ -12,7 +12,7 @@
 // sources that record their start/stop/disconnect calls with arguments. What is under test is
 // WHERE ON THE AUDIO CLOCK each beat is placed and what happens to the beats that have been
 // placed there but have not sounded yet; no DSP is involved.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {Metronome} from '../src/lib/audio/Metronome'
 
 type Call = { method: string, args: unknown[] }

@@ -1,0 +1,6 @@
+# The toolchain for the repository: `mise trust && mise install`, then `pnpm install`. The same
+# Node and pnpm as specy-services; the workflows install pnpm from `packageManager` in package.json.
+[tools]
+node = "24.18.1"
+# Keep in step with `packageManager` in package.json.
+pnpm = "12.23.0"

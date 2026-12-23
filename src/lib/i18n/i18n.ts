@@ -2,6 +2,8 @@ import i18next from 'i18next';
 import { i18n_en } from '$i18n/locales/en';
 import { IS_DEV } from '$core/legacyConfig';
 import { I18nCacheInstance } from '$i18n/i18nCache';
+import { appBase } from '$lib/utils/appPathname';
+import { cookieLanguage, languageCookie } from '$i18n/languageChoice';
 
 export type EngI18n = typeof i18n_en;
 
@@ -22,6 +24,8 @@ declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: typeof defaultNS;
     resources: EngI18n;
+    // As init() below sets it: a counted string's forms are keyed `name+one`, `name+other`.
+    pluralSeparator: '+';
   }
 }
 
@@ -130,6 +134,7 @@ export function isLanguageLoaded(lang: AppLanguage) {
 export async function setI18nLanguage(i18nInstance: typeof i18n, lang: AppLanguage) {
   if (isLanguageLoaded(lang)) {
     i18nInstance.changeLanguage(lang);
+    rememberLanguage(lang);
     return true;
   } else {
     const locale = await I18nCacheInstance.getLocale(lang);
@@ -138,6 +143,17 @@ export async function setI18nLanguage(i18nInstance: typeof i18n, lang: AppLangua
       i18next.addResourceBundle(lang, key, locale[key as keyof AppI18N]);
     }
     i18nInstance.changeLanguage(lang);
+    rememberLanguage(lang);
     return true;
   }
+}
+
+/**
+ * Keeps the language set in the cookie the server renders pages in (./languageChoice.ts), whenever
+ * it is set in the browser: when the person chooses one, and once as the App starts.
+ */
+function rememberLanguage(lang: AppLanguage): void {
+  if (typeof document === 'undefined') return;
+  if (cookieLanguage(document.cookie) === lang) return;
+  document.cookie = languageCookie(lang, appBase(), window.location.protocol === 'https:');
 }

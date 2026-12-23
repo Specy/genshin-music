@@ -1,7 +1,16 @@
+<script lang="ts" module>
+  /**
+   * The next approach circle's id, which keys its row's `{#each}`. A counter rather than a random
+   * number, so no two circles can ever share a key; kept at module level so a remounted keyboard
+   * does not hand the same ids out again.
+   */
+  let nextCircleId = 0;
+</script>
+
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { game } from '$game';
-  import { noteLabelForDisplay } from '$lib/games/jianpu';
+  import { noteLabel } from '$cmp/NoteLabel.svelte';
   import {
     SPEED_CHANGERS,
     SUSTAIN_VISUAL_THRESHOLD_MS,
@@ -12,8 +21,9 @@
   import ShapeKeyboard from '$lib/games/shapes/ShapeKeyboard.svelte';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { playerControlsStore } from '$stores/PlayerControlsStore.svelte';
-  import { Array2d, clamp, delay, groupArrayEvery, type Timer } from '$core/utils/Utilities';
-  import Analytics from '$core/Analytics';
+  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
+  import { Array2d, clamp, groupArrayEvery, type Timer } from '$core/utils/Utilities';
+  import { emit } from '$lib/telemetry';
   import { ApproachingNote, type RecordedNote } from '$core/Songs/SongClasses';
   import type { NoteStatus } from '$core/types';
   import { effectiveTrackPitch, resolvePlayerNoteButtons } from '$core/Songs/noteIds';
@@ -87,6 +97,8 @@
       restartMetronome: (bpm: number, firstBeatDelayMs?: number) => void;
       setHasSong: (override: boolean) => void;
       onSongFinished: () => void;
+      /** Settles once the instruments Player.svelte has been asked to load have loaded. */
+      instrumentsLoaded: () => Promise<void>;
     };
   } = $props();
 
@@ -95,7 +107,34 @@
   const approachPreparationMs = 2000 * 0.65;
   const approachCountdownValues = [3, 2, 1] as const;
   let approachCountdown: (typeof approachCountdownValues)[number] | null = $state(null);
+  /**
+   * Ends the approach countdown's current wait early. A pause calls it to hold the count, the
+   * resume calls it to go on, and a teardown calls it so a countdown left waiting returns.
+   */
+  let wakeCountdown: (() => void) | null = null;
+
+  /** Waits `ms`, or until woken when `ms` is left out; either way `wakeCountdown` ends it early. */
+  function countdownWait(ms?: number) {
+    return new Promise<void>((resolve) => {
+      const timer = ms === undefined ? undefined : setTimeout(wake, ms);
+      function wake() {
+        clearTimeout(timer);
+        //a newer countdown may own the waker by now, and must keep it
+        if (wakeCountdown === wake) wakeCountdown = null;
+        resolve();
+      }
+      wakeCountdown = wake;
+    });
+  }
   let approachingNotesList: ApproachingNote[] = [];
+  /**
+   * The approach run's clock, the ms its ticks have counted so far: a queued note is due once its
+   * `time` is less than `approachRate` ahead of it. The queued notes keep the times they were built with, so
+   * a tick reads only the head of the queue instead of rewriting every note still waiting. Only
+   * `tick` moves it, so a pause, which stops the tick, holds it; it starts again from 0 wherever
+   * the queue is built or cleared. A speed change restarts the run, which rebuilds the queue.
+   */
+  let approachElapsed = 0;
   // QUIRK: written but never read - dead field, preserved rather than removed.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let nextChunkDelay = 0;
@@ -129,7 +168,12 @@
   let activeRunKey: number | undefined;
   let songToPractice: Chunk[] = [];
   let sustainingTracks: boolean[] = [];
-  let approachingNotes: ApproachingNote[][] = $state(Array2d.from(game.notes.perColumn));
+  /**
+   * The circles on each key, one row per Button. Raw, and replaced row by row: a tick hands a new
+   * array only to the rows it changed, so every other key's `{#each}` of circles has nothing to
+   * redo. A push or a splice on a row would notify nothing.
+   */
+  let approachingNotes: ApproachingNote[][] = $state.raw(Array2d.from(game.notes.perColumn));
   // QUIRK: written once, never read again - dead field, preserved rather than removed.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let playTimestamp = Date.now();
@@ -281,11 +325,22 @@
     //the user the first circles at a predictable moment, and the moment they get them is now their
     //own press of play. Skipping it also keeps this whole path synchronous, so the dispatch's
     //`pausedRunKey` hand-off lands on a queue that is already built.
+    //A PAUSE TAKEN DURING THE COUNT holds it on its number: the pause wakes the beat it lands in,
+    //the count waits there until the resume wakes it again, and that number then gets its whole
+    //beat over before the next one. Without the hold the count ran on and started the clock under
+    //a paused store, so the circles came anyway.
     if (!startsPaused) {
-      for (const count of approachCountdownValues) {
+      const beatMs = approachPreparationMs / approachCountdownValues.length;
+      for (let beat = 0; beat < approachCountdownValues.length;) {
         if (!isCurrentRun(runKey, 'approaching')) return;
-        approachCountdown = count;
-        await delay(approachPreparationMs / approachCountdownValues.length);
+        approachCountdown = approachCountdownValues[beat];
+        if (pausedRunKey === runKey) {
+          await countdownWait();
+          continue;
+        }
+        await countdownWait(beatMs);
+        //a beat a pause cut short is played again; one that ran out moves on
+        if (pausedRunKey !== runKey) beat++;
       }
     }
     // A mode change during the preparation delay owns the surface now. Without this guard, the
@@ -299,6 +354,7 @@
     //playerControlsStore.setSong(song)
     approachingNotes = Array2d.from(game.notes.perColumn);
     approachingNotesList = notes;
+    approachElapsed = 0;
     //published only now, beside the ticker: a stale approach that lost the surface during the
     //preparation delay must not install its pages over the newer run's
     playerControlsStore.setPages(groupArrayEvery(pageChunks, data.visualSheetSize));
@@ -309,38 +365,44 @@
 
   function tick(runKey: number) {
     if (!data.hasSong || !isCurrentRun(runKey, 'approaching')) return;
-    const stateNotes = approachingNotes;
+    const rows = approachingNotes;
     const notes = approachingNotesList;
     const { speedChanger } = data;
-    notes.forEach((note) => {
-      note.time -= tickTime;
-    });
+    approachElapsed += tickTime;
+    //the rows as they leave this tick: the same arrays until a change, then that row's own copy,
+    //made once, so a row left alone reaches its key with its identity intact
+    const nextRows = rows.slice();
+    const changeRow = (index: number) => {
+      if (nextRows[index] === rows[index]) nextRows[index] = rows[index].slice();
+      return nextRows[index];
+    };
     let hasChanges = false;
-    for (let i = 0; i < notes.length; i++) {
-      if (notes[i].time < approachRate) {
-        const newNote = new ApproachingNote({
+    //the queue is in time order, so the notes due are a run at its head
+    let due = 0;
+    while (due < notes.length && notes[due].time - approachElapsed < approachRate) due++;
+    for (const queued of notes.splice(0, due)) {
+      changeRow(queued.index).push(
+        new ApproachingNote({
           time: approachRate,
-          index: notes[i].index,
-          id: Math.floor(Math.random() * 10000),
-          duration: notes[i].duration,
+          index: queued.index,
+          id: nextCircleId++,
+          duration: queued.duration,
           //the grid's circle is a NEW object, and it is the one that gets clicked or expires —
           //without carrying this the cursor would never learn which note resolved
-          absoluteIndex: notes[i].absoluteIndex,
-        });
-        stateNotes[notes[i].index].push(newNote);
-        notes.splice(i, 1);
-        i--;
-        hasChanges = true;
-      } else {
-        break;
-      }
+          absoluteIndex: queued.absoluteIndex,
+        })
+      );
+      hasChanges = true;
     }
     //the furthest note this tick resolved, in absolute positions — the sheet cursor follows the
     //circles that LEFT the grid, so a row that clears out of order cannot pull it back
     let resolvedThrough = -1;
-    stateNotes.forEach((approachingNotesRow) => {
+    for (let rowIndex = 0; rowIndex < nextRows.length; rowIndex++) {
+      let approachingNotesRow = nextRows[rowIndex];
       for (let i = 0; i < approachingNotesRow.length; i++) {
         const note = approachingNotesRow[i];
+        //a circle's own countdown, read by a press and by this loop only: its scale on screen is
+        //a CSS animation started when it was drawn, so nothing is drawn from this number
         note.time -= tickTime;
         if (note.clicked) {
           if (note.time < approachRate / 3) {
@@ -354,13 +416,15 @@
           if (!note.clicked) {
             playerControlsStore.increaseScore(false);
           }
+          //the copy holds what the row held, so `i` points at the same circle in it
+          approachingNotesRow = changeRow(rowIndex);
           approachingNotesRow.splice(i, 1);
           i--;
           hasChanges = true;
           resolvedThrough = Math.max(resolvedThrough, note.absoluteIndex);
         }
       }
-    });
+    }
     if (!hasChanges) return;
     // Finished when the approach queue is EMPTY, asked of the queue directly rather than inferred
     // from note indices. The previous test was `current + removed === size`: `removed` counts only
@@ -369,7 +433,7 @@
     // only when every note of the song reaches the grid, so anything that drops a note stalls the
     // test one short forever: a user-selected `end` below the song's length, and now also a note
     // the out-of-grid filter above skips because a wider track put it on a row this grid lacks.
-    if (notes.length === 0 && stateNotes.every((row) => row.length === 0)) {
+    if (notes.length === 0 && nextRows.every((row) => row.length === 0)) {
       setTicker(false);
       functions.onSongFinished();
       //the run is over, so the cursor belongs on its exclusive end - every circle it owned has
@@ -379,7 +443,7 @@
     } else if (resolvedThrough >= 0) {
       playerControlsStore.advanceCurrentTo(resolvedThrough + 1);
     }
-    approachingNotes = stateNotes.map((arr) => arr.slice());
+    approachingNotes = nextRows;
   }
 
   // Mutates in place BY DESIGN: callers only ever pass notes of `lostReference`, the
@@ -429,6 +493,9 @@
       note,
       setTimeout(() => {
         timeouts.delete(note);
+        //a key still held down stays pressed: its release schedules the reset that unlights it
+        if (note.data.pressed && !heldVisualPresses.has(note))
+          playerStore.setNoteState(note, { pressed: false });
         if (!['clicked', 'approach-wrong', 'approach-correct'].includes(note.status)) return;
         if (prevStatus === 'toClickNext')
           return playerStore.setNoteState(note, { status: prevStatus });
@@ -674,7 +741,7 @@
       if (!keyboardNote) return;
       playerStore.setNoteState(keyboardNote, {
         status: 'toClick',
-        laterTrack: note.trackIndex > 0,
+        otherLayer: note.trackIndex > 0,
         delay: game.notes.animationDelayMs,
         holdMs:
           sustainingTracks[note.trackIndex] && note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS
@@ -726,6 +793,8 @@
     if (isCurrentRun(runKey, 'approaching')) {
       pausedRunKey = runKey;
       setTicker(false);
+      //still counting in: the count holds on its number (see approachingSong)
+      wakeCountdown?.();
     }
   }
 
@@ -733,7 +802,11 @@
     const runKey = pausedRunKey;
     pausedRunKey = null;
     if (runKey === null) return;
-    if (isCurrentRun(runKey, 'approaching')) return setTicker(true, runKey);
+    if (isCurrentRun(runKey, 'approaching')) {
+      //still counting in: the count goes on from its number and starts the clock when it ends
+      if (approachCountdown !== null) return void wakeCountdown?.();
+      return setTicker(true, runKey);
+    }
     if (!isCurrentRun(runKey, 'play')) return;
     //PLAY RESUMES BY RE-ANCHORING, because the transport it lost was committed to absolute audio
     //times: the seek path is what already knows how to enter a run part-way (mid-span notes
@@ -768,6 +841,8 @@
     //already cleared by whichever command brought us here)
     pausedRunKey = null;
     approachCountdown = null;
+    //a countdown held by a pause would wait forever; woken, it finds its run gone and returns
+    wakeCountdown?.();
     songTimestamp = 0;
     timeouts.forEach((timeout) => clearTimeout(timeout));
     timeouts.clear();
@@ -780,6 +855,7 @@
     heldInputNotes.releaseAll();
     playerStore.resetKeyboardLayout();
     approachingNotesList = [];
+    approachElapsed = 0;
     songToPractice = [];
     sustainingTracks = [];
     approachingNotes = Array2d.from(game.notes.perColumn);
@@ -832,6 +908,14 @@
         //in-chunk advance and the finished-run cursor below are clamped to it
         const clearingChunkLast = songToPractice[0].lastNoteIndex;
         const [clicked] = songToPractice[0].notes.splice(clickedNoteIndex, 1);
+        //the press no longer writes the key's status, so the cleared note takes its own to-click
+        //colour off - unless the chunk wants this key once more. A key that is also in the next
+        //chunk keeps its next ring; the repaint below takes over if this chunk is now done.
+        if (!songToPractice[0].notes.some((e) => e.keyboardButton === button)) {
+          playerStore.setNoteState(note, {
+            status: note.status === 'toClickAndNext' ? 'toClickNext' : '',
+          });
+        }
         if (songToPractice[0].notes.length === 0) {
           songToPractice.shift();
           //CHUNK DONE: the cursor jumps to the next queue chunk's first absolute note, rather than
@@ -856,7 +940,7 @@
             if (!keyboardNote) return;
             playerStore.setNoteState(keyboardNote, {
               status: 'toClick',
-              laterTrack: note.trackIndex > 0,
+              otherLayer: note.trackIndex > 0,
               delay: nextChunk.delay,
               holdMs:
                 sustainingTracks[note.trackIndex] && note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS
@@ -895,6 +979,7 @@
     const prevStatus = note.status;
     playerStore.setNoteState(note, {
       status: 'clicked',
+      otherLayer: songNote.trackIndex > 0,
       delay: 0,
       holdMs: 0,
       holdTimerMs: 0,
@@ -917,8 +1002,12 @@
     //the press below wipes the read-ahead hold hint, so carry its length into the release
     //ring first - that ring is what tells the player when to lift the finger back off
     const holdTimerMs = mode === 'practice' ? note.data.holdMs : 0;
+    //the press lights the key through `pressed`, never `status`: what the song wants of this key
+    //(practice's to-click colours, a song flash in play) stays where it is underneath, so a
+    //practice repaint in this same handler can no longer swallow the press. `delay` is the fade
+    //back out once the press ends.
     playerStore.setNoteState(note, {
-      status: 'clicked',
+      pressed: true,
       delay: playerStore.eventType !== 'play' ? game.notes.animationDelayMs : 0,
       holdMs: 0,
       holdTimerMs,
@@ -944,13 +1033,12 @@
       if (status === 'approach-wrong') playerControlsStore.increaseScore(false);
     }
     //TODO could add this to the player store
+    //a re-press before the previous one's reset ran: that older timer would unlight THIS press early
     const pendingReset = timeouts.get(note);
-    if (pendingReset && playerStore.eventType === 'play') clearTimeout(pendingReset);
+    if (pendingReset) clearTimeout(pendingReset);
     if (data.instrument.supportsSustain) {
       //live press on a sustaining instrument: the button stays visually pressed until
-      //handleRelease lifts it — clear any pending reset from a previous tap so it
-      //can't unlight the hold
-      if (pendingReset) clearTimeout(pendingReset);
+      //handleRelease lifts it (the pending reset cleared above can't unlight the hold)
       timeouts.delete(note);
       heldVisualPresses.set(note, { prevStatus, pressedAt: Date.now() });
     } else {
@@ -1033,6 +1121,13 @@
           functions.setHasSong(false);
         } else {
           if (!song) return;
+          // THE SONG'S INSTRUMENTS LOAD BEFORE IT STARTS (the owner, 2026-12-09), in every mode:
+          // Player.svelte began loading them as this run was asked for, and a run started at once
+          // played its first notes, or took the first presses, on engines still fetching their
+          // samples, in silence. The previous run is already torn down above; the loading pill is
+          // Player's. A transition made in the meantime owns the surface, as above.
+          await functions.instrumentsLoaded();
+          if (!mounted || playerStore.state.key !== runKey) return;
           const runSong = song.isComposed ? song.toRecordedSong().clone() : song.clone();
           // ON THE USER'S OWN KEYBOARD, when songs play on it: every track moved onto the user's
           // instrument and Basepoint by button (songRetarget.ts), before anything below reads a
@@ -1124,7 +1219,7 @@
           //pause, and is what the next un-pause edge resumes
           if (startsPaused && type !== 'practice') pausedRunKey = runKey;
           functions.setHasSong(true);
-          Analytics.songEvent({ type });
+          emit('player.song.played', { detail: type });
           playerControlsStore.setState({
             size: lostReference.notes.length,
             ...section,
@@ -1215,6 +1310,10 @@
   // wrapping the expression in an arrow function (like keyboardClass above) forces a fresh,
   // unnarrowed read of mode's declared type.
   const hideNotes = $derived.by(() => data.hideNotesInPracticeMode && mode === 'practice');
+  //asked once per theme change for the whole keyboard, rather than by every key and every circle:
+  //each answer parses colours, and a key used to ask again on each change of its own state
+  const accentIsDefault = $derived(theme.isDefault('accent'));
+  const oppositeAccent = $derived(theme.get('accent').rotate(180).hex());
   const wrapperStyle = $derived(
     `${size !== 1 ? `transform:scale(${size});` : ''}z-index:2;margin-bottom:${size * 6 + data.keyboardYPosition / 10}vh`
   );
@@ -1236,12 +1335,14 @@
         data={{
           approachRate,
           instrument: displayInstrument.name,
+          accentIsDefault,
+          oppositeAccent,
         }}
         hideNote={hideNotes}
         approachingNotes={approachingNotes[buttonIndex] ?? []}
         {handleClick}
         {handleRelease}
-        noteText={noteLabelForDisplay(
+        noteText={noteLabel(
           displayInstrument.getNoteText(buttonIndex, data.noteNameType, data.pitch),
           data.noteNameType
         )}

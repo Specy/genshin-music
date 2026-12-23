@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { gameAsset } from '$lib/utils/appPathname';
 import { game } from '$game';
 import { absoluteUrl, DEFAULT_SOCIAL_IMAGE, withoutEmoji } from '$lib/seo';
 import type { BlogMetadata } from './types';
@@ -41,7 +41,7 @@ export function blogPostingLd(metadata: BlogMetadata) {
     publisher: {
       '@type': 'Organization',
       name: game.meta.title,
-      logo: { '@type': 'ImageObject', url: absoluteUrl(`${base}/logo512.png`) },
+      logo: { '@type': 'ImageObject', url: absoluteUrl(gameAsset('logo512.png')) },
     },
     mainEntityOfPage: { '@type': 'WebPage', '@id': absoluteUrl(blogPostPath(metadata)) },
     inLanguage: 'en',

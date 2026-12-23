@@ -3,7 +3,9 @@
   import { APP_NAME } from '$core/legacyConfig';
   import { fileService } from '$core/Services/FileService';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { t } from '$i18n/binding.svelte';
   import type { SerializedTheme } from '$core/theme/ThemeProvider.svelte';
+  import { themePreviewImage } from '$core/theme/themePreviews';
 
   let {
     theme,
@@ -23,7 +25,7 @@
 
   function handleDownload(e: MouseEvent) {
     e.stopPropagation();
-    logger.success(`The theme "${theme.other.name}" was downloaded`);
+    logger.success(t('toast:theme_downloaded'));
     fileService.downloadTheme(
       theme,
       `${theme.other.name || APP_NAME}.${APP_NAME.toLowerCase()}theme`
@@ -45,12 +47,22 @@
     ? 'outline:solid 0.2rem var(--accent)'
     : 'box-shadow:0px 0px 10px 0px rgba(0,0,0,0.4)'}"
 >
-  <div class="theme-preview-bg" style="background-image:url({image});z-index:1"></div>
+  <!-- A default background's preview, a fraction of the full image's bytes (themePreviews.ts), and
+       lazy, so a card out of sight loads nothing. -->
+  {#if image}
+    <img
+      class="theme-preview-bg"
+      src={themePreviewImage(image)}
+      alt=""
+      loading="lazy"
+      decoding="async"
+    />
+  {/if}
   <div
     class="theme-preview-row"
-    style="background-color:{Color(theme.data.background.value)
-      .fade(0.3)
-      .toString()};z-index:2;text-shadow:{image ? '0px 0px 10px rgba(0,0,0,0.4)' : 'none'}"
+    style:background-color={image
+      ? Color(theme.data.background.value).alpha(0.94).toString()
+      : undefined}
   >
     <div class="text-ellipsis" style="z-index:2;padding:0.4rem 0.2rem">
       {theme.other.name}
@@ -112,7 +124,8 @@
     transition: filter 0.2s;
     cursor: pointer;
     overflow: hidden;
-    min-height: 7rem;
+    /* The name row plus a ~2.5rem strip: enough for the stripes to read as a palette. */
+    min-height: 4.5rem;
   }
 
   .theme-preview-bg {
@@ -121,9 +134,10 @@
     left: 0;
     width: 100%;
     height: 100%;
-    object-fit: contain;
-    background-repeat: no-repeat;
-    background-size: cover;
+    z-index: 1;
+    object-fit: cover;
+    /* top left, where the card's old `background-size: cover` with no position put the image */
+    object-position: left top;
   }
 
   /* Pointer-only (see App.css's `.app-button:hover`): applying a theme leaves its card mounted, so
@@ -136,6 +150,7 @@
   }
 
   .theme-preview-row {
+    z-index: 2;
     display: flex;
     justify-content: space-between;
     padding: 0 0.4rem;

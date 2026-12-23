@@ -8,7 +8,9 @@
   import type { NoteImage } from '$lib/games/types';
   import GenshinNoteBorder from '$cmp/GenshinNoteBorder.svelte';
   import SvgNote from '$cmp/SvgNote.svelte';
+  import NoteLabel, { type NoteLabelValue } from '$cmp/NoteLabel.svelte';
   import { suppressNativeTouch } from '$cmp/suppressNativeTouch';
+  import { prefersReducedMotion } from '$lib/utils/reducedMotion';
 
   // QUIRK: noteImage is a redundant prop, always equal to note.noteImage (ZenKeypad's only call
   // site passes noteImage={note.noteImage}) - used only as the truthiness gate in the template
@@ -25,7 +27,7 @@
     held = false,
   }: {
     note: ObservableNote;
-    noteText: string;
+    noteText: NoteLabelValue;
     noteImage: NoteImage;
     instrumentName: InstrumentName;
     keyPadding: number;
@@ -98,19 +100,31 @@
   });
 
   function playFrameReleaseAnimation() {
+    flashClicked();
+  }
+
+  // The frame path's click flash. A flash starting while the last one's reset is still pending
+  // cancels that reset, so it cannot cut the new flash short.
+  let clickedReset: ReturnType<typeof setTimeout> | undefined;
+  function flashClicked() {
     status = 'clicked';
     untrack(() => {
       statusId += 1;
     });
-    setTimeout(() => {
+    clearTimeout(clickedReset);
+    clickedReset = setTimeout(() => {
       status = '';
     }, 100);
   }
+  $effect(() => () => clearTimeout(clickedReset));
 
   function playAttack(willHold: boolean) {
     if (!ref) return;
     currentAnimation?.cancel();
     animationSeq += 1;
+    // Without motion (the OS's reduce-motion setting) the note does not spin or shrink: the sound
+    // is the press's answer. Read at each press, so a change of the setting applies to the next.
+    if (prefersReducedMotion()) return;
     currentAnimation = ref.animate(willHold ? attackKeyframes : oneShotKeyframes, {
       duration: willHold ? ATTACK_MS : ONE_SHOT_MS,
       // `forwards` is what makes the hold free: the note is parked in the attack's last frame
@@ -135,7 +149,10 @@
       if (seq !== animationSeq || !ref) return;
     }
     if (!ref) return;
+    // Cancelled first either way: a note held while the setting changed is parked in the attack's
+    // last frame, and the cancel is what brings it back to full size.
     currentAnimation?.cancel();
+    if (prefersReducedMotion()) return;
     currentAnimation = ref.animate(releaseKeyframes, { duration: RELEASE_MS });
   }
 
@@ -187,7 +204,7 @@
 
   function parseBorderFill(status: NoteStatus) {
     if (status === 'clicked') return 'transparent';
-    else if (status === 'toClickNext' || status === 'toClickAndNext') return '#63aea7';
+    else if (status === 'toClickNext' || status === 'toClickAndNext') return 'var(--next-ring)';
     return 'var(--note-border-fill)';
   }
 
@@ -210,33 +227,28 @@
   // effect reruns on ANY of them changing, matching a whole-object observer rather than a
   // narrower per-field subscription. Don't trim these to "just the fields used".
   //
-  // QUIRK: this effect also fires once immediately on mount, so every zen-keyboard note
-  // auto-plays its "clicked"/flip animation once on page load, and again whenever the instrument
-  // is swapped (a fresh ObservableNote) - a faithful reproduction of existing old behavior, not a
-  // bug to suppress. Likewise, the setTimeout below that clears status is never cancelled - if
-  // this effect reruns within 100ms of a previous run, an earlier scheduled reset can clear a
-  // newer "clicked" status. A pre-existing race, kept as-is rather than given a clearTimeout old
-  // never had.
+  // The effect's first run for a note is that note arriving (the page loading, or an instrument
+  // swap handing over a fresh ObservableNote), not a press: it animates nothing. The original app
+  // spun every note once on load and on each swap.
   //
-  // QUIRK (load-bearing, a real bug this port found - not old parity): statusId += 1 below reads
-  // and writes the same $state within this effect's own run - without untrack(), that's
-  // effect_update_depth_exceeded (reproduced live). untrack() confines the increment's read so
-  // it isn't tracked as this effect's own dependency; {#key statusId} still re-keys normally,
-  // since untrack only suppresses THIS effect's tracking, not the write's propagation to other
-  // subscribers. Do not remove untrack() here. Same fix pattern in VsrgLatestScore.svelte,
+  // QUIRK (load-bearing, a real bug this port found - not old parity): statusId += 1 in
+  // flashClicked reads and writes the same $state within this effect's own run - without
+  // untrack(), that's effect_update_depth_exceeded (reproduced live). untrack() confines the
+  // increment's read so it isn't tracked as this effect's own dependency; {#key statusId} still
+  // re-keys normally, since untrack only suppresses THIS effect's tracking, not the write's
+  // propagation to other subscribers. Do not remove untrack() there. Same fix pattern in
   // Player.svelte, NumericalInput.svelte, zen-keyboard/+page.svelte.
+  let arrivedNote: ObservableNote | undefined;
   $effect(() => {
     void note.data.status;
     void note.data.delay;
     void note.data.animationId;
+    if (note !== arrivedNote) {
+      arrivedNote = note;
+      return;
+    }
     if (game.features.hasNoteFrame) {
-      status = 'clicked';
-      untrack(() => {
-        statusId += 1;
-      });
-      setTimeout(() => {
-        status = '';
-      }, 100);
+      flashClicked();
     } else {
       // untrack(held): whether this press will be held decides WHICH animation plays, but it
       // must not become a dependency of this effect - `held` flipping back to false on release
@@ -314,7 +326,7 @@
       />
     {/if}
     <div class={game.notes.cssClasses.noteName} style="color:{textColor}">
-      {noteText}
+      <NoteLabel label={noteText} />
     </div>
   </div>
 </button>

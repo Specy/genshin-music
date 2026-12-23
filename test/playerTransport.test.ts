@@ -8,7 +8,7 @@
 // What is under test is WHERE ON THE AUDIO CLOCK each event is committed and WHEN the sounding
 // cursor reaches it; no audio is involved - commitEvent is the transport's entire audio output, and
 // the callbacks record everything they are handed.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     PLAYER_TRANSPORT_START_MARGIN_S,
     PlayerTransport,
@@ -124,6 +124,25 @@ describe('anchoring a run', () => {
         expect(h.transport.anchorAudioTime).toBeCloseTo(MARGIN, 9)
         while (h.finished() === 0) h.runNextWake()
         expect(h.sounded).toEqual([3, 4])
+    })
+
+    it('anchorAt lands the anchor event on the absolute time given, for a caller keeping its own clock', () => {
+        const h = harness()
+        h.clock.t = 3.5
+        h.transport.anchorAt(timelineOf([0, 0.25, 0.5]), 1, 4)
+        expect(h.transport.anchorAudioTime).toBe(4)
+        // Event 1 at 4, and the timeline's own spacing after it; event 0 is before the anchor.
+        expect(h.commits.map(c => [c.index, c.at])).toEqual([[1, 4], [2, 4.25]])
+        while (h.finished() === 0) h.runNextWake()
+        expect(h.soundingEvents).toEqual([{index: 1, at: 4}, {index: 2, at: 4.25}])
+    })
+
+    it('anchorAt skips the events it puts in the past, as any late commit is skipped', () => {
+        const h = harness()
+        h.clock.t = 10
+        h.transport.anchorAt(timelineOf([0, 0.5, 1]), 0, 9.6)
+        // 9.6 and 10.1 - the first already past - and 10.6.
+        expect(h.commits.map(c => c.index)).toEqual([1, 2])
     })
 
     it('refuses an empty timeline or an out-of-range index without declaring the run finished', () => {

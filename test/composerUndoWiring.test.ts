@@ -13,7 +13,7 @@
  */
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 const composer = readFileSync('src/lib/components/pages/Composer/Composer.svelte', 'utf8');
 const popup = readFileSync(

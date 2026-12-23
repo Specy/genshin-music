@@ -446,7 +446,6 @@ function validateGameJson(id: string, gameJson: GameJson): void {
     'themes',
     'settings',
     'features',
-    'i18n',
   ] as const) {
     if (typeof gameJson[section] !== 'object' || gameJson[section] === null) {
       fail(id, `game.json is missing the "${section}" section`);

@@ -1,9 +1,9 @@
 // THE LAYER PANEL'S INSTRUMENT PICKS AS ONE AUDITION, in one pixi-free, DOM-free module.
 //
-// A pick from the panel's instrument <select> is a whole ComposedSong.setInstrument, and since
+// A pick from the panel's instrument select is a whole ComposedSong.setInstrument, and since
 // ADR-0007 a swap rewrites the track's Note Numbers. Picks come in runs: a user auditions Piano ->
-// Handpan -> Harp -> back to Piano. (One pick per focus of the <select>, so not a keyboard sweep:
-// InstrumentSelect blurs itself after every change.) Composed one after another, every hop is a
+// Handpan -> Harp -> back to Piano. (One pick per opening of its list, so not a keyboard sweep:
+// AppSelect's arrow keys only move through the list, and a pick closes it.) Composed one after another, every hop is a
 // separate rewrite, and a hop that cannot be undone exactly by the next one leaves the track
 // somewhere the user never asked for - which is how a reporter lost a song's low notes an octave up on
 // 2026-11-01 (noteNumberTransforms.rewriteForSwap now inverts itself between rigid instruments;

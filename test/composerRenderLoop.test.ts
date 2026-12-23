@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 
 /**
  * THE RENDER LOOP'S CONTRACT: who asks the composer's one pixi Application to render, and how often.
@@ -6,13 +6,15 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
  * test/composerRenderer.test.ts owns everything about WHAT is painted and carries its own, much
  * larger, set of pixi fakes; the two are deliberately separate and neither should grow toward the
  * other. What is here is the wiring that file's harness has to assume in order to measure anything:
- * that the Application does not drive itself, that its Ticker is the single frame loop and carries
- * the cap, and that an idle composer schedules nothing at all.
+ * that the Application does not drive itself, that its pixi Ticker is left inert - never started,
+ * holding no listener - because the renderer's frames come from its own FrameLoop at the display's
+ * rate (ADR-0028), that a replacement Application after a lost context is left the same way and
+ * drawn by the same loop, and that an idle composer schedules nothing at all.
  *
  * There was a SECOND Application until the mini-timeline moved onto the notes canvas, and its own
  * ticker - never started, still carrying pixi's render listener - was half of what this file
  * measured. The claims survive one Application down; what replaces the second ticker as the CONTROL
- * for "pixi's listener really was removed" is the probe in the second test.
+ * for "pixi's listener really was removed" is the probe in the third test.
  */
 
 const pixi = vi.hoisted(() => {
@@ -30,14 +32,12 @@ const pixi = vi.hoisted(() => {
      * priority, whether it is running, and whether it ever asked the browser for a frame.
      *
      * `add` inserts before the first listener of a STRICTLY LOWER priority, which is pixi's own
-     * rule (node_modules/pixi.js/lib/ticker/Ticker.mjs) and the reason a callback at the default
-     * priority runs before `Application.render` at UPDATE_PRIORITY.LOW. The maxFPS GATE is not
-     * modelled - the cap's effect on the emit cadence is stated in composerRenderer.test.ts, which
-     * drives a clock; here maxFPS is only a value to read back.
+     * rule (node_modules/pixi.js/lib/ticker/Ticker.mjs), and `start()` asks for a frame only while
+     * there is a listener to call, as pixi's `_requestIfNeeded` does - which is why a ticker
+     * emptied of listeners stays silent even if something starts it.
      */
     class FakeTicker {
         started = false
-        maxFPS = 0
         framesRequested = 0
         destroyed = false
         readonly listeners: {fn: unknown, context: unknown, priority: number}[] = []
@@ -101,9 +101,18 @@ const pixi = vi.hoisted(() => {
         zIndex = 0
         alpha = 1
 
-        addChild<T extends FakeContainer>(child: T): T {
-            this.children.push(child)
+        //variadic like pixi's own: the column pool adds its two half-containers in one call
+        addChild<T extends FakeContainer>(child: T, ...more: FakeContainer[]): T {
+            this.children.push(child, ...more)
             return child
+        }
+
+        //the column pool puts its newer generation's half on top this way
+        swapChildren(child: FakeContainer, child2: FakeContainer): void {
+            const index = this.children.indexOf(child)
+            const index2 = this.children.indexOf(child2)
+            this.children[index] = child2
+            this.children[index2] = child
         }
 
         addChildAt<T extends FakeContainer>(child: T, index: number): T {
@@ -248,6 +257,8 @@ import {ComposerSettings} from '$core/BaseSettings'
 import {ComposedSong} from '$core/Songs/ComposedSong.svelte'
 import {ComposerRenderer, type ComposerRendererState} from '$cmp/pages/Composer/ComposerRenderer'
 import {COMPOSER_TIMELINE_MINIMAP_CONFIG} from '$cmp/pages/Composer/composerTimelineMinimap'
+import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
+import {PARKED_X} from '$cmp/pixiSpriteSlots'
 
 afterEach(() => {
     for (const application of pixi.applications) application.ticker.destroy()
@@ -275,6 +286,7 @@ describe('ComposerRenderer rendering', () => {
             columnsPerCanvas: Number(ComposerSettings.data.columnsPerCanvas.value),
             breakpoints: song.breakpoints,
             selectedColumns: [],
+            cutColumns: [],
             smoothScroll: false,
             bpm: Number(ComposerSettings.data.bpm.value),
         }
@@ -303,7 +315,10 @@ describe('ComposerRenderer rendering', () => {
         const renderCounts = () =>
             pixi.applications.map(application => application.render.mock.calls.length)
 
-        //init + update paint the scene exactly once
+        //init + update paint the scene, and ask for ONE frame to render it (ADR-0029): nothing
+        //renders before that frame, and it renders exactly once
+        expect(renderCounts()).toEqual([0])
+        await vi.advanceTimersByTimeAsync(16)
         expect(renderCounts()).toEqual([1])
 
         //Time alone repaints nothing: no ticker, no self-driving loop. Measured strictly BEFORE
@@ -332,8 +347,9 @@ describe('ComposerRenderer rendering', () => {
         await vi.advanceTimersByTimeAsync(settleMs)
         expect(renderCounts()).toEqual([2])
 
-        //...and an invalidating update repaints exactly once more
+        //...and an invalidating update repaints exactly once more, in the next frame
         renderer.update({...initialState, selected: 1})
+        await vi.advanceTimersByTimeAsync(16)
         expect(renderCounts()).toEqual([3])
 
         renderer.destroy()
@@ -346,8 +362,11 @@ describe('ComposerRenderer rendering', () => {
         const renderer = mount(initialState)
         await renderer.init()
         await vi.advanceTimersByTimeAsync(50)
-
+        //A CHANGE ASKED FOR A FRAME, AND THE CONTEXT IS LOST BEFORE IT RUNS: the guard is read when
+        //the render happens, so that frame renders nothing either
         const [app] = pixi.applications
+        renderer.update(initialState)
+        renderer.update({...initialState, selected: 2})
         const rendersBeforeLoss = app.render.mock.calls.length
         const texturesBeforeLoss = app.renderer.generateTexture.mock.calls.length
         const lost = new Event('webglcontextlost', {cancelable: true})
@@ -355,11 +374,14 @@ describe('ComposerRenderer rendering', () => {
 
         expect(lost.defaultPrevented).toBe(true)
         renderer.update({...initialState, selected: 1})
+        //a frame comes and goes, and renders nothing into the lost context
+        await vi.advanceTimersByTimeAsync(16)
         expect(app.render).toHaveBeenCalledTimes(rendersBeforeLoss)
         expect(app.renderer.generateTexture).toHaveBeenCalledTimes(texturesBeforeLoss)
 
         app.canvas.dispatchEvent(new Event('webglcontextrestored'))
-        await vi.advanceTimersByTimeAsync(50)
+        //the rebuild's 50ms debounce, and the frame its repaint asks for
+        await vi.advanceTimersByTimeAsync(50 + 16)
         expect(app.renderer.resize).toHaveBeenCalled()
         expect(app.renderer.generateTexture.mock.calls.length).toBeGreaterThan(texturesBeforeLoss)
         expect(app.render.mock.calls.length).toBeGreaterThan(rendersBeforeLoss)
@@ -370,12 +392,14 @@ describe('ComposerRenderer rendering', () => {
     /**
      * THE FRAME LOOP, as wiring rather than as behaviour over time.
      *
-     * `autoStart: false` survives from before the loop existed, and what it means has changed: the
-     * Ticker is created and holds `Application.render` either way, so the flag only decides whether
-     * it was started. The renderer then makes three further decisions on top of it, and all three
-     * are here because each is a single line that nothing else would fail on.
+     * `autoStart: false` survives from before the loop existed, and what it means has changed: pixi
+     * creates the Application's Ticker and registers `Application.render` on it either way, so the
+     * flag only decides whether it was started. The renderer's frames come from its own FrameLoop
+     * (ADR-0028), and the ticker is left inert: never started, and emptied of pixi's listener so
+     * that even a start would ask for no frame. Each of those is a single line nothing else would
+     * fail on.
      */
-    it('leaves the Application stopped at init, and owns its rendering itself', async () => {
+    it('leaves the Application and its ticker inert, and takes its frames from its own loop', async () => {
         vi.useFakeTimers()
         const song = new ComposedSong('Composer render loop')
         const renderer = mount(makeInitialState(song))
@@ -387,23 +411,13 @@ describe('ComposerRenderer rendering', () => {
         expect(app.ticker.started).toBe(false)
         expect(app.ticker.framesRequested).toBe(0)
 
-        //STOPPED interaction is uncapped. The same ticker switches to the playback cap and back as
-        //isPlaying changes; this is done in update(), before that update can start a glide.
-        expect(app.ticker.maxFPS).toBe(0)
-        const playing = {...makeInitialState(song), isPlaying: true}
-        renderer.update(playing)
-        expect(app.ticker.maxFPS).toBe(48)
-        renderer.update({...playing, isPlaying: false})
-        expect(app.ticker.maxFPS).toBe(0)
-
-        //PIXI'S OWN RENDER LISTENER IS GONE, and the renderer's own callback is the only thing on
-        //the ticker. That is what makes "one render per frame that MOVED" possible: pixi's listener
-        //renders on every tick regardless.
-        expect(app.ticker.listeners).toHaveLength(1)
-        expect(app.ticker.listeners[0].fn).not.toBe(app.render)
-        //...at the DEFAULT priority, above the LOW that a render listener would sit at, so a
-        //callback that mutated the scene would do so before anything rendered it
-        expect(app.ticker.listeners[0].priority).toBe(0)
+        //PIXI'S OWN RENDER LISTENER IS GONE, and nothing of the renderer's took its place: the
+        //ticker holds no listener at all. pixi's listener would render on every frame of a ticker
+        //anything started, and a ticker with no listener asks for no frame even when started.
+        expect(app.ticker.listeners).toHaveLength(0)
+        app.start()
+        expect(app.ticker.framesRequested).toBe(0)
+        app.stop()
 
         //THE CONTROL for the line above, which the second Application used to provide by keeping
         //pixi's listener: a freshly initialised Application DOES carry it, so the renderer's ticker
@@ -414,6 +428,25 @@ describe('ComposerRenderer rendering', () => {
         expect(probe.ticker.listeners.map(listener => listener.fn)).toEqual([probe.render])
         probe.destroy()
 
+        //...and a MOTION - playback gliding - is drawn by the renderer's own frames, every one of
+        //them, with the ticker still asking for none. No cap: the fake clock shows a frame every
+        //16ms, and every frame of the glide renders the position it moved to. (After the cache's
+        //50ms debounce, without which there is nothing to draw.)
+        renderer.update(makeInitialState(song))
+        await vi.advanceTimersByTimeAsync(50)
+        const playing = {
+            ...makeInitialState(song),
+            smoothScroll: true,
+            isPlaying: true,
+            playbackColumnStartMs: performance.now(),
+        }
+        renderer.update(playing)
+        const rendersBefore = app.render.mock.calls.length
+        await vi.advanceTimersByTimeAsync(160)
+        expect(app.render.mock.calls.length - rendersBefore).toBe(10)
+        expect(app.ticker.started).toBe(false)
+        expect(app.ticker.framesRequested).toBe(0)
+
         //...and the column container is its own render group, so moving it is a matrix update
         //rather than a walk over every descendant. One line in init(), and the largest single item
         //in the per-frame budget. It is still stage.children[0] with the timeline strip on the same
@@ -421,8 +454,76 @@ describe('ComposerRenderer rendering', () => {
         expect(app.stage.children[0].isRenderGroup).toBe(true)
 
         renderer.destroy()
-        //nothing of this class's is left on a ticker that could still fire
+        //nothing of this class's is left on a ticker that could still fire, and the loop asks for
+        //no frame after the renderer is gone
         expect(app.ticker.started).toBe(false)
         expect(app.ticker.listeners).toHaveLength(0)
+        const rendersAtDestroy = app.render.mock.calls.length
+        await vi.advanceTimersByTimeAsync(160)
+        expect(app.render.mock.calls.length).toBe(rendersAtDestroy)
+    })
+
+    /**
+     * A LOST CONTEXT THAT IS NEVER RESTORED: the renderer swaps its Application for a new one and
+     * keeps everything else - its state, its motion and its frame loop. The replacement's ticker is
+     * left as inert as the first one's, and a motion running through the swap goes on being drawn,
+     * by the same loop, onto the new Application only.
+     */
+    it('draws a replacement Application after a lost context from the same loop, and leaves its ticker inert', async () => {
+        vi.useFakeTimers()
+        const song = new ComposedSong('Composer context replacement')
+        const initialState = makeInitialState(song)
+        const renderer = mount(initialState)
+        await renderer.init()
+        await vi.advanceTimersByTimeAsync(50)
+        const [first] = pixi.applications
+        renderer.update(initialState)
+        const playing = {
+            ...initialState,
+            smoothScroll: true,
+            isPlaying: true,
+            playbackColumnStartMs: performance.now(),
+        }
+        renderer.update(playing)
+        await vi.advanceTimersByTimeAsync(32)
+        expect(first.render).toHaveBeenCalled()
+        //THE COLUMN POOL: the notes group holds its two half-containers, and they the ring of views
+        const notesGroup = first.stage.children[0]
+        const halves = [...notesGroup.children]
+        expect(halves).toHaveLength(2)
+        const viewsOf = (group: {children: {children: {x: number}[]}[]}) =>
+            group.children.flatMap(half => half.children)
+        const viewsBefore = viewsOf(notesGroup)
+        expect(viewsBefore.length).toBeGreaterThan(0)
+
+        first.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
+        await vi.advanceTimersByTimeAsync(WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS + 100)
+        expect(pixi.applications).toHaveLength(2)
+        const replacement = pixi.applications[1]
+        const firstRenders = first.render.mock.calls.length
+        //...is DROPPED with the lost context's textures and made again from the new cache: the same
+        //group and halves on the new stage, a ring of the same size, and none of the old views
+        expect(replacement.stage.children[0]).toBe(notesGroup)
+        expect(notesGroup.children).toEqual(halves)
+        const viewsAfter = viewsOf(notesGroup)
+        expect(viewsAfter).toHaveLength(viewsBefore.length)
+        for (const view of viewsAfter) expect(viewsBefore).not.toContain(view)
+        //...and it draws again: some of its views are not parked (this file measures no canvas, so
+        //where they stand is test/composerRenderer.test.ts's to state)
+        expect(viewsAfter.some(view => view.x !== PARKED_X)).toBe(true)
+
+        //the glide goes on through the swap: a later column's travel, on the same loop
+        renderer.update({...playing, selected: 1, playbackColumnStartMs: performance.now()})
+        const rendersBefore = replacement.render.mock.calls.length
+        await vi.advanceTimersByTimeAsync(160)
+        expect(replacement.render.mock.calls.length - rendersBefore).toBe(10)
+        expect(first.render.mock.calls.length).toBe(firstRenders)
+        for (const app of [first, replacement]) {
+            expect(app.ticker.listeners).toHaveLength(0)
+            expect(app.ticker.framesRequested).toBe(0)
+        }
+        expect(replacement.ticker.started).toBe(false)
+
+        renderer.destroy()
     })
 })

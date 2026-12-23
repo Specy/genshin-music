@@ -10,7 +10,7 @@
 // What is under test is WHERE ON THE AUDIO CLOCK each column is committed and WHEN the sounding
 // cursor moves; no audio is involved - commitColumn is the transport's entire audio output, and
 // the callbacks record everything they are handed.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     ComposerTransport,
     TRANSPORT_HORIZON_S,

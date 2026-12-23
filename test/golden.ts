@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {expect} from 'vitest'
+import {expect} from 'vite-plus/test'
 import {APP_NAME} from './imports'
 import {assertNoReactiveProxies} from './noProxies'
 
@@ -14,7 +14,7 @@ const UPDATE = process.env.UPDATE_FIXTURES === 'true'
  * dropped and Maps must be converted by the caller before passing.
  * Fixtures are per-game ground truth: never hand-edit to make a test pass.
  *
- * Regeneration rule: `npm run test:update-fixtures` (UPDATE_FIXTURES=true) is
+ * Regeneration rule: `pnpm run test:update-fixtures` (UPDATE_FIXTURES=true) is
  * ONLY for writing fixtures under brand-new fixture names that don't exist
  * yet — it is never a way to make a failing test pass. If `expectGolden`
  * reports a mismatch against an EXISTING fixture, the fixture is correct and
@@ -52,7 +52,7 @@ export function expectGolden(name: string, value: unknown): void {
     }
     if (!fs.existsSync(file)) {
         throw new Error(
-            `Missing fixture ${path.relative(process.cwd(), file)} — run: npm run test:update-fixtures`
+            `Missing fixture ${path.relative(process.cwd(), file)} — run: pnpm run test:update-fixtures`
         )
     }
     expect(normalized).toEqual(JSON.parse(fs.readFileSync(file, 'utf8')))

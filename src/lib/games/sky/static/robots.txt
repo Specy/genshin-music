@@ -2,6 +2,22 @@
 User-agent: *
 Disallow:
 
+# The Song Library's songs belong to the people who published them. Crawlers that collect
+# text and data for AI training or datasets are asked to stay out of it (see /.well-known/tdmrep.json).
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Bytespider
+User-agent: Amazonbot
+User-agent: Meta-ExternalAgent
+User-agent: cohere-ai
+User-agent: Diffbot
+User-agent: PerplexityBot
+Disallow: /library
+
 # Absolute by spec. Always the game's canonical origin, never the deployed one: the
 # subpath and beta builds serve these same pages and point crawlers back here too.
 Sitemap: https://sky-music.specy.app/sitemap.xml

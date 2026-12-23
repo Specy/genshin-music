@@ -66,11 +66,11 @@
     <InstrumentSelect
       selected={instrument}
       onChange={handleInstrument}
-      class="select"
-      style="text-align:left;padding-left:0.4rem;width:8rem"
+      label={t('common:instrument')}
+      surface="settings.instrument"
+      style="width:7.5rem"
     />
   </div>
-  <hr class="instrument-picker-divider" />
   <!-- the settings every instrument has first; the instrument's own always come after them -->
   <label class="instrument-picker-line">
     <span>{t('instrument_settings:volume')}</span>
@@ -107,12 +107,5 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.4rem;
-  }
-
-  .instrument-picker-divider {
-    width: 100%;
-    margin: 0.1rem 0;
-    border: none;
-    border-top: 0.1rem solid var(--secondary);
   }
 </style>

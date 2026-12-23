@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {CANONICAL_NOTE_IDS, INSTRUMENTS, INSTRUMENTS_DATA} from './imports'
 import {
     addressableSpan,

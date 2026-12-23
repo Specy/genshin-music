@@ -7,6 +7,35 @@ type Update = {
 
 export const CHANGELOG: Update[] = [
     {
+        version: '6.0.0',
+        title: "Accounts, Song Library and a new look",
+        date: new Date('2026-12-21'),
+        changes: [
+            'Sign in and choose songs to sync on every device',
+            'Added Song Library where you can find, listen to and download songs other players published',
+            'Publish your own songs, with an author page and profile',
+            'See how hard a song is to play and what makes it difficult',
+            'Share a song with a link',
+            'Select several songs to move, download or delete',
+            'New default theme, Midnight Gold. The old one is now called Classic',
+            'A new look across the app, with a redrawn home page, menus and settings',
+            'In the Sheet Visualizer you can now listen to the song',
+            'Redesigned VSRG Player: play any song, with personal bests and timing setup',
+            'In the composer, pan layers, drag layers to reorder them, and place or move notes with right-click',
+            'In practice mode, notes are split between primary and secondary hand following the layers',
+            'Back and Escape close menus and dialogs',
+            'Importing a backup skips what is already on this device',
+            'Updating the app no longer resets your settings',
+            'Send feedback, report a bug or ask for help from the home page',
+            "The app's pages open offline, even ones you have not opened before",
+            "In the composer, give each layer's note icon one of six colors",
+            'VSRG Composer: undo and redo, smoother scrolling and zoom, and a time ruler',
+            'Phones on iOS 15 get the phone layout again',
+            'Three new light themes: Forest Pine, Deep Burgundy and Espresso Ink. The Pink and Blue themes are no longer offered',
+            'Other bug fixes and improvements',
+        ]
+    },
+    {
         version: '5.0.0',
         title: "New app, sustained notes, smooth scrolling, new instruments",
         date: new Date('2026-10-02'),

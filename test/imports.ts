@@ -41,8 +41,8 @@ export {UndoHistory, UNDO_HISTORY_CAP} from '$core/Songs/UndoHistory.svelte'
 // `Chunk` here is RecordedSong's own chunk class (notes/delay pair) - NOT the same class as
 // VisualSong's `Chunk` below (deliberately distinct, see VisualSong.ts's header comment); only one
 // of the two is re-exported under this name from this barrel, so no collision.
-export {Chunk, RecordedSong} from '$core/Songs/RecordedSong'
-export {VisualSong, TempoChunk} from '$core/Songs/VisualSong'
+export {Chunk, MAX_CONVERTED_COLUMNS, MAX_SONG_BPM, RecordedSong} from '$core/Songs/RecordedSong'
+export {VisualSong, TempoChunk, TempoChunkColumn} from '$core/Songs/VisualSong'
 // ...and the OTHER `Chunk`, under a name that does not collide: test/serializePlain.test.ts's
 // per-class registry has to name both, and they are genuinely two different classes.
 export {Chunk as VisualChunk} from '$core/Songs/VisualSong'
@@ -65,3 +65,6 @@ export {
 } from '$core/BaseSettings'
 // Import pipeline (pulls DbInstance -> ZangoDB -> needs fake-indexeddb from setup)
 export {songService, convertedSongLostNotes} from '$core/Services/SongService'
+// The App's own database, for the storage tests that have to put records in it as they were
+// stored by older builds (test/storageHazards.test.ts).
+export {DbInstance} from '$core/Services/Database/Database'

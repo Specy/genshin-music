@@ -11,7 +11,7 @@
   import { SUSTAIN_VISUAL_THRESHOLD_MS } from '$core/legacyConfig';
   import type { Chunk } from '$core/Songs/VisualSong';
   import type { NoteNameType } from '$lib/games/types';
-  import { noteLabelForDisplay } from '$lib/games/jianpu';
+  import NoteLabel, { noteLabel } from '$cmp/NoteLabel.svelte';
   import { cn, cs } from '$core/utils/Utilities';
 
   // One note-grid "frame" tile - the small per-chunk sheet-music preview block rendered under
@@ -34,7 +34,7 @@
   const columnsPerRow = $derived(game.notes.perRow);
   const filledNotes = $derived.by(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local accumulator, never UI-observed
-    const byButton = new Map<number, boolean>();
+    const byButton = new Map<number, { held: boolean; otherLayer: boolean }>();
     const max = columnsPerRow * rows;
     chunk.notes.forEach((note) => {
       //`displayButton`, resolved once at queue-build by resolvePlayerNoteButtons, which owns
@@ -46,18 +46,25 @@
       //different coordinate space (see RecordedNote), and these frames are not that keyboard.
       const button = note.displayButton;
       if (button < 0 || button >= max) return;
-      const held = note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS || (byButton.get(button) ?? false);
-      byButton.set(button, held);
+      const seen = byButton.get(button);
+      byButton.set(button, {
+        held: note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS || (seen?.held ?? false),
+        //one button pressed by both hands at once is drawn as the main hand's
+        otherLayer: note.trackIndex > 0 && (seen?.otherLayer ?? true),
+      });
     });
-    return [...byButton.entries()].map(([button, held]) => ({
+    return [...byButton.entries()].map(([button, { held, otherLayer }]) => ({
       button,
       held,
+      otherLayer,
       row: Math.floor(button / columnsPerRow) + 1,
       column: (button % columnsPerRow) + 1,
     }));
   });
   // cs() returns a CSSProperties-shaped object; Svelte's style attribute is string-only, so only
   // the one property this call produces is read directly rather than stringifying the whole object.
+  // The edge ring (an outline over the border's outer pixel) takes the same colour, so the current
+  // frame's accent mark keeps the border's full width.
   const borderColor = $derived(cs([selected, { borderColor: 'var(--accent)' }]).borderColor);
 </script>
 
@@ -67,7 +74,7 @@
     [chunk.notes.length === 0, 'visualizer-ball'],
     [keyboardLayout === '1 2 3', 'jianpu-mode']
   )}
-  style={borderColor ? `border-color:${borderColor}` : ''}
+  style={borderColor ? `border-color:${borderColor};outline-color:${borderColor}` : ''}
 >
   {#if chunk.notes.length === 0}
     <div></div>
@@ -75,15 +82,22 @@
     <div class="visualizer-frame">
       {#each filledNotes as note (note.button)}
         <div
-          class={note.held ? 'frame-note-s frame-note-held' : 'frame-note-s'}
+          class={[
+            'frame-note-s',
+            note.held && 'frame-note-held',
+            note.otherLayer && 'frame-note-other-layer',
+          ]}
           style="grid-row:{note.row};grid-column:{note.column}"
         >
-          {hasText
-            ? noteLabelForDisplay(
+          {#if hasText}
+            <NoteLabel
+              side="1.2em"
+              label={noteLabel(
                 baseInstrument.getNoteText(note.button, keyboardLayout, 'C'),
                 keyboardLayout
-              )
-            : ''}
+              )}
+            />
+          {/if}
         </div>
       {/each}
     </div>
@@ -112,14 +126,34 @@
     -webkit-print-color-adjust: exact;
   }
 
+  /* Its edge, a 1px ring, as SheetFrame2's frames wear (see the reason there): an outline pulled
+     1px in, the frame's own outermost pixel, so it takes none of the grid's 0.2rem gap, and the
+     border stays the current frame's accent mark. A rest is a bare dot, with none. */
   .frame-outer-smaller {
     border-radius: 0.4rem;
     background-color: var(--primary);
     width: 100%;
     height: 100%;
     border: solid var(--primary) 0.18rem;
+    outline: 1px solid var(--sheet-frame-edge, var(--primary-layer-20));
+    outline-offset: -1px;
     padding-bottom: 49%;
     position: relative;
+  }
+
+  /* WHERE AN OUTLINE IS DRAWN SQUARE (Safari before 16.4, Chrome before 94, Firefox before 88): the
+     ring as a box-shadow outside the frame, with the frame 1px in from its cell on every side to
+     leave it the room, so the space between two rings is still the grid's whole gap. `lh` came in
+     the same Safari release as rounded outlines and later than them in the other browsers, so a
+     browser that knows it draws them rounded. Before .visualizer-ball, which takes the ring off a
+     rest again by winning the tie. */
+  @supports not (width: 1lh) {
+    .frame-outer-smaller {
+      outline: none;
+      box-shadow: 0 0 0 1px var(--sheet-frame-edge, var(--primary-layer-20));
+      margin: 1px;
+      width: calc(100% - 2px);
+    }
   }
 
   .frame-note-s {
@@ -131,8 +165,14 @@
     justify-content: center;
     align-items: center;
     position: relative;
-    background-color: var(--selected-note-background, var(--accent));
-    color: var(--accent-text);
+    /* ThemeVars' LAYER COLOURS: the song's first layer here, a later one below */
+    background-color: var(--layer-main);
+    color: var(--layer-main-text);
+  }
+
+  .frame-note-other-layer {
+    background-color: var(--layer-other);
+    color: var(--layer-other-text);
   }
 
   /* held-note marker (Duration over the visual threshold) — replaces the inline-styled div */
@@ -156,6 +196,8 @@
     height: 100%;
     border-color: transparent;
     background-color: transparent;
+    outline: none;
+    box-shadow: none;
   }
 
   .visualizer-ball div {
@@ -180,6 +222,11 @@
 
     .visualizer-ball {
       border: none !important;
+    }
+
+    .frame-outer-smaller {
+      box-shadow: none;
+      outline: none;
     }
   }
 </style>

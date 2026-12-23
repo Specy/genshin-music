@@ -7,7 +7,7 @@
 // object whose methods are ordinary own-properties, so `vi.spyOn` on the real instance is enough
 // (no need to replace the whole module) and it stays the real object elsewhere if anything else
 // in this file's module graph touches it.
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {AudioProvider} from '../src/lib/providers/AudioProvider'
 import {AudioPlayer} from '../src/lib/audio/AudioPlayer'
 import {InstrumentData} from '../src/lib/core/Songs/SongClasses'

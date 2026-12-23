@@ -55,8 +55,22 @@ export class VisualSong {
         this.bpm = bpm
     }
 
-    static from(song: Song | ComposedSong, flattenEmptyChunks: boolean) {
+    /**
+     * The sheet of `song`, of the layers (track indices) `layers` holds, or of all of them when it
+     * is left out. The first layer drawn is the first hand: its notes take the first layer's
+     * colour, and those of every layer after it the other's, as the song's own first layer does
+     * when all are drawn.
+     */
+    static from(song: Song | ComposedSong, flattenEmptyChunks: boolean, layers?: ReadonlySet<number>) {
         song = song.clone()
+        let firstLayer = 0
+        if (layers !== undefined) {
+            firstLayer = Math.min(...layers)
+            if (song instanceof RecordedSong) song.notes = song.notes.filter(note => layers.has(note.trackIndex))
+            else if (song instanceof ComposedSong) {
+                for (const column of song.columns) column.notes = column.notes.filter(note => layers.has(note.trackIndex))
+            }
+        }
         const vs = new VisualSong(song.bpm)
         if (song instanceof RecordedSong) {
             const first = song.notes.shift()
@@ -69,14 +83,14 @@ export class VisualSong {
                     stack.push(note)
                 } else {
                     const delay = note.time - lastNoteTimestamp
-                    const chunk = new TempoChunk(0, [TempoChunkColumn.from(stack.splice(0, stack.length), song.instruments, song.pitch)])
-                    vs.addChunk(chunk, delay)
+                    const chunk = new TempoChunk(0, [TempoChunkColumn.from(stack.splice(0, stack.length), song.instruments, song.pitch, firstLayer)])
+                    vs.addChunk(chunk, delay, lastNoteTimestamp)
                     stack.push(note)
                 }
                 lastNoteTimestamp = note.time
             }
             const delay = song.notes[song.notes.length - 1].time - lastNoteTimestamp
-            const chunk = new TempoChunk(0, [TempoChunkColumn.from(stack, song.instruments, song.pitch)])
+            const chunk = new TempoChunk(0, [TempoChunkColumn.from(stack, song.instruments, song.pitch, firstLayer)])
             vs.addChunk(chunk, delay)
             //make sure there is at least one column even in empty chunks
             vs.chunks = vs.chunks.map(chunk => {
@@ -93,10 +107,10 @@ export class VisualSong {
             let lastTempoChanger = first.tempoChanger
             for (const column of columns) {
                 if (lastTempoChanger === 0 && column.tempoChanger === 0) {
-                    vs.addChunk(TempoChunk.from([column], song.instruments, song.pitch), 0)
+                    vs.addChunk(TempoChunk.from([column], song.instruments, song.pitch, undefined, firstLayer), 0)
                 } else if (lastTempoChanger > column.tempoChanger) {
                     stack.push(column)
-                    const chunk = TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch)
+                    const chunk = TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch, undefined, firstLayer)
                     chunk.endingTempoChanger = column.tempoChanger
                     vs.addChunk(chunk, 0)
 
@@ -104,7 +118,7 @@ export class VisualSong {
                     if (lastTempoChanger === 0) {
                         stack.push(column)
                     } else {
-                        vs.addChunk(TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch), 0)
+                        vs.addChunk(TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch, undefined, firstLayer), 0)
                         stack.push(column)
                     }
                 } else {
@@ -112,7 +126,12 @@ export class VisualSong {
                 }
                 lastTempoChanger = column.tempoChanger
             }
-            if (stack.length) vs.addChunk(TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch), 0)
+            if (stack.length) vs.addChunk(TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch, undefined, firstLayer), 0)
+            //until the padding is trimmed below, every column is in exactly one chunk, in order
+            let columnIndex = 0
+            for (const chunk of vs.chunks) {
+                for (const column of chunk.columns) column.startMs = song.columnsDurationMs(0, columnIndex++)
+            }
             //remove padding from start and end
             let lastChunkWithNotes = -1
             for (let i = 0; i < vs.chunks.length; i++) {
@@ -170,9 +189,21 @@ export class VisualSong {
         return tokens.join(" ").trim()
     }
 
-    addChunk(chunk: TempoChunk, delay: number) {
+    /**
+     * `chunk`, then the empty frames its `delay` of silence after it is drawn as, one per
+     * THRESHOLDS.pause. Given when that silence begins (`from`, in ms), each empty frame is given
+     * its own time in it: the silence is shared out evenly between the chunk and the frames after
+     * it, so a listen's mark (or its playhead, when the Playhead setting is on) goes through the rest at the pace
+     * it lasts.
+     */
+    addChunk(chunk: TempoChunk, delay: number, from?: number) {
         const numberOfEmptyChunks = Math.floor(delay / THRESHOLDS.pause)
-        const emptyChunks = Array.from({length: numberOfEmptyChunks}, () => new TempoChunk(0, []))
+        const step = delay / (numberOfEmptyChunks + 1)
+        const emptyChunks = Array.from({length: numberOfEmptyChunks}, (_, i) => {
+            const rest = new TempoChunkColumn([])
+            if (from !== undefined) rest.startMs = from + step * (i + 1)
+            return new TempoChunk(0, [rest])
+        })
         this.chunks.push(chunk, ...emptyChunks)
     }
 }
@@ -183,13 +214,17 @@ class TempoChunkNote {
     note: number
     /** Deliberately-held note (composed span > 1, recorded duration over the visual threshold) — grid display cue only; toText() ignores it (the shared text format is unchanged). */
     held: boolean
+    /** From a layer after the first one drawn (track 1+ when all are): drawn in the other layer colour, since sheets split by hand put each hand on its own layer — grid display cue only, toText() ignores it. */
+    otherLayer: boolean
 
-    constructor(note: number, held: boolean = false) {
+    constructor(note: number, held: boolean = false, otherLayer: boolean = false) {
         this.note = note
         this.held = held
+        this.otherLayer = otherLayer
     }
 
-    static from(note: ColumnNote | RecordedNote, instruments: InstrumentData[], songPitch: Pitch): TempoChunkNote | null {
+    /** `firstLayer`: the track the sheet draws first, whose notes are the first hand's. */
+    static from(note: ColumnNote | RecordedNote, instruments: InstrumentData[], songPitch: Pitch, firstLayer = 0): TempoChunkNote | null {
         const instrument = instruments[note.trackIndex]
         const button = displayButtonForNumber(
             instrument?.name ?? '',
@@ -201,7 +236,7 @@ class TempoChunkNote {
         const held = note instanceof RecordedNote
             ? note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS
             : note.span > 1
-        return new TempoChunkNote(button, held)
+        return new TempoChunkNote(button, held, note.trackIndex > firstLayer)
     }
 
     toText(type: NoteNameType) {
@@ -223,31 +258,44 @@ const TEMPO_CHANGER_2 = new Map<number, string[]>([
     [3, ["{", "}"]],
 ])
 
-class TempoChunkColumn {
+export class TempoChunkColumn {
     notes: TempoChunkNote[]
+    /**
+     * When the column begins in the song, in ms (a recorded song's first note of it, a composed
+     * song's column start, offset 0): what a listen's position is matched against to mark the
+     * frame being heard. A rest has one too (a composed song's empty column; a recorded song's
+     * pause frame, its share of the silence it stands for), so the mark (or the playhead,
+     * the Playhead setting) goes through rests as they last. Null only for a frame that is no time in
+     * the song.
+     */
+    startMs: number | null = null
 
     constructor(notes: TempoChunkNote[]) {
         this.notes = notes
     }
 
-    static from(column: NoteColumn | RecordedNote[], instruments: InstrumentData[], songPitch: Pitch) {
+    static from(column: NoteColumn | RecordedNote[], instruments: InstrumentData[], songPitch: Pitch, firstLayer = 0) {
         const source = column instanceof NoteColumn ? column.notes : column
         //same id doubled on several tracks was ONE merged entry pre-v4 — dedupe by button
-        //(a held contribution wins over a tap on the same button)
+        //(a held contribution wins over a tap on the same button, and the first layer over a
+        //later one: a button pressed by both hands at once is drawn as the main hand's)
         const seen = new Map<number, TempoChunkNote>()
         const notes: TempoChunkNote[] = []
         for (const note of source) {
-            const chunkNote = TempoChunkNote.from(note, instruments, songPitch)
+            const chunkNote = TempoChunkNote.from(note, instruments, songPitch, firstLayer)
             if (chunkNote === null) continue
             const existing = seen.get(chunkNote.note)
             if (existing) {
                 if (chunkNote.held) existing.held = true
+                if (!chunkNote.otherLayer) existing.otherLayer = false
                 continue
             }
             seen.set(chunkNote.note, chunkNote)
             notes.push(chunkNote)
         }
-        return new TempoChunkColumn(notes)
+        const made = new TempoChunkColumn(notes)
+        if (!(column instanceof NoteColumn)) made.startMs = column[0]?.time ?? null
+        return made
     }
 
     toText(type: NoteNameType) {
@@ -267,12 +315,12 @@ export class TempoChunk {
         this.columns = columns
     }
 
-    static from(columns: NoteColumn[], instruments: InstrumentData[], songPitch: Pitch, tempoChanger?: number) {
+    static from(columns: NoteColumn[], instruments: InstrumentData[], songPitch: Pitch, tempoChanger?: number, firstLayer = 0) {
         tempoChanger = tempoChanger ?? columns[0]?.tempoChanger
         if (tempoChanger === undefined) console.warn("tempoChanger is undefined", columns, tempoChanger)
         return new TempoChunk(
             tempoChanger ?? 0,
-            columns.map(column => TempoChunkColumn.from(column, instruments, songPitch))
+            columns.map(column => TempoChunkColumn.from(column, instruments, songPitch, firstLayer))
         )
     }
 
@@ -282,6 +330,74 @@ export class TempoChunk {
         if (!notes) return ""
         return `${start}${notes}${end}`
     }
+}
+
+
+/**
+ * The frames a listen follows, in drawing order (the index of each frame's cell in the sheet's
+ * grid, one cell per column of each chunk), with when each begins: every frame with a time, notes
+ * or a rest, so the mark goes through a rest at its pace and the sheet shows the song's tempo
+ * (with the Playhead setting on, the line does, and the mark skips rests: SheetFollow's
+ * `marked`).
+ */
+export interface SheetTimeline {
+    readonly frames: readonly number[]
+    readonly starts: readonly number[]
+    /** Which of `frames` are rests: frames with no notes. */
+    readonly rests: ReadonlySet<number>
+}
+
+export function sheetTimeline(chunks: readonly TempoChunk[]): SheetTimeline {
+    const frames: number[] = []
+    const starts: number[] = []
+    const rests = new Set<number>()
+    let index = 0
+    for (const chunk of chunks) {
+        for (const column of chunk.columns) {
+            if (column.startMs !== null) {
+                frames.push(index)
+                starts.push(column.startMs)
+                if (column.notes.length === 0) rests.add(index)
+            }
+            index++
+        }
+    }
+    return {frames, starts, rests}
+}
+
+/**
+ * The frame being heard at `ms` into the song (the Player's rule for its sheet's current frame,
+ * PlayerControlsStore's `sounded`): the last frame begun, kept until the next one begins; before
+ * the first, the first. -1 when no frame has a time.
+ */
+export function frameAt(timeline: SheetTimeline, ms: number): number {
+    const {frames, starts} = timeline
+    if (frames.length === 0) return -1
+    let low = 0
+    let high = starts.length - 1
+    while (low < high) {
+        const middle = Math.ceil((low + high) / 2)
+        if (starts[middle] <= ms) low = middle
+        else high = middle - 1
+    }
+    return frames[low]
+}
+
+/**
+ * When the next frame after `ms` begins, in ms into the song: the first start later than `ms`;
+ * null once the last frame has begun (or no frame has a time). A follower waits until then to
+ * read the clock again, rather than reading it on every frame the screen draws.
+ */
+export function nextFrameStart(timeline: SheetTimeline, ms: number): number | null {
+    const {starts} = timeline
+    let low = 0
+    let high = starts.length
+    while (low < high) {
+        const middle = (low + high) >> 1
+        if (starts[middle] <= ms) low = middle + 1
+        else high = middle
+    }
+    return low < starts.length ? starts[low] : null
 }
 
 

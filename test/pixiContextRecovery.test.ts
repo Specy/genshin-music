@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import type { Renderer } from 'pixi.js';
 import {
   observeWebGLContext,
   pixiResolution,
+  skipRendersOnLostContext,
   WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS,
 } from '$cmp/pixiContextRecovery';
 
@@ -54,5 +56,62 @@ describe('Pixi context recovery', () => {
     expect(onRecoveryTimeout).toHaveBeenCalledOnce();
 
     dispose();
+  });
+});
+
+/**
+ * A WebGL renderer as skipRendersOnLostContext reads it: a context that says whether it is lost,
+ * and the render it wraps, which `draw` stands in for.
+ */
+function webglRenderer(draw: (context: { lost: boolean }) => void) {
+  const context = { lost: false };
+  const calls: unknown[][] = [];
+  const renderer = {
+    gl: { isContextLost: () => context.lost },
+    render(...args: unknown[]) {
+      calls.push(args);
+      draw(context);
+    },
+  };
+  skipRendersOnLostContext(renderer as unknown as Renderer);
+  return { renderer, context, calls };
+}
+
+describe('Renders on a lost WebGL context', () => {
+  it('render as before while the context is there, with what they were given', () => {
+    const { renderer, calls } = webglRenderer(() => {});
+    renderer.render({ container: 'stage' });
+    expect(calls).toEqual([[{ container: 'stage' }]]);
+  });
+
+  it('render nothing once the context reads lost, before its event has come', () => {
+    const { renderer, context, calls } = webglRenderer(() => {});
+    context.lost = true;
+    renderer.render({ container: 'stage' });
+    expect(calls).toEqual([]);
+  });
+
+  it('drop the throw of a render the context was lost during', () => {
+    const { renderer } = webglRenderer((context) => {
+      // As pixi on Android: the context goes while the shader compiles, and reading the uniforms
+      // of the program that never linked throws.
+      context.lost = true;
+      throw new TypeError("Cannot read properties of undefined (reading 'value')");
+    });
+    expect(() => renderer.render({ container: 'stage' })).not.toThrow();
+  });
+
+  it('pass on the throw of a render while the context is there', () => {
+    const { renderer } = webglRenderer(() => {
+      throw new Error('a bug in the scene');
+    });
+    expect(() => renderer.render({ container: 'stage' })).toThrow('a bug in the scene');
+  });
+
+  it('leave a renderer with no WebGL context as it is', () => {
+    const render = vi.fn();
+    const renderer = { render };
+    skipRendersOnLostContext(renderer as unknown as Renderer);
+    expect(renderer.render).toBe(render);
   });
 });

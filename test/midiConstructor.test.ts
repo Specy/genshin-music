@@ -6,13 +6,13 @@
 // there, and it catches anyone reintroducing a value import of '@tonejs/midi' in the two files that
 // construct one. It does NOT exercise the other three:
 //
-//  - Node's native ESM loader (adapter-static's prerender) is covered by `npm run build` - a link
+//  - Node's native ESM loader (adapter-static's prerender) is covered by `pnpm run build` - a link
 //    error there fails the build outright, which is how the NAMED import was caught.
 //  - the Rollup CLIENT bundle is the one that shipped the reported break, and no test run sees it:
 //    the symptom was `Lt.default.Midi` in a built chunk. The check that catches it is a grep over
 //    build output for `.default.Midi`, which is recorded here rather than automated because
 //    nothing in this suite builds.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {readFileSync} from 'node:fs'
 import {Midi as MidiConstructor} from '../src/lib/core/Songs/midiConstructor'
 

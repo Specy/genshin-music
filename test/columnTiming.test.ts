@@ -11,7 +11,7 @@
 // composerTransport.test.ts: a manual `{t, now}` clock and a fake timer, because jsdom has
 // neither an AudioContext nor the Worker worker-timers needs), so what is pinned is the wiring
 // as well as the arithmetic.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, TEMPO_CHANGERS} from './imports'
 import {ComposerTransport, TRANSPORT_START_MARGIN_S} from '../src/lib/audio/ComposerTransport'
 

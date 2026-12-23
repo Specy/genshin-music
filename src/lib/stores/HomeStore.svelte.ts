@@ -6,7 +6,8 @@
 // hits: the `pageName === 'Home'` branches in Composer.svelte and routes/vsrg-composer - both
 // already-dead code no caller reaches, left in place as part of the same dormant path.)
 // `hasPersistentStorage` is the one field still live: AppInit.svelte seeds it and the first-visit
-// welcome (HomeContent.svelte) reads it, on the page as much as in the popup.
+// welcome (HomeContent.svelte) reads it, on the page as much as in the popup. It is true until then, as
+// it is in every current browser: the welcome is in the page before the App starts.
 type HomeStoreState = {
   canShow: boolean;
   visible: boolean;
@@ -19,7 +20,7 @@ class HomeStore {
     canShow: false,
     visible: false,
     isInPosition: false,
-    hasPersistentStorage: false,
+    hasPersistentStorage: true,
   });
 
   open = () => {

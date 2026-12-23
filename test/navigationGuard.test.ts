@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {LeaveGuard} from '../src/lib/stores/navigationGuard.svelte'
 
 // Old: src/app/_navigation/leaveGuard.test.ts (node:test/node:assert) - the same three cases,

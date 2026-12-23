@@ -1,11 +1,12 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {game} from '$game'
 import {GAME_IDENTITY} from '$game/identity'
 import {
     APP_NAME, ComposerSettings, INSTRUMENTS, LEGACY_NOTE_TABLES, NOTES_PER_COLUMN,
-    PlayerSettings, SIMILAR_INSTRUMENTS, ThemeSettings, ZenKeyboardSettings,
+    PlayerSettings, SIMILAR_INSTRUMENTS, ZenKeyboardSettings,
 } from './imports'
 import {InstrumentData} from './imports'
+import {defaultThemes} from '$core/theme/ThemeProvider.svelte'
 
 describe('GameDefinition fields match legacy-computed values (drift guard)', () => {
     it('identity + geometry', () => {
@@ -22,7 +23,9 @@ describe('GameDefinition fields match legacy-computed values (drift guard)', () 
     })
     it('defaults duplicated in core ternaries', () => {
         expect(new InstrumentData().volume).toBe(game.instruments.defaultVolume)
-        expect(ThemeSettings.data.note_background.value).toBe(game.themes.defaultNoteBackground)
+        //the Classic theme (the default before Midnight Gold) is the one that still takes it
+        expect(defaultThemes.find(t => t.id === 'Classic')?.data.note_background.value)
+            .toBe(game.themes.defaultNoteBackground)
         expect(ComposerSettings.data.noteNameType.value).toBe(game.settings.defaultNoteNameType.composer.desktop)
         expect(PlayerSettings.data.noteNameType.value).toBe(game.settings.defaultNoteNameType.player.desktop)
         expect(ZenKeyboardSettings.data.noteNameType.value).toBe(game.settings.defaultNoteNameType.zen.desktop)

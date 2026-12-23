@@ -10,7 +10,7 @@
 // them without importing TS); defineGame() asserts both sources agree at module eval
 // and gameDefinitionConsistency.test.ts pins it, so they can never drift silently.
 // Not a repo-wide claim - the build scripts keep their own `id:` GAMES-table
-// entries, svelte.config.js resolves the same literal from PUBLIC_GAME, and
+// entries, vite.config.ts resolves the same literal from PUBLIC_GAME, and
 // `APP_NAME === 'Genshin'` comparisons are the two-tier-allowed reads catalogued in the
 // app-name audit.
 //

@@ -1,0 +1,22 @@
+{
+  "name": "@specy/song-format",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The song file format of Sky Music and Genshin Music: its schema, and facts about a song.",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./complexity": "./src/complexity.ts",
+    "./keyboardFit": "./src/keyboardFit.ts",
+    "./receiptVector": "./src/receiptVector.ts"
+  },
+  "scripts": {
+    "generate": "node scripts/generateGames.ts && vp fmt src/games.generated.ts",
+    "check": "vp lint --type-aware --type-check && tsc -p tsconfig.src.json",
+    "test": "vp test run"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

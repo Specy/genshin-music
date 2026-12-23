@@ -6,12 +6,19 @@
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import IconButton from '$cmp/inputs/IconButton.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
+  import InstrumentSelect, {
+    instrumentIcon,
+    instrumentIconStyle,
+  } from '$cmp/inputs/InstrumentSelect.svelte';
+  import type { InstrumentName } from '$core/types';
   import IconPlay from '~icons/fa6-solid/play';
   import IconPause from '~icons/fa6-solid/pause';
   import PlayerModeSelector from './PlayerModeSelector.svelte';
   import PlayerSlider from './PlayerSlider.svelte';
   import PlayerSheetCard from './PlayerSheetCard.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { emit } from '$lib/telemetry';
 
   let {
     onRestart,
@@ -29,11 +36,15 @@
     visualSheetColumns,
     isMetronomePlaying,
     isRecordingAudio,
+    instrument,
+    instrumentLocked,
+    onInstrumentChange,
   }: {
     onRestart: () => void;
     onSeek: (noteIndex: number) => void;
     onSwitchMode: (mode: 'play' | 'practice' | 'approaching') => void;
-    onRawSpeedChange: (event: Event & { currentTarget: EventTarget & HTMLSelectElement }) => void;
+    /** A speed picked, by its name (`x1.5`). */
+    onRawSpeedChange: (name: string) => void;
     onToggleRecordAudio: (override: boolean) => void;
     onToggleMetronome: () => void;
     speedChanger: (typeof SPEED_CHANGERS)[number];
@@ -45,6 +56,11 @@
     visualSheetColumns: number;
     isMetronomePlaying: boolean;
     isRecordingAudio: boolean;
+    /** The instrument the top-left picker shows: what the keyboard plays. */
+    instrument: InstrumentName;
+    /** Held while a song runs with its own instrument (Player's instrumentLocked). */
+    instrumentLocked: boolean;
+    onInstrumentChange: (instrument: InstrumentName) => void;
   } = $props();
 
   // Aliasing the whole $state-backed object keeps reads through it reactive - only destructuring
@@ -67,6 +83,23 @@
   function handleSectionChange() {
     if (hasActiveSong) onRestart();
     else toggleNeedsRefresh();
+  }
+
+  /** A Section committed, from the slider or a sheet frame's popover (player.section.set). */
+  function commitSection(from: 'slider' | 'sheet') {
+    emit('player.section.set', { detail: from });
+    handleSectionChange();
+  }
+
+  /** "Go to here" in a sheet frame's popover. */
+  function jumpToFrame(noteIndex: number) {
+    emit('player.frame.jumped');
+    onSeek(noteIndex);
+  }
+
+  function togglePause() {
+    emit('player.pause.toggled', { detail: isPaused ? 'resumed' : 'paused' });
+    playerStore.togglePause();
   }
 
   // ONE SLOT, TWO CONTROLS - and which one is in it is the mode's own question. Practice is the
@@ -170,32 +203,48 @@
   >
 {/snippet}
 
-{#if songData.eventType === 'approaching'}
-  <div class="approaching-accuracy">
-    <table>
-      <tbody>
-        <tr>
-          <td class="sc-2">{t('player:accuracy')}</td>
-          <td class="sc-1"
-            >{(
-              (playerControlsStore.score.correct /
-                (playerControlsStore.score.correct + playerControlsStore.score.wrong - 1)) *
-              100
-            ).toFixed(1)}%</td
-          >
-        </tr>
-        <tr>
-          <td class="sc-2">{t('player:score')}</td>
-          <td class="sc-1">{playerControlsStore.score.score}</td>
-        </tr>
-        <tr>
-          <td class="sc-2">{t('player:combo')}</td>
-          <td class="sc-1">{playerControlsStore.score.combo}</td>
-        </tr>
-      </tbody>
-    </table>
+<!-- TOP-LEFT: the instrument picker, the Zen Keyboard's, square as the buttons around it are; held on
+     the song's instrument while a song plays with it (Player's instrumentLocked). The approaching
+     score goes under it. -->
+<div class="player-top-left">
+  <div class={[hasTooltip(true), 'row']}>
+    <InstrumentSelect
+      surface="player.instrument"
+      selected={instrument}
+      label={t('common:instrument')}
+      glyph={instrumentIcon(instrument)}
+      glyphStyle={instrumentIconStyle(instrument, 'square')}
+      variant="square"
+      listMaxHeight="25rem"
+      disabled={instrumentLocked}
+      onChange={onInstrumentChange}
+    />
+    <Tooltip position="right">{t('common:instrument')}</Tooltip>
   </div>
-{/if}
+  {#if songData.eventType === 'approaching'}
+    <dl class="approaching-accuracy">
+      <div>
+        <dt>{t('player:accuracy')}</dt>
+        <dd>
+          {(
+            (playerControlsStore.score.correct /
+              (playerControlsStore.score.correct + playerControlsStore.score.wrong - 1)) *
+            100
+          ).toFixed(1)}%
+        </dd>
+      </div>
+      <div>
+        <dt>{t('player:score')}</dt>
+        <dd>{playerControlsStore.score.score}</dd>
+      </div>
+      <div>
+        <dt>{t('player:combo')}</dt>
+        <dd>{playerControlsStore.score.combo}</dd>
+      </div>
+    </dl>
+  {/if}
+</div>
+
 <div class="column player-controls">
   {#if hasActiveSong}
     <!-- THREE WAYS OF RUNNING THE SAME SONG, so this is a SLIDER over one setting rather than three
@@ -210,32 +259,37 @@
   {/if}
   {#if canRecordAudio}
     <div>
-      <AppButton toggled={isRecordingAudio} onclick={() => onToggleRecordAudio(!isRecordingAudio)}>
+      <!-- Recording, red with its dot beating, as the page's Record is (App.css's
+           `.app-button-recording`). -->
+      <AppButton
+        class={{ 'app-button-recording': isRecordingAudio }}
+        onclick={() => onToggleRecordAudio(!isRecordingAudio)}
+      >
+        {#snippet icon()}<span class="record-dot" aria-hidden="true"></span>{/snippet}
         {isRecordingAudio ? t('player:finish_recording') : t('player:record_audio')}
       </AppButton>
     </div>
   {/if}
   <div class="column slider-wrapper" style={!hasActiveSong ? 'display:none' : ''}>
     <div class="row" style="width:100%;gap:0.4rem">
-      <div class={[hasTooltip(true), 'row']} style="flex:1">
-        <!-- Deliberately a raw select, not the shared Select.svelte - that component
-                     applies its own .select class and background-image arrow, which this one
-                     explicitly cancels via background-image:none. -->
-        <select
-          class="slider-select practice-mode-control"
-          onchange={onRawSpeedChange}
+      <!-- As wide as the play/pause (or eye) button under it, so the two rows line up: the speed
+           over that button, Loop over Stop. -->
+      <div class={[hasTooltip(true), 'row']} style="flex:0 0 2.4rem">
+        <!-- AppSelect's compact variant: centred, no chevron, the App's button edge as the Loop
+             beside it has. Its list may grow past the narrow button to fit `x0.25`, centred on it.
+             Named by the tooltip's words; the list no longer opens on an English-only "Speed". -->
+        <AppSelect
+          variant="compact"
+          fitContent
+          class="practice-mode-control"
+          style="flex:1;height:2rem;font-size:0.8rem"
+          label={t('player:change_speed')}
+          surface="player.speed"
           value={speedChanger.name}
-          style="background-image:none"
+          options={SPEED_CHANGERS.map((changer) => ({ value: changer.name, label: changer.name }))}
+          onChange={onRawSpeedChange}
           disabled={!canChangeSpeed}
-        >
-          <!-- QUIRK: hardcoded English — old never ran this label through t(). Translating it is a behaviour change, not a fix. -->
-          <option disabled>Speed</option>
-          {#each SPEED_CHANGERS as e (e.name)}
-            <option value={e.name}>
-              {e.name}
-            </option>
-          {/each}
-        </select>
+        />
         <Tooltip position="left">
           {t('player:change_speed')}
         </Tooltip>
@@ -243,6 +297,7 @@
       <AppButton
         style="flex:1;min-width:4rem"
         tooltip={t('player:loop_tooltip')}
+        tooltipPosition="left"
         toggled={loopEnabled}
         onclick={() => setLoopEnabled(!loopEnabled)}
       >
@@ -251,10 +306,12 @@
     </div>
     <div class="row" style="width:100%;gap:0.4rem">
       {#if !canHidePracticeNotes}
+        <!-- keeps-sheet-open: pausing to read is done while looking AT the expanded sheet, so the
+             press must not collapse it (PlayerSheetCard's handleWindowPointerDown) -->
         <IconButton
-          class="play-pause-control"
+          class="play-pause-control keeps-sheet-open"
           style="width:2.4rem"
-          onclick={() => playerStore.togglePause()}
+          onclick={togglePause}
           tooltip={isPaused ? t('common:play') : t('common:pause')}
           ariaLabel={isPaused ? t('common:play') : t('common:pause')}
         >
@@ -294,7 +351,7 @@
       </IconButton>
     </div>
 
-    <PlayerSlider onChange={toggleNeedsRefresh} onCommit={handleSectionChange} />
+    <PlayerSlider onChange={toggleNeedsRefresh} onCommit={() => commitSection('slider')} />
     <IconButton
       toggled={needsRefresh}
       onclick={onRestart}
@@ -315,7 +372,11 @@
   </IconButton>
 </div>
 {#if isVisualSheetVisible}
-  <PlayerSheetCard columns={visualSheetColumns} {onSeek} onSectionChange={handleSectionChange} />
+  <PlayerSheetCard
+    columns={visualSheetColumns}
+    onSeek={jumpToFrame}
+    onSectionChange={() => commitSection('sheet')}
+  />
 {/if}
 
 <style>
@@ -328,22 +389,6 @@
     margin-left: 3.5rem;
     justify-content: space-between;
     gap: 0.4rem;
-  }
-
-  .slider-select {
-    font-size: 0.8rem;
-    flex: 1;
-    height: 2rem;
-    text-align: center;
-    font-weight: bold;
-    border: none;
-    -moz-appearance: none;
-    appearance: none;
-    -webkit-appearance: none;
-    background-image: none;
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
   }
 
   .slider-wrapper {
@@ -378,71 +423,55 @@
     }
   }
 
-  /* TOP-LEFT, beside the Sheet Card rather than under it (ADR-0010). Its containing block is body
-     (every ancestor is static), and with no `left` it took its static position - which
-     `.app { justify-content: center }` centres, i.e. exactly where the card now sits. Anchoring it to
-     the viewport edge means it must clear the fixed menu column itself. */
-  .approaching-accuracy {
+  /* TOP-LEFT, beside the Sheet Card rather than under it (ADR-0010): the instrument picker, and the
+     approaching score under it. Its containing block is body (every ancestor is static), and with no
+     `left` it took its static position - which `.app { justify-content: center }` centres, i.e.
+     exactly where the card now sits. Anchoring it to the viewport edge means it must clear the fixed
+     menu column itself. */
+  .player-top-left {
     position: absolute;
-    top: 0.5rem;
-    left: calc(var(--menu-size) + 0.4rem);
+    /* level with the Record buttons at the top of the page, and as far off the menu column as off
+       the page's top, so the corner reads even (the user, 2026-12-10) */
+    top: 0.8rem;
+    left: calc(var(--menu-size) + 0.8rem);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  /* One column at every width, each figure's name over its value, with no line between them (the
+     user, 2026-12-10). */
+  .approaching-accuracy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
     color: var(--primary-text);
     padding: 0.4rem;
     background-color: var(--primary);
+    font-size: 0.8rem;
     font-weight: bold;
     border-radius: 0.4rem;
   }
 
-  .approaching-accuracy table {
-    font-size: 0.8rem;
-    border-collapse: collapse;
+  .approaching-accuracy dt {
+    opacity: 0.75;
+  }
+
+  .approaching-accuracy dd {
+    margin: 0;
   }
 
   /* THE STRIP THIS BOX LIVES IN IS NARROWEST JUST ABOVE THE CARD'S OWN BREAKPOINT, not below it.
      The card is centred, so the room to its left is (100vw - card width)/2 minus the menu column -
      and the card goes from 55vw to 65vw at 921px, which CUTS that room from 0.225 to 0.175 of the
      window. Keying a compact tier to `max-width: 920px` therefore shrank the box exactly where it
-     had the most space and left it full-size where it had the least.
-     Below 1140px the label goes above its value so the table clears the centered card. */
+     had the most space and left it full-size where it had the least. Below 1140px it is smaller. */
   @media only screen and (max-width: 1139px) {
     .approaching-accuracy {
       padding: 0.3rem;
-    }
-
-    .approaching-accuracy table {
       font-size: 0.7rem;
     }
-
-    .approaching-accuracy tbody,
-    .approaching-accuracy tr,
-    .approaching-accuracy td {
-      display: block;
-    }
-
-    .approaching-accuracy tr + tr {
-      margin-top: 0.25rem;
-    }
-
-    /* the border-left that separated the two columns has no side to sit on once they are stacked */
-    .approaching-accuracy .sc-2 {
-      padding-right: 0;
-      opacity: 0.75;
-    }
-
-    .approaching-accuracy .sc-1 {
-      padding-left: 0;
-      min-width: 0;
-      border-left: none;
-    }
-  }
-
-  .sc-2 {
-    padding-right: 0.5rem;
-  }
-
-  .sc-1 {
-    padding-left: 0.5rem;
-    min-width: 3.5rem;
-    border-left: solid 2px var(--secondary);
   }
 </style>

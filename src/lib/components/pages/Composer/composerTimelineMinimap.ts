@@ -1,7 +1,8 @@
 import { game } from '$game';
 import type { InstrumentData, NoteColumn } from '$core/Songs/SongClasses';
+import { hasBlock, NO_MARKS } from '$core/Songs/cellMarks';
 import {
-  computeGridRowLayerStatuses,
+  computeGridRowCellMarks,
   computeGridStrandedMarks,
   effectiveTrackPitch,
   gridRowForNumberCached,
@@ -171,7 +172,7 @@ export class ComposerTimelineMinimapBuilder {
 
   private drawHeads(columnIndex: number): void {
     const notes = this.input.columns[columnIndex].notes;
-    const statuses = computeGridRowLayerStatuses(
+    const statuses = computeGridRowCellMarks(
       notes,
       this.input.currentLayer,
       this.input.instruments,
@@ -191,9 +192,10 @@ export class ComposerTimelineMinimapBuilder {
     const height = Math.max(1, this.rowHeight * 0.62);
     const x = columnIndex * this.columnWidth + (this.columnWidth - width) / 2;
 
-    for (const [row, status] of statuses) {
-      if (status === 0) continue;
-      const current = (status & 1) !== 0;
+    for (const [row, marks] of statuses) {
+      if (marks === NO_MARKS) continue;
+      //two colours only, the current track's and the rest (ADR-0031): the marks' own are not read
+      const current = hasBlock(marks);
       const y = this.noteY(row) + (this.rowHeight - height) / 2;
       this.sink.rect(x, y, width, height, {
         color: current ? this.input.palette.current : this.input.palette.visible,

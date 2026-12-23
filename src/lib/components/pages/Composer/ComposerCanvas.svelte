@@ -8,7 +8,7 @@
   import type { Pitch } from '$core/legacyConfig';
   import type { ComposerSettingsDataType } from '$core/BaseSettings';
   import { isFixedBreakpoint } from '$core/Songs/breakpoints';
-  import type { ComposerRenderer } from './ComposerRenderer';
+  import type { ComposerRenderer, ComposerRightPressCallbacks } from './ComposerRenderer';
   //a pure-rules module with no pixi in it (see its header), so unlike the renderer it is imported
   //statically - `import type` here besides, which is erased outright
   import type { ScreenRect } from './composerInput';
@@ -60,9 +60,16 @@
      * the page has measured it, and 0 off the preview entirely.
      */
     previewHeight?: number;
+    /** ...and its width, which the preview's canvas fills in both views (`frameWidth`). */
+    previewWidth?: number;
     settings: ComposerSettingsDataType;
     breakpoints: number[];
     selectedColumns: number[];
+    /**
+     * CONTEXT.md: Cut. Where the pending cut's columns are now (Composer.svelte's
+     * `cutColumnIndexes`), drawn as the cut band. Empty, as one constant array, while none pends.
+     */
+    cutColumns: number[];
     /**
      * CONTEXT.md: View Lock. Ephemeral UI state owned by Composer.svelte (every mount starts locked),
      * read HERE in the $effect object like every other reactive value - the renderer both READS it
@@ -130,6 +137,10 @@
      * lock to close, and closing it is what resets the zoom to the layer's fit.
      */
     onViewUnlock: () => void;
+    /** A tap on the add-page button the canvas draws past the last column: append a page. */
+    onAddPage: () => void;
+    /** CONTEXT.md: Carried Note, End Drag - what a right press on the notes sounds and writes. */
+    rightPress: ComposerRightPressCallbacks;
     /**
      * CONTEXT.md: Duration Hold. The codes of note keys currently held, which this canvas' own
      * shortcut listener below treats as transparent for the same reason Composer.svelte's does: a
@@ -151,9 +162,11 @@
     currentLayer,
     inPreview,
     previewHeight = 0,
+    previewWidth = 0,
     settings,
     breakpoints,
     selectedColumns,
+    cutColumns,
     viewLocked,
     keyboardRaised,
     overlayDismissesClicks,
@@ -167,6 +180,8 @@
     onCanvasMeasures,
     onKeyboardDismiss,
     onViewUnlock,
+    onAddPage,
+    rightPress,
     heldNoteKeyCodes,
   }: ComposerCanvasProps = $props();
 
@@ -232,9 +247,10 @@
     isFixedBreakpointSelected || breakpoints.includes(selected)
   );
   // Mirrors ComposerRenderer's own theme formulas - see that file's header for why this is
-  // duplicated rather than shared.
+  // duplicated rather than shared. The wrapper's own fill until the canvas draws is the theme's
+  // primary as a CSS variable instead (below), so that the first paint's copy of a custom theme
+  // (themeCopy.ts) colours it before the App starts; these buttons appear only after that.
   const sideButtonsRgb = $derived(colorToRGB(ThemeProvider.get('primary').darken(0.08)).join(','));
-  const backgroundHex = $derived(ThemeProvider.get('primary').hexa());
   // THE CANVAS' SIZE AS CSS, so `.canvas-wrapper` is already the right size while the dynamic pixi
   // import and Application.init() are still running - see composerCanvasCssSize for the whole
   // rationale and for what it does and does not reproduce. Null in preview, and a null style
@@ -294,12 +310,15 @@
           currentLayer,
           inPreview,
           previewHeight,
+          previewWidth,
           beatMarks: Number(settings.beatMarks.value),
+          songLocked,
           columnsPerCanvas: Number(settings.columnsPerCanvas.value),
           proView,
           noteNameType: settings.noteNameType.value,
           breakpoints,
           selectedColumns,
+          cutColumns,
           viewLocked,
           keyboardRaised,
           bpm: Number(settings.bpm.value),
@@ -327,6 +346,31 @@
           onProCellLongPressEnd,
           onKeyboardDismiss,
           onViewUnlock,
+          //an EDIT like the two cell gestures above, so the same latch gates it: a tap made to put
+          //an overlay away must not also add a page
+          onAddPage: () => {
+            if (pressDismissedOverlay || songLocked) return;
+            onAddPage();
+          },
+          //THE RIGHT PRESS'S WRITES are gated on the lock alone, and NOT on the latch above: an
+          //overlay is put away by a `click`, which a right button never fires - so a right press
+          //cannot be the press that dismissed one, and treating it as one would make it a press
+          //that does nothing while the overlay stays open
+          rightPress: {
+            sound: (trackIndex, number) => rightPress.sound(trackIndex, number),
+            toggle: (toggle) => {
+              if (!songLocked) rightPress.toggle(toggle);
+            },
+            drop: (drop) => {
+              if (!songLocked) rightPress.drop(drop);
+            },
+            //...except an End Drag pulled with the LEFT button (the handle answers both): that is a
+            //left press like any other, and the latch applies to it as it does to a tap
+            endDrag: (edit) => {
+              if (songLocked || (edit.button === 0 && pressDismissedOverlay)) return;
+              rightPress.endDrag(edit);
+            },
+          },
           onGeometryChange: (geometry) => {
             width = geometry.width;
             height = geometry.height;
@@ -420,7 +464,10 @@
       // The preview card's height, read HERE per this effect's dependency rule. update() does
       // nothing with it - a moved frame is a resize, which the effect below asks the renderer for.
       previewHeight,
+      previewWidth,
       beatMarks: Number(settings.beatMarks.value),
+      // Read here per the rule above: it decides whether the add-page button is drawn at all.
+      songLocked,
       columnsPerCanvas: Number(settings.columnsPerCanvas.value),
       // Read here like every other scalar, per the rule above, even though the renderer only takes
       // it at construction: a flip arrives as a fresh instance through the parent's `{#key}`, the
@@ -433,6 +480,7 @@
       noteNameType: settings.noteNameType.value,
       breakpoints,
       selectedColumns,
+      cutColumns,
       // The View Lock, read HERE for the reason the whole comment above gives: update() is free to
       // skip work, so a value first read inside it would be dropped from this effect's dependency
       // set by the first run that skipped - and this one changes only when the user presses a button
@@ -464,9 +512,13 @@
   //
   // It asks for a re-size without passing anything because the effect above has already written the
   // new height onto the state object that computeCanvasSize reads.
+  //
+  // The card's WIDTH is read too (2026-12-05): the preview's canvas fills it in both views, so a
+  // narrower or wider card is as much a resize as a shorter one.
   $effect(() => {
     const frame = previewHeight;
-    if (!renderer || !inPreview || frame <= 0) return;
+    const frameWidth = previewWidth;
+    if (!renderer || !inPreview || frame <= 0 || frameWidth <= 0) return;
     renderer.recalculateCacheAndSizes();
   });
 </script>
@@ -564,7 +616,7 @@
 <div
   class={['canvas-wrapper', inPreview && 'canvas-wrapper-in-preview']}
   aria-readonly={songLocked}
-  style="width:{width}px;background-color:{hasCache ? 'unset' : backgroundHex}"
+  style="width:{width}px;background-color:{hasCache ? 'unset' : 'var(--primary)'}"
   style:--composer-canvas-width-mobile={cssSize?.mobileWidth}
   style:--composer-canvas-width-desktop={cssSize?.desktopWidth}
   style:--composer-canvas-height={cssSize?.height}

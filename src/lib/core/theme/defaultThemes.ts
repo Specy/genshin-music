@@ -2,166 +2,247 @@ import type {SerializedTheme} from "./ThemeProvider.svelte"
 
 import {BASE_THEME_CONFIG} from "$core/legacyConfig"
 
-// Real Vite asset imports (binaries restored byte-exact from migration/next16-react19's
-// src/assets/images/themes/ into src/lib/assets/images/themes/). Vite emits hashed URLs for
-// these and rewrites them relative to `base` automatically, so this is safe under the
-// `/genshinMusic` sub-path build - unlike the old hardcoded `/assets/images/themes/...` stand-ins.
-// Deliberate deviation from the old Next.js file below: every `Xxx_Theme.src` usage there
-// becomes plain `Xxx_Theme` here - a vite asset import is the URL string (old Next import was
-// an object with .src).
-import Rainy_Theme from "$lib/assets/images/themes/Rainy_Theme.png"
-import Liyue_Theme from "$lib/assets/images/themes/Liyue_Theme.jpg"
-import Snow_Theme from "$lib/assets/images/themes/Snow_Theme.gif"
-import Legacy_Bg from "$lib/assets/images/themes/Legacy_Bg_Theme.png"
-import Desert_Theme from "$lib/assets/images/themes/Desert_Theme.jpg"
+// The backgrounds are Vite asset imports, made in ./themeImages.ts, which also maps their older
+// addresses to them: Vite emits hashed URLs for them and rewrites them relative to `base`, so they
+// are served under the `/genshinMusic` sub-path build too.
+//
+// ENCODING. Each WebP in src/lib/assets/images/themes/ is a re-encode of the jpg/png it replaced
+// (those originals are in git history), made with Pillow as
+// `image.save(out, "WEBP", quality=q, method=6)`:
+//   Liyue_Theme.webp       Liyue_Theme.jpg (2160x1440) resized to 1920 wide, LANCZOS, q80
+//   Rainy_Theme.webp       Rainy_Theme.png, converted to RGB, q80
+//   Desert_Theme.webp      Desert_Theme.jpg, q80
+//   Legacy_Bg_Theme.webp   Legacy_Bg_Theme.png (a palette image), converted to RGB, q80
+//   Snow_Theme_Still.webp  Snow_Theme.gif's first frame, converted to RGB, q80
+//   previews/<Stem>.webp   <the original; Snow's first frame> resized to 640 wide, aspect kept,
+//                          LANCZOS, q72 (uncropped, so a card crops it as it cropped the original)
+// Snow_Theme.gif is the original, kept animated. To regenerate, run the same calls on the originals
+// and compare each result with its original side by side at full size; raise q for an image whose
+// gradients band.
+import {Desert_Theme, Legacy_Bg_Theme, Liyue_Theme, Rainy_Theme, Snow_Theme} from "./themeImages"
+import Color from "color"
+import {game} from "$game"
 
+/**
+ * A flat theme (no background image) from its ten colours. Each colour's text is the light or dark
+ * text by the colour's lightness, as Theme.set() picks it. The notes take one of two colours: a
+ * game whose notes have a frame draws them light, like the frame's own cream, and one whose notes
+ * have none draws them in a tone of the page.
+ */
+interface FlatThemeColors {
+    background: string
+    primary: string
+    secondary: string
+    accent: string
+    composerAccent: string
+    icon: string
+    menu: string
+    notesFramed: string
+    notesPlain: string
+    mainLayer: string
+    secondaryLayer: string
+}
+
+function flatTheme(id: string, name: string, colors: FlatThemeColors): SerializedTheme {
+    const prop = <K extends string>(key: K, css: string, value: string) => ({
+        name: key,
+        css,
+        value,
+        text: Color(value).isDark() ? BASE_THEME_CONFIG.text.light : BASE_THEME_CONFIG.text.dark
+    })
+    return {
+        id,
+        type: 'theme',
+        editable: false,
+        other: {
+            backgroundImageMain: "",
+            backgroundImageComposer: "",
+            name,
+        },
+        data: {
+            background: prop("background", "background", colors.background),
+            primary: prop("primary", "primary", colors.primary),
+            secondary: prop("secondary", "secondary", colors.secondary),
+            accent: prop("accent", "accent", colors.accent),
+            composer_accent: prop("composer_accent", "composer-accent", colors.composerAccent),
+            icon_color: prop("icon_color", "icon-color", colors.icon),
+            menu_background: prop("menu_background", "menu-background", colors.menu),
+            note_background: prop(
+                "note_background",
+                "note-background",
+                game.features.hasNoteFrame ? colors.notesFramed : colors.notesPlain
+            ),
+            composer_main_layer: prop("composer_main_layer", "composer-main-layer", colors.mainLayer),
+            composer_secondary_layer: prop("composer_secondary_layer", "composer-secondary-layer", colors.secondaryLayer),
+        }
+    }
+}
+
+/** The flat themes. */
+const flatThemes: SerializedTheme[] = [
+    flatTheme("Forest_Pine", "Forest Pine", {
+        background: "#faf7f0",
+        primary: "#eee7d8",
+        secondary: "#b8a684",
+        accent: "#2e6b54",
+        composerAccent: "#3d876a",
+        icon: "#2b241c",
+        menu: "#f4eee1",
+        notesFramed: "#fffdfa",
+        notesPlain: "#e7decb",
+        mainLayer: "#6ab84d",
+        secondaryLayer: "#163327",
+    }),
+    flatTheme("Deep_Burgundy", "Deep Burgundy", {
+        background: "#faf7f0",
+        primary: "#eee7d8",
+        secondary: "#b8a684",
+        accent: "#873245",
+        composerAccent: "#963f56",
+        icon: "#2b241c",
+        menu: "#f4eee1",
+        notesFramed: "#fffdfa",
+        notesPlain: "#e7decb",
+        mainLayer: "#f2798b",
+        secondaryLayer: "#260d15",
+    }),
+    flatTheme("Espresso_Ink", "Espresso Ink", {
+        background: "#faf7f0",
+        primary: "#eee7d8",
+        secondary: "#b8a684",
+        accent: "#5c3a1e",
+        composerAccent: "#825d42",
+        icon: "#2b241c",
+        menu: "#f4eee1",
+        notesFramed: "#fffdfa",
+        notesPlain: "#e7decb",
+        mainLayer: "#e38834",
+        secondaryLayer: "#1e130b",
+    }),
+    flatTheme("Dusk", "Dusk", {
+        background: "#2b313c",
+        primary: "#3a4352",
+        secondary: "#b59a74",
+        accent: "#5fb3a8",
+        composerAccent: "#2f8f86",
+        icon: "#e0c48f",
+        menu: "#f1e9db",
+        notesFramed: "#fdf8ee",
+        notesPlain: "#46526a",
+        mainLayer: "#e0c48f",
+        secondaryLayer: "#e07a55",
+    }),
+    flatTheme("Sakura_Night", "Sakura Night", {
+        background: "#2a2230",
+        primary: "#3b2f44",
+        secondary: "#c98da5",
+        accent: "#d2628f",
+        composerAccent: "#a8496f",
+        icon: "#f2c4d4",
+        menu: "#f6e8ee",
+        notesFramed: "#fff7f9",
+        notesPlain: "#4a3a55",
+        mainLayer: "#f2c4d4",
+        secondaryLayer: "#8fd3c6",
+    }),
+    flatTheme("Forest_Glade", "Forest Glade", {
+        background: "#1f2a25",
+        primary: "#2c3a33",
+        secondary: "#8fa67e",
+        accent: "#3f9a6c",
+        composerAccent: "#2f7d55",
+        icon: "#e6c77f",
+        menu: "#ece8d6",
+        notesFramed: "#fbf8ec",
+        notesPlain: "#354a40",
+        mainLayer: "#e6c77f",
+        secondaryLayer: "#d9774f",
+    }),
+    flatTheme("Deep_Ocean", "Deep Ocean", {
+        background: "#102229",
+        primary: "#17323c",
+        secondary: "#3f8e9e",
+        accent: "#2397ab",
+        composerAccent: "#1b7b8c",
+        icon: "#8fdde6",
+        menu: "#e3f0f0",
+        notesFramed: "#f1f9f8",
+        notesPlain: "#1f4552",
+        mainLayer: "#8fdde6",
+        secondaryLayer: "#f0a46a",
+    }),
+    flatTheme("Ember", "Ember", {
+        background: "#221d1b",
+        primary: "#322a27",
+        secondary: "#b0704a",
+        accent: "#d8743d",
+        composerAccent: "#b0582a",
+        icon: "#f0b984",
+        menu: "#f3e7dc",
+        notesFramed: "#fff6ee",
+        notesPlain: "#44372f",
+        mainLayer: "#f0b984",
+        secondaryLayer: "#6fb3c4",
+    }),
+    flatTheme("Amethyst", "Amethyst", {
+        background: "#1e1a2e",
+        primary: "#2b2542",
+        secondary: "#8a76c4",
+        accent: "#a68cf0",
+        composerAccent: "#6b4fc0",
+        icon: "#d7c8ff",
+        menu: "#ece7f8",
+        notesFramed: "#faf7ff",
+        notesPlain: "#3a3258",
+        mainLayer: "#d7c8ff",
+        secondaryLayer: "#f0b45a",
+    }),
+    flatTheme("Graphite", "Graphite", {
+        background: "#1c1d21",
+        primary: "#2a2c32",
+        secondary: "#6b707c",
+        accent: "#5b8def",
+        composerAccent: "#3f6cc0",
+        icon: "#c9ccd3",
+        menu: "#e8e9ec",
+        notesFramed: "#f6f6f4",
+        notesPlain: "#34373e",
+        mainLayer: "#c9ccd3",
+        secondaryLayer: "#f28b82",
+    }),
+]
+
+/**
+ * The App's default theme before Midnight Gold (ThemeSettings in $core/BaseSettings) took its
+ * place, kept as it was so that a person who liked it can pick it again.
+ */
+const T = BASE_THEME_CONFIG.text
+const classicTheme: SerializedTheme = {
+    id: "Classic",
+    type: 'theme',
+    editable: false,
+    other: {
+        backgroundImageMain: "",
+        backgroundImageComposer: "",
+        name: "Classic",
+    },
+    data: {
+        background: {name: "background", css: "background", value: "#394248", text: T.light},
+        primary: {name: "primary", css: "primary", value: "#495466", text: T.light},
+        secondary: {name: "secondary", css: "secondary", value: "#8c7063", text: T.light},
+        accent: {name: "accent", css: "accent", value: "#63aea7", text: T.dark},
+        composer_accent: {name: "composer_accent", css: "composer-accent", value: "#2A8C84", text: T.dark},
+        icon_color: {name: "icon_color", css: "icon-color", value: "#d3bd8e", text: T.dark},
+        menu_background: {name: "menu_background", css: "menu-background", value: "rgba(237, 229, 216, 0.95)", text: T.dark},
+        note_background: {name: "note_background", css: "note-background", value: game.themes.defaultNoteBackground, text: T.note},
+        composer_main_layer: {name: "composer_main_layer", css: "composer-main-layer", value: "#d3bd8e", text: T.dark},
+        composer_secondary_layer: {name: "composer_secondary_layer", css: "composer-secondary-layer", value: "#de6b45", text: T.dark},
+    }
+}
 
 const baseThemes: SerializedTheme[] = [
-    {
-        id: "Pink",
-        type: 'theme',
-        editable: false,
-        other: {
-            backgroundImageMain: "",
-            backgroundImageComposer: "",
-            name: "Pink",
-        },
-        data: {
-            background: {
-                name: "background",
-                css: "background",
-                value: "rgb(48, 49, 64)",
-                text: "#eae8e6"
-            },
-            primary: {
-                name: "primary",
-                css: "primary",
-                value: "rgb(23, 14, 46)",
-                text: "#eae8e6"
-            },
-            secondary: {
-                name: "secondary",
-                css: "secondary",
-                value: "rgb(212, 171, 171)",
-                text: "#151414"
-            },
-            accent: {
-                name: "accent",
-                css: "accent",
-                value: "#DC45B4",
-                text: "#eae8e6"
-            },
-            composer_accent: {
-                name: "composer_accent",
-                css: "composer-accent",
-                value: "rgb(132, 28, 104)",
-                text: "#eae8e6"
-            },
-            icon_color: {
-                name: "icon_color",
-                css: "icon-color",
-                value: "#FBDDFF",
-                text: "#151414"
-            },
-            menu_background: {
-                name: "menu_background",
-                css: "menu-background",
-                value: "rgb(212, 173, 194)",
-                text: "#151414"
-            },
-            note_background: {
-                name: "note_background",
-                css: "note-background",
-                value: "rgb(13, 6, 33)",
-                text: "#eae8e6"
-            },
-            composer_main_layer: {
-                name: "composer_main_layer",
-                css: "composer-main-layer",
-                value: "#d3bd8e",
-                text: BASE_THEME_CONFIG.text.dark
-            },
-            composer_secondary_layer: {
-                name: "composer_secondary_layer",
-                css: "composer-secondary-layer",
-                value: "#de6b45",
-                text: BASE_THEME_CONFIG.text.dark
-            }
-        }
-    }, {
-        editable: false,
-        id: "Blue",
-        type: 'theme',
-        other: {
-            backgroundImageMain: "",
-            backgroundImageComposer: "",
-            name: "Blue",
-        },
-        data: {
-            background: {
-                name: "background",
-                css: "background",
-                value: "rgb(48, 49, 64)",
-                text: "#eae8e6"
-            },
-            primary: {
-                name: "primary",
-                css: "primary",
-                value: "rgb(14, 32, 46)",
-                text: "#eae8e6"
-            },
-            secondary: {
-                name: "secondary",
-                css: "secondary",
-                value: "rgb(171, 212, 206)",
-                text: "#151414"
-            },
-            accent: {
-                name: "accent",
-                css: "accent",
-                value: "rgb(56, 94, 201)",
-                text: "#eae8e6"
-            },
-            composer_accent: {
-                name: "composer_accent",
-                css: "composer-accent",
-                value: "rgb(56, 94, 201)",
-                text: "#eae8e6"
-            },
-            icon_color: {
-                name: "icon_color",
-                css: "icon-color",
-                value: "rgb(135, 179, 255)",
-                text: "#151414"
-            },
-            menu_background: {
-                name: "menu_background",
-                css: "menu-background",
-                value: "#c4cfd4",
-                text: "#151414"
-            },
-            note_background: {
-                name: "note_background",
-                css: "note-background",
-                value: "rgb(14, 32, 46)",
-                text: "#eae8e6"
-            },
-            composer_main_layer: {
-                name: "composer_main_layer",
-                css: "composer-main-layer",
-                value: "#d3bd8e",
-                text: BASE_THEME_CONFIG.text.dark
-            },
-            composer_secondary_layer: {
-                name: "composer_secondary_layer",
-                css: "composer-secondary-layer",
-                value: "#de6b45",
-                text: BASE_THEME_CONFIG.text.dark
-            }
-
-        }
-    },
-
+    classicTheme,
+    ...flatThemes,
     {
         editable: false,
         id: "Rainy_Lullaby",
@@ -533,8 +614,8 @@ const baseThemes: SerializedTheme[] = [
         id: "Sky Music",
         type: "theme",
         other: {
-            backgroundImageMain: Legacy_Bg,
-            backgroundImageComposer: Legacy_Bg,
+            backgroundImageMain: Legacy_Bg_Theme,
+            backgroundImageComposer: Legacy_Bg_Theme,
             name: "Sky Music"
         },
         data: {
@@ -602,9 +683,42 @@ const baseThemes: SerializedTheme[] = [
     }
 ]
 
+/**
+ * Presets the App no longer offers. Whoever had chosen one keeps it: Theme.load finds it by the id
+ * stored, and the Themes page shows it to that person alone, until they leave it for another.
+ */
+const retiredThemes: SerializedTheme[] = [
+    flatTheme("Pink", "Pink", {
+        background: "rgb(48, 49, 64)",
+        primary: "rgb(23, 14, 46)",
+        secondary: "rgb(212, 171, 171)",
+        accent: "#DC45B4",
+        composerAccent: "rgb(132, 28, 104)",
+        icon: "#FBDDFF",
+        menu: "rgb(212, 173, 194)",
+        notesFramed: "rgb(13, 6, 33)",
+        notesPlain: "rgb(13, 6, 33)",
+        mainLayer: "#d3bd8e",
+        secondaryLayer: "#de6b45",
+    }),
+    flatTheme("Blue", "Blue", {
+        background: "rgb(48, 49, 64)",
+        primary: "rgb(14, 32, 46)",
+        secondary: "rgb(171, 212, 206)",
+        accent: "rgb(56, 94, 201)",
+        composerAccent: "rgb(56, 94, 201)",
+        icon: "rgb(135, 179, 255)",
+        menu: "#c4cfd4",
+        notesFramed: "rgb(14, 32, 46)",
+        notesPlain: "rgb(14, 32, 46)",
+        mainLayer: "#d3bd8e",
+        secondaryLayer: "#de6b45",
+    }),
+]
 
 export {
-    baseThemes
+    baseThemes,
+    retiredThemes
 }
 
 

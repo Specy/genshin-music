@@ -51,7 +51,10 @@ class PlayerControlsStore {
     end: 0,
     runEnd: 0,
   });
-  pagesState: PagesState = $state({
+  //raw: the pages are only ever replaced whole (`setPagesState`), and their chunks are class
+  //instances a deep proxy never wrapped anyway; deep state only put the arrays holding them behind
+  //a proxy that every frame lookup then had to read through
+  pagesState: PagesState = $state.raw({
     pages: [],
   });
   score: ApproachingScore = $state({
@@ -59,6 +62,35 @@ class PlayerControlsStore {
     wrong: 1,
     score: 0,
     combo: 0,
+  });
+
+  /**
+   * The pages laid end to end, and the index in that list where each page starts. Derived from the
+   * pages ALONE, so it is rebuilt only when the sheet is, and `flat` keeps its identity while the
+   * cursor moves note by note: nothing that reads the frames is woken by `current` or `sounded`.
+   */
+  readonly #layout = $derived.by(() => {
+    const flat: Chunk[] = [];
+    const pageStarts: number[] = [];
+    for (const page of this.pagesState.pages) {
+      pageStarts.push(flat.length);
+      for (const chunk of page) flat.push(chunk);
+    }
+    return { flat, pageStarts };
+  });
+
+  /**
+   * The last frame the run touches - the last one starting before `runEnd` - or -1 when no run has
+   * bounded the sheet or no frame starts inside it. Its own derived because it moves only with the
+   * sheet and the run's end, never with the cursor it caps (see `#globalChunkIndex`).
+   */
+  readonly #lastInRun = $derived.by(() => {
+    const { runEnd } = this.state;
+    if (runEnd <= 0) return -1;
+    const { flat } = this.#layout;
+    let lastInRun = -1;
+    for (let i = 0; i < flat.length; i++) if (flat[i].firstNoteIndex < runEnd) lastInRun = i;
+    return lastInRun;
   });
 
   /**
@@ -73,8 +105,11 @@ class PlayerControlsStore {
    * NEXT frame is heard to begin, rather than surrendering it the instant its own last note goes
    * out.
    *
-   * `globalChunkIndex` counts across pages (-1 when there are no pages); `chunkIndex` is the same
-   * frame's index WITHIN its page, which is what the page renderer compares its each-index to.
+   * This is the frame's index across pages (-1 when there are no pages); `#pageIndex` and
+   * `#chunkIndex` below split it into a page and the same frame's index WITHIN that page, which is
+   * what the page renderer compares its each-index to. All three are numbers, so a frame comparing
+   * its own index against one of them is woken only when the frame under the highlight changes,
+   * not on every note inside it.
    *
    * The run's bound is applied to the resulting FRAME, never to the note index: a finished run
    * parks `current` on `runEnd` so the slider's progress line reaches the end, and an unbounded
@@ -83,58 +118,78 @@ class PlayerControlsStore {
    * over span gaps and practice/approaching cut their frames from playable notes only: a Section
    * whose tail notes have no key leaves `runEnd - 1` inside a gap, and the forward reach jumps it
    * into the frame past the run anyway. So the cap is the last frame the run touches - the last
-   * one starting before `runEnd`. `chunkIndexAt` stays a pure span lookup; the run's bound is
-   * applied here, at the one call site that has it.
+   * one starting before `runEnd` (`#lastInRun`). `chunkIndexAt` stays a pure span lookup; the
+   * run's bound is applied here, at the one call site that has it.
    */
-  cursor: { pageIndex: number; chunkIndex: number; globalChunkIndex: number } = $derived.by(() => {
-    const { pages } = this.pagesState;
-    const flat: Chunk[] = [];
-    for (const page of pages) for (const chunk of page) flat.push(chunk);
-    const { current, sounded, runEnd } = this.state;
-    let globalChunkIndex = chunkIndexAt(flat, sounded >= 0 ? sounded : current);
-    if (runEnd > 0) {
-      let lastInRun = -1;
-      for (let i = 0; i < flat.length; i++) if (flat[i].firstNoteIndex < runEnd) lastInRun = i;
-      if (lastInRun >= 0) globalChunkIndex = Math.min(globalChunkIndex, lastInRun);
+  readonly #globalChunkIndex = $derived.by(() => {
+    const { current, sounded } = this.state;
+    const index = chunkIndexAt(this.#layout.flat, sounded >= 0 ? sounded : current);
+    const lastInRun = this.#lastInRun;
+    return lastInRun >= 0 ? Math.min(index, lastInRun) : index;
+  });
+
+  /**
+   * The page holding the highlighted frame: the first page whose frames reach past that frame's
+   * global index. Searched over the page starts rather than divided by a page size: nothing guarantees a
+   * caller's pages are all the same length, and the last one never is. A page with no frames ends
+   * where it starts, so the search steps over it.
+   */
+  readonly #pageIndex = $derived.by(() => {
+    const index = this.#globalChunkIndex;
+    if (index < 0) return 0;
+    const { flat, pageStarts } = this.#layout;
+    let low = 0;
+    let high = pageStarts.length - 1;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const pageEnd = middle + 1 < pageStarts.length ? pageStarts[middle + 1] : flat.length;
+      if (pageEnd > index) high = middle;
+      else low = middle + 1;
     }
-    if (globalChunkIndex < 0) return { pageIndex: 0, chunkIndex: 0, globalChunkIndex: -1 };
-    //pages are walked rather than divided by a page size: nothing guarantees a caller's pages are
-    //all the same length, and the last one never is
-    let remaining = globalChunkIndex;
-    for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
-      if (remaining < pages[pageIndex].length) {
-        return { pageIndex, chunkIndex: remaining, globalChunkIndex };
-      }
-      remaining -= pages[pageIndex].length;
-    }
-    return { pageIndex: 0, chunkIndex: 0, globalChunkIndex: -1 };
+    return low;
+  });
+
+  readonly #chunkIndex = $derived(
+    this.#globalChunkIndex < 0
+      ? 0
+      : this.#globalChunkIndex - this.#layout.pageStarts[this.#pageIndex]
+  );
+
+  /** The three cursor numbers in one object, for a reader that wants them together. */
+  cursor: { pageIndex: number; chunkIndex: number; globalChunkIndex: number } = $derived({
+    pageIndex: this.#pageIndex,
+    chunkIndex: this.#chunkIndex,
+    globalChunkIndex: this.#globalChunkIndex,
   });
 
   /** The current frame's index inside `currentPage` (page-relative). */
   get currentChunkIndex(): number {
-    return this.cursor.chunkIndex;
+    return this.#chunkIndex;
   }
 
   /** The current frame's index across ALL pages - the whole-song frame list's own index. */
   get currentGlobalChunkIndex(): number {
-    return this.cursor.globalChunkIndex;
+    return this.#globalChunkIndex;
   }
 
   get currentPageIndex(): number {
-    return this.cursor.pageIndex;
+    return this.#pageIndex;
   }
 
   get currentPage(): Chunk[] {
-    return this.pagesState.pages[this.cursor.pageIndex] ?? [];
+    return this.pagesState.pages[this.#pageIndex] ?? [];
   }
 
   get currentChunk(): Chunk | undefined {
-    return this.currentPage[this.cursor.chunkIndex];
+    return this.currentPage[this.#chunkIndex];
   }
 
-  /** Every Sheet Frame in whole-song order, independent of page breaks. */
+  /**
+   * Every Sheet Frame in whole-song order, independent of page breaks. The same array for as long
+   * as the pages are the same, so treat it as read-only.
+   */
   get frames(): Chunk[] {
-    return this.pagesState.pages.flat();
+    return this.#layout.flat;
   }
 
   /**
@@ -245,7 +300,8 @@ class PlayerControlsStore {
     Object.assign(this.score, state);
   };
   setPagesState = (state: Partial<PagesState>) => {
-    Object.assign(this.pagesState, state);
+    //a new object, not an assign into the old one: raw state only notifies when it is replaced
+    this.pagesState = { ...this.pagesState, ...state };
   };
   setPosition = (position: number) => {
     this.setState({ position });

@@ -2,16 +2,18 @@
   import { t } from '$i18n/binding.svelte';
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from '$cmp/utility/FloatingDropdownIcon.svelte';
   import IconBackwardStep from '~icons/fa6-solid/backward-step';
   import IconForwardStep from '~icons/fa6-solid/forward-step';
   import IconPlay from '~icons/fa6-solid/play';
   import IconXmark from '~icons/fa6-solid/xmark';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
-  // Anchored to one Sheet Frame. Neither FloatingDropdown nor FloatingSelection fits: both are flow
-  // siblings of their own trigger button, and this one is opened by whichever of dozens of frames
-  // was clicked. The mechanics follow ComposerDurationPopover (fixed box positioned off the
-  // anchor's rect, dismissed on outside POINTERDOWN so the frame's own click can still toggle it);
-  // the palette follows FloatingSelection's card.
+  // Anchored to one Sheet Frame. FloatingDropdown does not fit: it is a flow sibling of its own
+  // trigger button, and this one is opened by whichever of dozens of frames was clicked. The
+  // mechanics follow ComposerDurationPopover (fixed box positioned off the anchor's rect, dismissed
+  // on outside POINTERDOWN so the frame's own click can still toggle it); the palette is the
+  // floating card's: the floating primary surface, a secondary border.
   //
   // It is deliberately rendered as a SIBLING of the Sheet Card, never inside it: expanded, the card
   // is a clipping scroll container, so a box inside it could not reach past its edges, and any
@@ -29,6 +31,7 @@
     onRemoveSectionEnd,
     onGoTo,
     onClose,
+    canGoTo = true,
   }: {
     anchor: HTMLElement;
     isSectionStart: boolean;
@@ -41,7 +44,16 @@
     onRemoveSectionEnd: () => void;
     onGoTo: () => void;
     onClose: () => void;
+    /** Whether "Go to here" goes anywhere: the Sheet Visualizer's frames outside its section do not. */
+    canGoTo?: boolean;
   } = $props();
+
+  // Back closes the frame's menu, which is drawn only while it is open, as a press beside it does.
+  const surface = closesOnBack(
+    'player.frame-menu',
+    () => true,
+    () => onClose()
+  );
 
   let popoverElement: HTMLDivElement | undefined = $state();
   let popoverWidth = $state(0);
@@ -114,6 +126,7 @@
     //the anchor is exempt so its own click can close this one; any OTHER frame closes it here and
     //then opens its own, which is what keeps a single popover open at a time
     if (popoverElement?.contains(target) || anchor.contains(target)) return;
+    surface.closing('backdrop');
     onClose();
   }
 </script>
@@ -141,28 +154,28 @@
 >
   {#if isSectionStart && canRemoveSectionStart}
     <FloatingDropdownRow onclick={onRemoveSectionStart}>
-      <IconXmark style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconXmark /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('player:remove_section_start')} />
     </FloatingDropdownRow>
   {:else}
     <FloatingDropdownRow onclick={onSectionStart} disabled={isSectionStart}>
-      <IconBackwardStep style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconBackwardStep /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('player:section_starts_here')} />
     </FloatingDropdownRow>
   {/if}
   {#if isSectionEnd && canRemoveSectionEnd}
     <FloatingDropdownRow onclick={onRemoveSectionEnd}>
-      <IconXmark style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconXmark /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('player:remove_section_end')} />
     </FloatingDropdownRow>
   {:else}
     <FloatingDropdownRow onclick={onSectionEnd} disabled={isSectionEnd}>
-      <IconForwardStep style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconForwardStep /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('player:section_ends_here')} />
     </FloatingDropdownRow>
   {/if}
-  <FloatingDropdownRow onclick={onGoTo}>
-    <IconPlay style="margin-right:0.4rem" />
+  <FloatingDropdownRow onclick={onGoTo} disabled={!canGoTo}>
+    <FloatingDropdownIcon><IconPlay /></FloatingDropdownIcon>
     <FloatingDropdownText text={t('player:go_to_here')} />
   </FloatingDropdownRow>
 </div>
@@ -178,7 +191,10 @@
     flex-direction: column;
     min-width: 9rem;
     padding: 0.2rem;
-    background-color: var(--primary);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background-color: var(--floating-primary);
+    -webkit-backdrop-filter: var(--floating-primary-blur);
+    backdrop-filter: var(--floating-primary-blur);
     color: var(--primary-text);
     border: solid 1px var(--secondary);
     border-radius: 0.4rem;

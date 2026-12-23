@@ -651,7 +651,7 @@ gains `.svelte`, per the existing `Instrument.svelte.ts` precedent), `Composer.s
     width, and all 464 tests passed. The harness derives it now, from the reported width by the rule
     the renderer states, and asserts the derivation and the cache AGREE so a divergence is a failure
     rather than a silent substitution. Same treatment for the row height (`height /
-NOTES_PER_COLUMN`).
+    NOTES_PER_COLUMN`).
   - **The canvas DIMENSIONS are pinned.** `canvasWidth` is what the renderer reports through its own
     `onGeometryChange`, and nothing checked the canvas it actually SIZED matched - a full-width scene
     onto a half-width canvas passed. The resize mock records every call, and geometry() compares both

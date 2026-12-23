@@ -12,18 +12,30 @@
     style = '',
     tooltip,
     ariaLabel,
+    expanded,
+    disabled,
     class: cls = '',
   }: {
     onclick?: (e: MouseEvent) => void;
     style?: string;
     tooltip?: string;
     ariaLabel?: string;
+    /** Whether what the button opens is open, for a button that opens and closes something. */
+    expanded?: boolean;
+    disabled?: boolean;
     class?: ClassValue;
     children: Snippet;
   } = $props();
 </script>
 
-<button class={['song-button', hasTooltip(tooltip), cls]} {onclick} {style} aria-label={ariaLabel}>
+<button
+  class={['song-button', hasTooltip(tooltip), cls]}
+  {onclick}
+  {style}
+  {disabled}
+  aria-label={ariaLabel}
+  aria-expanded={expanded}
+>
   {@render children()}
   {#if tooltip}
     <Tooltip>

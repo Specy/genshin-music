@@ -11,7 +11,7 @@
 //   entirely reasonable.
 // - the scale drifts off its anchors. They are stated absolutes rather than a fit to a corpus (no
 //   corpus exists), so a tuning change with no test under it re-rates the whole library by accident.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {INSTRUMENTS, VsrgHitObject, VsrgSong, VsrgTrack} from './imports'
 import {
     CHART_LEVEL_BANDS,

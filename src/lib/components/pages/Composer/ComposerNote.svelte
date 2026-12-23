@@ -1,6 +1,8 @@
 <script module lang="ts">
   import { game } from '$game';
   import type { LayerStatus } from '$core/Songs/Layer';
+  import { markColor, toLayerStatus, type CellMarks } from '$core/Songs/cellMarks';
+  import { DEFAULT_TRACK_COLOR } from '$core/Songs/trackColor';
 
   // Precomputes a LayerStatus (bit pattern 0-15) -> CSS class string lookup, e.g. layer=5
   // (bits 1+3 set) -> "layer-1 layer-3".
@@ -16,6 +18,49 @@
       return [i as LayerStatus, className] as const;
     })
   );
+
+  /**
+   * THE MARKS' TRACK COLOURS (ADR-0031), as the custom properties the layer rules below read: the
+   * border's, the ball's and the line's, and the text drawn over the ball or line. Only a mark in
+   * colour 2 or more sets one. A mark in colour 1, or absent, sets nothing, and the rules then fall
+   * back to the colours they always used, so a key whose marks are all colour 1 renders exactly as
+   * it did before Track Colours, with no style attribute at all.
+   *
+   * The text follows the LINE where there is one, else the ball: the line is drawn over the ball
+   * (it comes after it in the markup), and the words and glyph sit across the middle of the key,
+   * where the line runs.
+   *
+   * Built once per CellMarks value and kept, as classNameMap is per status: the keyboard repaints
+   * on every column of a playing song, and a string built per key per column would be garbage.
+   * There are at most a few hundred values. An array indexed by the marks themselves, which are
+   * thirteen bits, and not a Map: it is a cache of answers that never change, nothing may observe
+   * it grow, and the linter asks for a SvelteMap wherever a Map is written to.
+   */
+  const markStyles: (string | undefined)[] = [];
+
+  /** A Track Colour past colour 1; colour 1 for a theme copy saved before the palette. */
+  const trackColorVar = (color: number) =>
+    `var(--track-color-${color}, var(--composer-secondary-layer))`;
+
+  function markStyle(marks: CellMarks): string {
+    const known = markStyles[marks];
+    if (known !== undefined) return known;
+    const border = markColor(marks, 1);
+    const ball = markColor(marks, 2);
+    const line = markColor(marks, 3);
+    const under = line !== 0 ? line : ball;
+    const style = [
+      border > DEFAULT_TRACK_COLOR && `--note-border-mark:${trackColorVar(border)}`,
+      ball > DEFAULT_TRACK_COLOR && `--note-ball-mark:${trackColorVar(ball)}`,
+      line > DEFAULT_TRACK_COLOR && `--note-line-mark:${trackColorVar(line)}`,
+      under > DEFAULT_TRACK_COLOR &&
+        `--note-mark-text:var(--track-color-${under}-text, var(--composer-secondary-layer-text))`,
+    ]
+      .filter(Boolean)
+      .join(';');
+    markStyles[marks] = style;
+    return style;
+  }
 </script>
 
 <script lang="ts">
@@ -26,6 +71,7 @@
   import type { NoteImage } from '$lib/games/types';
   import GenshinNoteBorder from '$cmp/GenshinNoteBorder.svelte';
   import SvgNote from '$cmp/SvgNote.svelte';
+  import NoteLabel, { type NoteLabelValue } from '$cmp/NoteLabel.svelte';
   import { suppressNativeTouch } from '$cmp/suppressNativeTouch';
   //THE ONE LONG-PRESS TIMING, shared with the Pro View's canvas, which opens the same popover from
   //the same hold (spec §12: no new thresholds) - see composerInput.
@@ -33,7 +79,7 @@
 
   let {
     data,
-    layer,
+    marks,
     instrument,
     clickAction,
     releaseAction,
@@ -46,7 +92,8 @@
     noteImage,
   }: {
     data: ObservableNote;
-    layer: LayerStatus;
+    /** What this key shows: the current track's block, other tracks' marks, their colours. */
+    marks: CellMarks;
     instrument: InstrumentName;
     /** Pointer pressed the button. The pointerId identifies the FINGER, which is what a held note is owned by. */
     clickAction: (data: ObservableNote, pointerId: number) => void;
@@ -66,7 +113,7 @@
     held?: boolean;
     /** MIDI import keeps the key audible but makes its editing gesture read-only. */
     locked?: boolean;
-    noteText: string;
+    noteText: NoteLabelValue;
     noteImage: NoteImage;
   } = $props();
 
@@ -137,7 +184,11 @@
     };
   });
 
-  const className = $derived(classNameMap.get(layer) ?? game.notes.cssClasses.noteComposer);
+  const className = $derived(
+    classNameMap.get(toLayerStatus(marks)) ?? game.notes.cssClasses.noteComposer
+  );
+  //undefined rather than '' when there is nothing to set: an all-colour-1 key has no style at all
+  const marksStyle = $derived(markStyle(marks) || undefined);
 </script>
 
 <button
@@ -175,7 +226,7 @@
   aria-disabled={locked}
   oncontextmenu={preventDefault}
 >
-  <div class={className}>
+  <div class={className} style={marksStyle}>
     {#if game.features.hasNoteFrame}
       <GenshinNoteBorder fill={colors.note_background} class="genshin-border" />
     {/if}
@@ -192,7 +243,7 @@
       ></div>
     {/if}
     <div class={game.features.hasNoteFrame ? 'note-name' : 'note-name-sky'}>
-      {noteText}
+      <NoteLabel label={noteText} />
     </div>
   </div>
 </button>
@@ -241,7 +292,7 @@
   }
 
   .layer-2 :global(.svg-b) {
-    stroke: var(--composer-secondary-layer) !important;
+    stroke: var(--note-border-mark, var(--composer-secondary-layer)) !important;
   }
 
   .layer-1 :global(.svg-b) {
@@ -264,14 +315,14 @@
 
   .layer-2,
   .layer-2 :global(.genshin-border) {
-    border-color: var(--composer-secondary-layer) !important;
-    fill: var(--composer-secondary-layer) !important;
-    stroke: var(--composer-secondary-layer) !important;
+    border-color: var(--note-border-mark, var(--composer-secondary-layer)) !important;
+    fill: var(--note-border-mark, var(--composer-secondary-layer)) !important;
+    stroke: var(--note-border-mark, var(--composer-secondary-layer)) !important;
   }
 
   .layer-3-ball-bigger {
     position: absolute;
-    background-color: var(--composer-secondary-layer);
+    background-color: var(--note-ball-mark, var(--composer-secondary-layer));
     width: 1.5vw;
     height: 1.5vw;
     border-radius: 50%;
@@ -282,20 +333,23 @@
     height: 25%;
     width: 100%;
     position: absolute;
-    background-color: var(--composer-secondary-layer);
+    background-color: var(--note-line-mark, var(--composer-secondary-layer));
     border-radius: 0.2vw;
     visibility: hidden;
   }
 
+  /* The words and the glyph drawn across a ball or a line, readable over it: over a mark in colour
+     2 or more, that colour's own text colour (--note-mark-text, see markStyle). Over colour 1 they
+     keep the colours they always had, the glyph's main-layer text included. */
   .layer-4 .note-name-sky,
   .layer-3 .note-name-sky {
-    color: var(--composer-secondary-layer-text) !important;
+    color: var(--note-mark-text, var(--composer-secondary-layer-text)) !important;
   }
 
   .note-composer.layer-3 :global(.svg-note),
   .note-composer.layer-4 :global(.svg-note) {
-    fill: var(--composer-main-layer-text) !important;
-    stroke: var(--composer-main-layer-text) !important;
+    fill: var(--note-mark-text, var(--composer-main-layer-text)) !important;
+    stroke: var(--note-mark-text, var(--composer-main-layer-text)) !important;
   }
 
   .layer-3 .layer-3-ball-bigger {

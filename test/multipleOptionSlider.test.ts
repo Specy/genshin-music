@@ -1,5 +1,5 @@
 import { createRawSnippet, flushSync, mount, unmount, type ComponentProps } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import MultipleOptionSlider from '../src/lib/components/MultipleOptionSlider.svelte';
 import { reactiveProps } from './signals.svelte';
 

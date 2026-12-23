@@ -162,7 +162,7 @@ selected column, which is a correctness check a user can see.
 ## 6. Input routing
 
 - `motion` gains a third dragging surface: `{ kind: 'dragging'; surface: 'stage' | 'timeline' |
-'ruler'; position }`. **`motion.position` is never written for the ruler surface** — that is the
+  'ruler'; position }`. **`motion.position` is never written for the ruler surface** — that is the
   whole mechanism of "the canvas holds still", since `syncScrollSchedule` returns at its first
   statement while `kind === 'dragging'` and the frames paint `motion.position`.
 - A `rulerPointer` mirroring `stagePointer`, including its one-gesture-at-a-time `id` rule.
@@ -174,7 +174,7 @@ selected column, which is a correctness check a user can see.
   load-bearing child-order rule `testTimelineHitarea` documents.
 - Press → select the column under x **with audio**, open the throttle window.
 - Move → resolve the column under x; when it changes, `selectColumn(col, /* ignoreAudio */
-!throttleOpen)`. Selection tracks every column precisely; only the sounding is sparse.
+  !throttleOpen)`. Selection tracks every column precisely; only the sounding is sparse.
 - Release → `easeTo(state.selected)`, clear `rulerPointer`.
 
 ## 7. Cross-cutting behaviors

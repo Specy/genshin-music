@@ -57,7 +57,9 @@
   background-color: var(--primary);
   color: var(--primary-text);
   border: none;
-  border-radius: 0.2rem;
+  // the App's text field (App.css's tokens): the buttons' bevel
+  border-radius: var(--control-radius-small);
+  box-shadow: var(--bevel);
   padding: 0.3rem;
 
   &::placeholder {
@@ -116,6 +118,12 @@
   }
 }
 
+/* The blur comes in once the surface has (mostly) appeared. NO 100% STEP, deliberately: an
+   animation with no end keyframe ends on the element's own `backdrop-filter`, which is where the
+   blur is decided (the glass's switch, `--glass-filter`, and a `--floating-*-blur` of `none` on an
+   opaque surface: App.css's GLASS TOKENS, ThemeVars' FLOATING SURFACES). A fixed blur here, held
+   by `forwards`, overrode that. So an element that runs this declares its own filter and runs it
+   without `forwards`; test/backdropAndMotionCss.test.ts checks the users it finds. */
 @keyframes delayBackdrop {
   0% {
     backdrop-filter: unset;
@@ -124,9 +132,42 @@
   80% {
     backdrop-filter: blur(0);
   }
+}
 
-  100% {
-    backdrop-filter: blur(var(--backdrop-amount, 2px));
+/* WITHOUT MOTION (the OS's reduce-motion setting) the entrances above only fade: the same names,
+   defined again under the query, so whatever runs them follows with no rule of its own. Where a
+   name is defined twice, the later definition wins, and this one only exists while the query
+   matches. Opacity alone, so the element's own `transform` applies throughout rather than the
+   keyframes' (which is what `--existing-transform` restates in the moving versions). */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes appearLeft {
+    from {
+      opacity: 0.6;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes disappearAbove {
+    from {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0;
+    }
   }
 }
 

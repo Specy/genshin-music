@@ -7,6 +7,7 @@
   import type { RecordedNote } from '$core/Songs/SongClasses';
   import type { VsrgComposerRenderer } from './VsrgComposerRenderer';
   import { captureVsrgSongState } from './vsrgSongRenderState';
+  import { getPageBackground } from '$cmp/theme/pageBackground';
 
   // This file owns the wrapper DOM element and the renderer's lifecycle (construct/feed/destroy)
   // plus native wheel/pointer bindings; VsrgComposerRenderer owns the pixi objects.
@@ -25,18 +26,20 @@
     selectedHitObject: VsrgHitObject | null;
     audioSong: RecordedSong | null;
     scaling: number;
-    maxFps: number;
     renderableNotes: RecordedNote[];
-    tempoChanger: number;
     onKeyDown: (key: number) => void;
     onKeyUp: (key: number) => void;
     onAddTime: () => void;
     onRemoveTime: () => void;
     onTimestampChange: (timestamp: number) => void;
+    onSeek: (timestamp: number) => void;
+    /** Where playback is, in ms, as it is heard (VsrgRunAudio); a frame passes its own time. */
+    runPositionMs: (frameTimeMs?: number) => number;
     onSnapPointSelect: (timestamp: number, key: number, clickType?: ClickType) => void;
     dragHitObject: (timestamp: number, key?: number) => void;
     releaseHitObject: () => void;
     selectHitObject: (hitObject: VsrgHitObject, trackIndex: number, clickType: ClickType) => void;
+    onScalingChange: (scaling: number) => void;
   }
 
   let {
@@ -49,19 +52,25 @@
     selectedHitObject,
     audioSong,
     scaling,
-    maxFps,
     renderableNotes,
-    tempoChanger,
     onKeyDown,
     onKeyUp,
     onAddTime,
     onRemoveTime,
     onTimestampChange,
+    onSeek,
+    runPositionMs,
     onSnapPointSelect,
     dragHitObject,
     releaseHitObject,
     selectHitObject,
+    onScalingChange,
   }: VsrgComposerCanvasProps = $props();
+
+  // Whether the page shows a background image, as the page's AppBackground decided it: the same
+  // answer its `has-background-image` class gives this canvas's opacity below, so the renderer's
+  // colours and the stylesheet cannot disagree (see the style block). No AppBackground, no image.
+  const pageBackground = getPageBackground();
 
   let wrapperEl: HTMLDivElement | undefined;
   let renderer: VsrgComposerRenderer | null = $state(null);
@@ -84,9 +93,8 @@
           selectedHitObject,
           audioSong,
           scaling,
-          maxFps,
           renderableNotes,
-          tempoChanger,
+          hasBackgroundImage: pageBackground?.hasImage ?? false,
         },
         {
           onKeyDown,
@@ -94,10 +102,13 @@
           onAddTime,
           onRemoveTime,
           onTimestampChange,
+          onSeek,
+          runPositionMs,
           onSnapPointSelect,
           dragHitObject,
           releaseHitObject,
           selectHitObject,
+          onScalingChange,
         }
       );
       await instance.init();
@@ -158,11 +169,34 @@
       selectedHitObject,
       audioSong,
       scaling,
-      maxFps,
       renderableNotes,
-      tempoChanger,
+      hasBackgroundImage: pageBackground?.hasImage ?? false,
     });
   });
+
+  // Svelte attaches `wheel` directly, not passive (only touchstart and touchmove are), so this
+  // keeps the page from scrolling under the canvas.
+  function handleWheel(e: WheelEvent) {
+    e.preventDefault();
+    renderer?.handleWheel(e);
+  }
+
+  /**
+   * Captures the pointer so that a drag goes on outside the canvas, and leaving it no longer ends
+   * one. Captured on the element pressed (pixi's canvas), NOT on this wrapper: a captured pointer's
+   * events are targeted at the capturing element, and pixi reads a pointerup whose target is not
+   * its canvas as `pointerupoutside`, which would end every snap point's tap.
+   */
+  function handlePointerDown(e: PointerEvent) {
+    if (e.target instanceof Element) {
+      try {
+        e.target.setPointerCapture(e.pointerId);
+      } catch {
+        // the pointer is already gone (or synthetic): the press still counts, uncaptured
+      }
+    }
+    renderer?.handlePointerDown(e);
+  }
 </script>
 
 <!-- Pointer-only interactions by design, no ARIA role/keyboard handling - not adding new a11y
@@ -171,11 +205,11 @@
 <div
   class="vsrg-top-canvas-wrapper"
   bind:this={wrapperEl}
-  onwheel={(e) => renderer?.handleWheel(e)}
-  onpointerdown={(e) => renderer?.setIsDragging(e)}
-  onpointerup={() => renderer?.setIsNotDragging()}
-  onpointerleave={() => renderer?.setIsNotDragging()}
-  onpointermove={(e) => renderer?.handleDrag(e)}
+  onwheel={handleWheel}
+  onpointerdown={handlePointerDown}
+  onpointermove={(e) => renderer?.handlePointerMove(e)}
+  onpointerup={(e) => renderer?.handlePointerUp(e)}
+  onpointercancel={(e) => renderer?.handlePointerCancel(e)}
   oncontextmenu={preventDefault}
 ></div>
 
@@ -193,7 +227,15 @@
      component's markup, so Svelte would otherwise prune the selector. */
   .vsrg-top-canvas-wrapper :global(canvas) {
     position: absolute;
-    opacity: 0.9;
     /* border-radius: 0.6rem; */
+  }
+
+  /* SEE-THROUGH ONLY OVER AN IMAGE, so that the theme's background image shows faintly through the
+     chart. Without one the canvas is opaque and the renderer draws every colour already mixed 90 to
+     10 with the page's flat colour under it, the same picture without the blended pass opacity
+     costs on every frame (./canvasOpacity.ts); `has-background-image` is AppBackground's, as is the
+     answer the renderer is given, and CANVAS_SEE_THROUGH there is the 0.1 this 0.9 leaves. */
+  :global(.has-background-image) .vsrg-top-canvas-wrapper :global(canvas) {
+    opacity: 0.9;
   }
 </style>

@@ -41,15 +41,9 @@
     >
       {@render children()}
     </div>
-    <!-- QUIRK: uses var(--{color}) while the left part above uses {color}
-             directly. `color` defaults to the string 'var(--primary-text)', so
-             the default case doubles the wrapper into an invalid
-             `var(--var(--primary-text))`, and this part's background silently
-             falls back to transparent unless a caller passes a bare color
-             string. Reproduced byte-for-byte, not "fixed". -->
     <div
       class="separator-part"
-      style="height:{height};background-color:var(--{color});{shadowDecl}border-top-right-radius:0.6rem;border-bottom-right-radius:0.6rem;"
+      style="background-color:{background};height:{height};{shadowDecl}border-top-right-radius:0.6rem;border-bottom-right-radius:0.6rem;"
     ></div>
   {/if}
 </div>

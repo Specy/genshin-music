@@ -131,6 +131,18 @@ export type NoteImage =
 // comments for the full per-instrument-tint recipe.
 export type GlyphComponent = import('svelte').Component<{ background?: string; color?: string }>;
 
+/** An instrument's icon component plus its build-time-measured ink fractions (`inkFit.ts`). */
+export type InstrumentIcon = {
+  icon: import('svelte').Component;
+  ink: readonly [number, number];
+};
+
+/** Module shape emitted by Vite's `svgIconComponent` plugin for `*.svg?icon` imports. */
+export type InstrumentIconModule = {
+  default: import('svelte').Component;
+  ink: readonly [number, number];
+};
+
 /** A loop region inside a note sample, in seconds. */
 export type LoopRegion = { start: number; end: number };
 
@@ -402,19 +414,17 @@ export interface GameDefinition {
       name: string; // 'HoYoverse' | 'thatgamecompany'  (no_affiliation)
       shortName: string; // 'HoYoverse' | 'TGC'              (rights)
     };
-    transferOrigins: string[]; // /transfer WindowProtocol self-origins (id-derived)
+    oldAddress: string; // where the App used to live, which people bring songs FROM (see schema.ts)
   };
 
-  // ── head / manifest / SEO / analytics ─────────────────────────────────────
+  // ── head / manifest / SEO ─────────────────────────────────────────────────
   meta: {
     title: string; // '{name} Music Nightly'
     homeTitle: string; // home page <title>: brand + game + what the app does
     description: string; // per-game <meta> + manifest description
     canonicalOrigin: string; // rel=canonical origin; PUBLIC_CANONICAL_ORIGIN overrides
-    themeColor: string; // viewport theme-color (#63aea7 today, both games)
-    analytics: { tagId: string; configId: string }; // per-game Google Analytics ids
+    themeColor: string; // static viewport theme-color: the default theme's primary, both games
     updateChannelKey: StorageId; // key into updates.json (= storageId)
-    playStore?: { packageId: string; origin: string }; // the game's Google Play app (a TWA), if any
   };
 
   // ── note rendering data + the game-canonical Song Grid ────────────────────
@@ -451,6 +461,8 @@ export interface GameDefinition {
     // Every instruments/<Name>/ folder, INCLUDING Unlisted Instruments (in data,
     // absent from list — loadable by the engine, hidden from menus).
     data: Readonly<Record<string, InstrumentDefinition>>; // INSTRUMENTS_DATA
+    // Optional per-instrument icons with measured ink, loaded from `instruments/<Name>/icon.svg`.
+    icons: Readonly<Record<string, InstrumentIcon>>;
     defaultVolume: number; // Track/SongClasses default (90 | 100)
   };
 
@@ -494,6 +506,9 @@ export interface GameDefinition {
     // the current format, for the third-party tools that read only those (ADR-0007 addendum).
     // Ref: core/Songs/legacySheetExport.ts.
     legacySheetExport: boolean;
+    // Offers the feedback form (home page, error pages), whose service takes this App's messages.
+    // Ref: $lib/feedback/config.ts.
+    feedback: boolean;
   };
 
   // ── i18n ──────────────────────────────────────────────────────────────────
@@ -501,7 +516,5 @@ export interface GameDefinition {
     interpolation: {
       APP_NAME: string; // {{APP_NAME}} var (= display.name)
     };
-    updateMessage: string; // UPDATE_MESSAGE (changelog toast body)
-    overrides?: Partial<Record<string, string>>; // game-conditional strings (e.g. PagesVersions line)
   };
 }

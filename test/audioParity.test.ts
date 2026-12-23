@@ -30,7 +30,7 @@
 // flip and start sounding. That is an accepted ADR-0007 consequence, pinned as such in
 // noteNumberTransforms.test.ts; asking this suite to prove the opposite would make it lie.
 // Stranded notes here live on instruments whose two axes coincide, where they stay stranded.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     APP_NAME, CANONICAL_NOTE_IDS, ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, RecordedSong,
     songService, VsrgSong,

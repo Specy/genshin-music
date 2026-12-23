@@ -13,12 +13,14 @@
   import { AudioPlayer } from '$lib/audio/AudioPlayer';
   import { InstrumentData } from '$core/Songs/SongClasses';
   import { Instrument } from '$lib/audio/Instrument.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import Column from '$cmp/layout/Column.svelte';
   import Header from '$cmp/header/Header.svelte';
   import Separator from '$cmp/Separator.svelte';
   import { t } from '$i18n/binding.svelte';
+  import IconPiano from '~icons/lucide/piano';
 
   // mounted is an unmount-race guard, not just a redundant flag: loadInstrument below actively
   // destroys a late-resolving AudioPlayer load when it resolves after unmount - real cleanup
@@ -35,6 +37,7 @@
   // Shape, the notes the Shape places, their glyphs, and the Note Id each button plays -
   // a MIDI preset maps hardware keys onto THOSE buttons.
   const baseInstrument = new Instrument();
+  const uid = $props.id();
   // The Basepoint this page auditions at, in ONE place: the player is built at it, and every
   // button's Note Number is asked for at it (ADR-0007 - the two must be the same value, or a
   // press enters a number the engine then resolves against a different Basepoint). This page
@@ -59,12 +62,14 @@
   let selectedNote: MIDINote | null = $state(null);
   let selectedShortcut: string | null = $state(null);
   let sources: MIDIInput[] = $state([]);
-  // Raises the overlay below: set only when the prompt-free handshake came back empty, which is
+  // Swaps the setup for the "enable MIDI" button below: set only when the prompt-free handshake came back empty, which is
   // exactly the "user never enabled MIDI" case.
   let needsAccess = $state(false);
 
   async function init() {
-    await loadInstrument(game.instruments.list[0]);
+    // Not awaited: the access check below decides what the card shows, and should not wait for
+    // the audition samples to load.
+    void loadInstrument(game.instruments.list[0]);
     if (!('requestMIDIAccess' in navigator)) {
       midiAccess = { status: 'unsupported' };
       return connect();
@@ -73,9 +78,8 @@
     if (!res) {
       // MIDIProvider.init() only reaches requestMIDIAccess when its persisted `enabled` setting
       // is already on, so no access here means no prompt was shown - and none is shown from
-      // mount: the request waits behind the overlay's button instead of firing at everyone who
-      // opens this page. The preset init() just loaded is still read, so the grid the overlay
-      // blurs is the real one.
+      // mount: the request waits behind the "enable MIDI" button instead of firing at everyone
+      // who opens this page. The presets are still read, so the setup the button opens is ready.
       needsAccess = true;
       return readSettings();
     }
@@ -83,7 +87,7 @@
     connect();
   }
 
-  /** The overlay's one button: the request the mount deliberately skipped, then the rest of what
+  /** The "enable MIDI" button: the request the mount deliberately skipped, then the rest of what
    * a granted mount does. */
   async function requestAccess() {
     const access = await MIDIProvider.requestAccess();
@@ -121,7 +125,7 @@
 
   async function loadInstrument(name: InstrumentName) {
     const result = await audioPlayer.syncInstruments([new InstrumentData({ name })]);
-    if (result.some((e) => !e)) return logger.error('Error loading instrument');
+    if (result.some((e) => !e)) return logger.error(t('toast:instrument_not_loaded'));
     if (!mounted) return audioPlayer.destroy();
   }
 
@@ -144,7 +148,7 @@
           return logger.warn(t('keybinds:key_already_used'));
         deselectNotes();
         if (MIDIProvider.isPresetBuiltin(currentPreset))
-          return logger.warn(t('keybinds:cannot_edit_builtin_preset'));
+          return logger.warn(t('toast:built_in_preset'), t('keybinds:cannot_edit_builtin_preset'));
         MIDIProvider.updateNoteOfCurrentPreset(selectedNote.index, note, 'right');
         selectedNote = null;
         notes = [...MIDIProvider.notes];
@@ -228,10 +232,12 @@
 
   async function createPreset() {
     while (true) {
-      const name = await asyncPrompt(t('keybinds:ask_preset_name'));
+      const name = await asyncPrompt(t('keybinds:ask_preset_name'), true, {
+        placeholder: t('question:preset_name_placeholder'),
+      });
       if (!name) return;
       if (MIDIProvider.isPresetBuiltin(name) || presets.some((p) => p.name === name)) {
-        logger.warn(t('keybinds:already_existing_preset'));
+        logger.warn(t('toast:preset_name_taken'));
         continue;
       }
       // One empty slot per BUTTON of the instrument the grid draws, so a fresh preset always
@@ -297,78 +303,91 @@
   >
 {/snippet}
 
-<!-- The wrapper is the overlay's positioning context, and reproduces the card's own column+gap so
-     splicing it in between changes nothing about the layout. -->
-<div class="midi-setup">
-  <Column gap="1rem">
-    <!-- These three label/value rows are hand-written `.row`s rather than <Row> components on
+<!-- Until MIDI is enabled the card holds only the button that enables it: the setup below means
+     nothing before then, and a blurred copy of it took the whole card. Nothing shows while the
+     access check is still out, so the setup does not flash in before the button replaces it. -->
+{#if needsAccess}
+  <AppButton onclick={requestAccess} cssVar="accent" class="midi-access-button">
+    {#snippet icon()}<IconPiano aria-hidden="true" />{/snippet}
+    {t('keybinds:enable_midi')}
+  </AppButton>
+{:else if midiAccess.status !== 'pending'}
+  <!-- The wrapper reproduces the card's own column+gap so splicing it in between changes nothing
+     about the layout. -->
+  <div class="midi-setup">
+    <Column gap="1rem">
+      <!-- These three label/value rows are hand-written `.row`s rather than <Row> components on
          purpose: <Row> writes justify/align as INLINE styles, which no media query can override,
          and the portrait rules below have to flip each of them from a side-by-side pair into a
          stack. The classes carry exactly the declarations the props used to emit, so landscape
          renders byte-for-byte what it did before. -->
-    <div class="row midi-info-row">
-      <div>{t('keybinds:midi_status')}:</div>
-      <div>{t(`keybinds:midi_access_${midiAccess.status}`)}</div>
-    </div>
-    <div class="row midi-info-row midi-devices-row">
-      {t('keybinds:connected_midi_devices')}:
-      <div class="row midi-sources">
-        {#if sources.length > 0}
-          {#each sources as source (source.id)}
-            <div class="midi-source">
-              {source.name} - {source.id}
-            </div>
-          {/each}
-        {:else}
-          {t('keybinds:no_connected_devices')}
-        {/if}
+      <div class="row midi-info-row">
+        <div>{t('keybinds:midi_status')}:</div>
+        <div>{t(`keybinds:midi_access_${midiAccess.status}`)}</div>
       </div>
-    </div>
-    <Separator height="0.1rem" background="var(--secondary)" />
-    <div class="row midi-info-row midi-preset-row">
-      {t('keybinds:midi_layout_preset')}:
-      <div class="row midi-preset-controls">
-        <select
-          class="midi-select"
-          value={currentPreset}
-          onchange={(e) => loadPreset(e.currentTarget.value)}
-        >
-          <optgroup label="App presents">
-            {#each game.midi.presets as preset (preset.name)}
-              <option value={preset.name}>{preset.name}</option>
+      <div class="row midi-info-row midi-devices-row">
+        {t('keybinds:connected_midi_devices')}:
+        <div class="row midi-sources">
+          {#if sources.length > 0}
+            {#each sources as source (source.id)}
+              <div class="midi-source">
+                {source.name} - {source.id}
+              </div>
             {/each}
-          </optgroup>
-          <optgroup label="Your presets">
-            {#each presets as preset (preset.name)}
-              <option value={preset.name}>{preset.name}</option>
-            {/each}
-          </optgroup>
-        </select>
-        <AppButton
-          onclick={() => deletePreset(currentPreset)}
-          class="flex items-center midi-preset-button"
-          style="gap:0.5rem"
-        >
-          {@render faTrashIcon()}
-          {t('keybinds:delete_midi_preset')}
-        </AppButton>
-        <AppButton
-          onclick={createPreset}
-          class="flex items-center midi-preset-button"
-          style="gap:0.5rem"
-        >
-          {@render faPlusIcon()}
-          {t('keybinds:create_midi_preset')}
-        </AppButton>
+          {:else}
+            {t('keybinds:no_connected_devices')}
+          {/if}
+        </div>
       </div>
-    </div>
-    <div style="margin:0.5rem 0">
-      {t('keybinds:midi_note_selection_description')}
-    </div>
-  </Column>
+      <Separator height="0.1rem" background="var(--secondary)" />
+      <div class="row midi-info-row midi-preset-row">
+        <span id="{uid}-preset">{t('keybinds:midi_layout_preset')}:</span>
+        <div class="row midi-preset-controls">
+          <AppSelect
+            class="midi-select"
+            labelledby="{uid}-preset"
+            surface="keybinds.midi-preset"
+            value={currentPreset}
+            options={[
+              {
+                group: 'App presets',
+                options: game.midi.presets.map((preset) => ({
+                  value: preset.name,
+                  label: preset.name,
+                })),
+              },
+              {
+                group: 'Your presets',
+                options: presets.map((preset) => ({ value: preset.name, label: preset.name })),
+              },
+            ]}
+            onChange={loadPreset}
+          />
+          <AppButton
+            onclick={() => deletePreset(currentPreset)}
+            class="flex items-center midi-preset-button"
+            style="gap:0.5rem"
+          >
+            {@render faTrashIcon()}
+            {t('keybinds:delete_midi_preset')}
+          </AppButton>
+          <AppButton
+            onclick={createPreset}
+            class="flex items-center midi-preset-button"
+            style="gap:0.5rem"
+          >
+            {@render faPlusIcon()}
+            {t('keybinds:create_midi_preset')}
+          </AppButton>
+        </div>
+      </div>
+      <div style="margin:0.5rem 0">
+        {t('keybinds:midi_note_selection_description')}
+      </div>
+    </Column>
 
-  <div class="midi-setup-content">
-    <!-- Two arrays meet here (ADR-0005 §1/§3). The Shape places the DEFAULT INSTRUMENT's notes -
+    <div class="midi-setup-content">
+      <!-- Two arrays meet here (ADR-0005 §1/§3). The Shape places the DEFAULT INSTRUMENT's notes -
        those are the buttons a MIDI preset maps - and hands each one back with its Button; the
        row's editable data is the preset's own MIDINote for that Button, since a preset slot IS
        a Button (MIDIProvider persists settings that way). Nothing here assumes the two arrays
@@ -376,56 +395,49 @@
        The `notes` read below happens INSIDE the snippet, in this component's scope, so the
        `notes = [...notes]` republishing above still reaches every button even though the
        instrument's note array handed to the Shape never changes identity. -->
-    <ShapeKeyboard
-      shape={baseInstrument.shape}
-      notes={baseInstrument.notes}
-      class="keyboard midi-keyboard"
-      style="margin:1.5rem 0"
-    >
-      {#snippet button(instrumentNote, button)}
-        {@const note = notes[button]}
-        {#if note}
-          <BaseNote
-            handleClick={() => handleClick(note, instrumentNote.numberAt(AUDITION_PITCH))}
-            data={note}
-            noteImage={instrumentNote.icon}
-            noteText={note.midi < 0 ? 'N/A' : String(note.midi)}
-          />
-        {:else}
-          <!-- a button the loaded preset has no slot for: every shipped preset covers the whole
+      <ShapeKeyboard
+        shape={baseInstrument.shape}
+        notes={baseInstrument.notes}
+        class="keyboard midi-keyboard"
+        style="margin:1.5rem 0"
+      >
+        {#snippet button(instrumentNote, button)}
+          {@const note = notes[button]}
+          {#if note}
+            <BaseNote
+              handleClick={() => handleClick(note, instrumentNote.numberAt(AUDITION_PITCH))}
+              data={note}
+              noteImage={instrumentNote.icon}
+              noteText={note.midi < 0 ? 'N/A' : String(note.midi)}
+            />
+          {:else}
+            <!-- a button the loaded preset has no slot for: every shipped preset covers the whole
              instrument, so this only shows up for a hand-edited/legacy short preset - the cell
              stays empty rather than crashing or offering an unmappable button -->
-          <div></div>
-        {/if}
-      {/snippet}
-    </ShapeKeyboard>
-    <div class="midi-shortcuts-wrapper">
-      <!-- h3, not h1: this sits inside the keybinds page's MIDI card, under that card's own h2. -->
-      <Header type="h3" margin="1rem 0 0.5rem">
-        {t('keybinds:midi_shortcuts')}
-      </Header>
-      <div class="midi-shortcuts">
-        {#each shortcuts as shortcut (shortcut.type)}
-          <MidiShortcut
-            type={shortcut.type}
-            status={shortcut.status}
-            midi={shortcut.midi}
-            selected={selectedShortcut === shortcut.type}
-            onClick={handleShortcutClick}
-          />
-        {/each}
+            <div></div>
+          {/if}
+        {/snippet}
+      </ShapeKeyboard>
+      <div class="midi-shortcuts-wrapper">
+        <!-- h3, not h1: this sits inside the keybinds page's MIDI card, under that card's own h2. -->
+        <Header type="h3" margin="1rem 0 0.5rem">
+          {t('keybinds:midi_shortcuts')}
+        </Header>
+        <div class="midi-shortcuts">
+          {#each shortcuts as shortcut (shortcut.type)}
+            <MidiShortcut
+              type={shortcut.type}
+              status={shortcut.status}
+              midi={shortcut.midi}
+              selected={selectedShortcut === shortcut.type}
+              onClick={handleShortcutClick}
+            />
+          {/each}
+        </div>
       </div>
     </div>
   </div>
-
-  {#if needsAccess}
-    <div class="midi-access-overlay">
-      <AppButton onclick={requestAccess} class="midi-access-button">
-        {t('keybinds:enable_midi')}
-      </AppButton>
-    </div>
-  {/if}
-</div>
+{/if}
 
 <style>
   /* QUIRK: the :global(.midi-shortcut*) rules below are REQUIRED, not a scoping violation to
@@ -433,7 +445,6 @@
        landing on a <button> that its own template writes, which a plain scoped selector here could
        never reach. */
   .midi-setup {
-    position: relative;
     display: flex;
     flex-direction: column;
     gap: 0.8rem;
@@ -462,52 +473,32 @@
     border: solid 0.1rem var(--secondary);
   }
 
+  /* The label centred on the controls' line. */
   .midi-preset-row {
     gap: 0.5rem;
+    align-items: center;
   }
 
+  /* The select and the two buttons one height: stretched, the select takes the buttons'. */
   .midi-preset-controls {
     gap: 0.5rem;
+    align-items: stretch;
   }
 
-  .midi-select {
+  /* AppSelect, as tall as the preset buttons beside it (above). */
+  .midi-preset-controls :global(.app-select.midi-select) {
     width: 10rem;
-    border: none;
-    background-color: var(--primary);
-    height: 1.9rem;
-    border-radius: 0.2rem;
-    color: var(--primary-text);
-    text-align: left;
-    outline: none;
-    padding: 0.2rem;
-    padding-left: 0.5rem;
-  }
-
-  .midi-preset-controls .midi-select {
     margin-left: 0.5rem;
   }
 
-  /* Covers the card's content instead of replacing it: what the click unlocks stays legible
-     behind the blur, and nothing under it is reachable until then. */
-  .midi-access-overlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    /* above .note's own z-index: 10 - anything lower and the keyboard paints THROUGH the
-       overlay, unblurred and still clickable. */
-    z-index: 11;
-    border-radius: 0.4rem;
-    background-color: rgba(var(--menu-background-rgb), 0.4);
-    backdrop-filter: blur(4px);
-  }
-
-  /* :global() for the same reason as the .midi-shortcut* rules: the class rides AppButton's
-     class prop onto a <button> that component writes. */
+  /* The card's one control until MIDI is enabled, as wide as the card. :global() for the same
+     reason as the .midi-shortcut* rules: the class rides AppButton's class prop onto a <button>
+     that component writes. */
   :global(.midi-access-button) {
-    font-size: 1.2rem;
-    padding: 1rem 2rem;
+    width: 100%;
+    justify-content: center;
+    font-size: 1.1rem;
+    padding: 0.9rem 1rem;
   }
 
   .midi-setup-content {
@@ -587,7 +578,7 @@
     }
 
     /* its own line: a 10rem select beside two buttons is what overflowed */
-    .midi-preset-controls .midi-select {
+    .midi-preset-controls :global(.app-select.midi-select) {
       flex: 1 1 100%;
       width: auto;
       margin-left: 0;

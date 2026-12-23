@@ -95,6 +95,7 @@ class PlayerStore {
         animationId: 0,
         holdMs: 0,
         holdTimerMs: 0,
+        pressed: false,
         // Invalidate a release ring which the browser may still have in flight while this state
         // reset and the next run are painted in the same frame.
         holdTimerId: note.data.holdTimerId + 1,

@@ -1,27 +1,35 @@
 <script module lang="ts">
-  import type { LayerStatus } from '$core/Songs/Layer';
+  import type { CellMarks } from '$core/Songs/cellMarks';
 
   /**
    * WHAT EVERY KEY READS UNSELECTED THROUGH while the lowered sheet is cleared (spec §4): ONE Map
-   * for the life of the module, so `get(i) ?? 0` answers 0 on every key AND the derived below keeps
-   * its value's identity across a column advance - which is what stops any key's `layer` prop from
-   * changing and the keyboard from repainting. A fresh empty Map would show the same thing and
-   * repaint every key to do it.
+   * for the life of the module, so `get(i) ?? NO_MARKS` answers no marks on every key AND the
+   * derived below keeps its value's identity across a column advance - which is what stops any
+   * key's `marks` prop from changing and the keyboard from repainting. A fresh empty Map would show
+   * the same thing and repaint every key to do it.
    *
    * NOT `null`, which is the derived's error branch and prints "Err" over the keyboard. A plain Map
    * and not a SvelteMap: it is never written and nothing may observe it change.
    */
-  const NO_LAYER_STATUSES = new Map<number, LayerStatus>();
+  const NO_CELL_MARKS = new Map<number, CellMarks>();
+
+  /** Whether two tables give every key the same marks (a missing key reads 0 either way). */
+  function sameMarks(
+    next: ReadonlyMap<number, CellMarks>,
+    previous: ReadonlyMap<number, CellMarks>
+  ): boolean {
+    if (next.size !== previous.size) return false;
+    for (const [button, marks] of next) if (previous.get(button) !== marks) return false;
+    return true;
+  }
 </script>
 
 <script lang="ts">
   import { game } from '$game';
-  import { noteLabelForDisplay } from '$lib/games/jianpu';
+  import { noteLabel } from '$cmp/NoteLabel.svelte';
   import type { NoteNameType, Pitch } from '$lib/games/types';
-  import {
-    computeButtonLayerStatuses,
-    computeButtonLayerStatusesByGridRow,
-  } from '$core/Songs/noteIds';
+  import { computeButtonCellMarks, computeButtonCellMarksByGridRow } from '$core/Songs/noteIds';
+  import { NO_MARKS } from '$core/Songs/cellMarks';
   import type { InstrumentData, NoteColumn } from '$core/Songs/SongClasses';
   import type { ComposerSettingsDataType } from '$core/BaseSettings';
   import type { Instrument, ObservableNote } from '$lib/audio/Instrument.svelte';
@@ -49,7 +57,7 @@
       settings: ComposerSettingsDataType;
       isPlaying: boolean;
       noteNameType: NoteNameType;
-      heldButtons: Set<number>;
+      heldButtons: ReadonlySet<number>;
       /**
        * CONTEXT.md: Pro View. The keyboard's own markup does not change with it - it is the same
        * surface, flashing the same active notes, and it stays MOUNTED while lowered so it keeps
@@ -86,11 +94,34 @@
     };
   } = $props();
 
-  // Keyed by the Buttons of the keyboard actually on screen (`data.keyboard`), which is the
+  // Composer builds a new data object on each column advance and edit. Derive the stable fields
+  // separately so keys can keep their labels and held marks across advances. Read data.currentColumn
+  // directly for the notes and tempo below. Both change in place, so a derived of the column
+  // itself would swallow those edits while the selection stays put.
+  const keyboard = $derived(data.keyboard);
+  const instruments = $derived(data.instruments);
+  const currentLayer = $derived(data.currentLayer);
+  const pitch = $derived(data.pitch);
+  const songPitch = $derived(data.songPitch);
+  const settings = $derived(data.settings);
+  const isPlaying = $derived(data.isPlaying);
+  const noteNameType = $derived(data.noteNameType);
+  const heldButtons = $derived(data.heldButtons);
+  const proView = $derived(data.proView);
+  const noteStatesCleared = $derived(data.noteStatesCleared);
+  const songLocked = $derived(data.songLocked);
+
+  /**
+   * The previous answer of `cellMarks`, handed back while a column shows the same marks as the one
+   * before (see the derived). Not `$state`: only the derived reads and writes it.
+   */
+  let lastCellMarks: Map<number, CellMarks> = NO_CELL_MARKS;
+
+  // Keyed by the Buttons of the keyboard actually on screen (`keyboard`), which is the
   // number the `button` snippet below hands back — never the note's own track button, which
   // for a sub-grid instrument is a different coordinate space and lit the wrong key.
   //
-  // `data.pitch` is the DISPLAYED track's effective Basepoint (Composer.svelte resolves the
+  // `pitch` is the DISPLAYED track's effective Basepoint (Composer.svelte resolves the
   // override there), which is the Basepoint every note's number has to be read at to answer
   // "which of THIS keyboard's keys sounds it" (ADR-0007).
   //
@@ -100,29 +131,38 @@
   // this Contrabass keyboard's FIRST key, exactly where the canvas shows the note — while
   // under the Pro View's absolute rows the aligned answer is the key that SOUNDS the number.
   // Both variants keep the current layer's own marks press-toggle-keyed; see their docs.
-  const layerStatuses = $derived.by(() => {
-    //BEFORE the column is read, and reading nothing but the gate. The `data` object literal
-    //upstream takes a fresh identity on every column advance, so this derived does re-enter under
-    //the clear - what it must not do is hand back a fresh Map, or every key repaints to show the
-    //same nothing (see NO_LAYER_STATUSES).
-    if (data.noteStatesCleared) return NO_LAYER_STATUSES;
+  //
+  // THE SAME MAP COMES BACK WHILE THE MARKS STAY THE SAME - an empty column after an empty column,
+  // a chord repeated - so that no key re-asks for its marks to show what it already shows. A column
+  // with none is NO_CELL_MARKS, like the clear below.
+  const cellMarks = $derived.by(() => {
+    //BEFORE the column is read, and reading nothing but the gate. The column changes on every
+    //advance, so this derived does re-enter under the clear - what it must not do is hand back a
+    //fresh Map, or every key repaints to show the same nothing (see NO_CELL_MARKS).
+    if (noteStatesCleared) return NO_CELL_MARKS;
     try {
-      return data.proView
-        ? computeButtonLayerStatuses(
+      const marks = proView
+        ? computeButtonCellMarks(
             data.currentColumn.notes,
-            data.currentLayer,
-            data.instruments,
-            data.keyboard.name,
-            data.pitch
+            currentLayer,
+            instruments,
+            keyboard.name,
+            pitch
           )
-        : computeButtonLayerStatusesByGridRow(
+        : computeButtonCellMarksByGridRow(
             data.currentColumn.notes,
-            data.currentLayer,
-            data.instruments,
-            data.keyboard.name,
-            data.pitch,
-            data.songPitch
+            currentLayer,
+            instruments,
+            keyboard.name,
+            pitch,
+            songPitch
           );
+      lastCellMarks = sameMarks(marks, lastCellMarks)
+        ? lastCellMarks
+        : marks.size === 0
+          ? NO_CELL_MARKS
+          : marks;
+      return lastCellMarks;
     } catch {
       return null;
     }
@@ -159,73 +199,70 @@
   >
 {/snippet}
 
-{#if data.keyboard === undefined}
+{#if keyboard === undefined}
   <div class="composer-keyboard-wrapper" style="margin-bottom:4rem">
     <h1>{t('composer:error_with_this_layer')}</h1>
   </div>
 {:else}
   <div class="composer-keyboard-wrapper">
-    {#if data.settings.useKeyboardSideButtons.value}
+    {#if settings.useKeyboardSideButtons.value}
       <button
         onpointerdown={() => functions.selectColumnFromDirection(-1)}
         class={[
           'keyboard-column-selection-buttons',
-          !data.isPlaying && 'keyboard-column-selection-buttons-visible',
+          !isPlaying && 'keyboard-column-selection-buttons-visible',
         ]}
-        style="padding-right:0.5rem;justify-content:flex-end;visibility:{data.isPlaying
+        style="padding-right:0.5rem;justify-content:flex-end;visibility:{isPlaying
           ? 'hidden'
           : 'visible'}"
       >
         {@render chevronLeftIcon()}
       </button>
     {/if}
-    {#if data.keyboard.notes.length === 0}
+    {#if keyboard.notes.length === 0}
       <div class="keyboard">
         <div class="loading">Loading...</div>
       </div>
     {:else}
       <ShapeKeyboard
-        shape={data.keyboard.shape}
-        notes={data.keyboard.notes}
-        class={data.noteNameType === '1 2 3' ? 'keyboard jianpu-mode' : 'keyboard'}
+        shape={keyboard.shape}
+        notes={keyboard.notes}
+        class={noteNameType === '1 2 3' ? 'keyboard jianpu-mode' : 'keyboard'}
       >
         <!-- Payload (ADR-0005 §3): the note itself, plus its BUTTON — never a bare slot the
              surface would have to resolve back into a note. The note goes straight to
              ComposerNote and back out through the handlers; the Button only addresses this
              surface's two per-button side tables (see Composer.svelte's `heldButtons`). -->
         {#snippet button(note, i)}
-          {#if layerStatuses === null}
+          {#if cellMarks === null}
             Err
           {:else}
             <ComposerNote
-              layer={layerStatuses.get(i) ?? 0}
+              marks={cellMarks.get(i) ?? NO_MARKS}
               data={note}
-              noteText={noteLabelForDisplay(
-                data.keyboard.getNoteText(i, data.noteNameType, data.pitch),
-                data.noteNameType
-              )}
-              instrument={data.keyboard.name}
+              noteText={noteLabel(keyboard.getNoteText(i, noteNameType, pitch), noteNameType)}
+              instrument={keyboard.name}
               noteImage={note.icon}
               clickAction={functions.handleClick}
               releaseAction={functions.handleNoteRelease}
               longPressAction={functions.handleNoteLongPress}
               dragAction={functions.handleNoteDrag}
               registerElement={functions.registerNoteElement}
-              held={data.heldButtons.has(i)}
-              locked={data.songLocked}
+              held={heldButtons.has(i)}
+              locked={songLocked}
             />
           {/if}
         {/snippet}
       </ShapeKeyboard>
     {/if}
-    {#if data.settings.useKeyboardSideButtons.value}
+    {#if settings.useKeyboardSideButtons.value}
       <button
         onpointerdown={() => functions.selectColumnFromDirection(1)}
         class={[
           'keyboard-column-selection-buttons',
-          !data.isPlaying && 'keyboard-column-selection-buttons-visible',
+          !isPlaying && 'keyboard-column-selection-buttons-visible',
         ]}
-        style="padding-left:0.5rem;justify-content:flex-start;visibility:{data.isPlaying
+        style="padding-left:0.5rem;justify-content:flex-start;visibility:{isPlaying
           ? 'hidden'
           : 'visible'}"
       >
@@ -237,12 +274,11 @@
        in the Pro View this keyboard is a bottom sheet that spends most of its life translated
        off-screen, so Composer.svelte renders the same component in its own always-visible slot
        instead (spec §8). Both placements are ComposerTempoChangers - see that file. -->
-  {#if !data.proView}
+  {#if !proView}
     <ComposerTempoChangers
-      isPlaying={data.isPlaying}
       currentColumn={data.currentColumn}
       handleTempoChanger={functions.handleTempoChanger}
-      songLocked={data.songLocked}
+      {songLocked}
     />
   {/if}
 {/if}

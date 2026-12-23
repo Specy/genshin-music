@@ -1,0 +1,38 @@
+# The App at the root and its song format package.
+packages:
+  - packages/song-format
+
+# `vite` is Vite+'s own core under Vite's name, for every package that asks for Vite (SvelteKit,
+# its plugins, Vitest's); change it together with `vite-plus` in package.json.
+minimumReleaseAgeExclude:
+  - '@specy/specy-client@0.2.0'
+
+overrides:
+  vite@*: npm:@voidzero-dev/vite-plus-core@8.4.0
+
+# Install scripts run only for those marked true; the machine sets ignore-scripts for everything else.
+allowBuilds:
+  # Checks that the platform binary package was installed.
+  esbuild: true
+  # wrangler's runtime, which checks for its platform binary the same way.
+  workerd: true
+  # Sass's file watcher ships prebuilt binaries; its script only builds one when none fits.
+  '@parcel/watcher': false
+  # Their scripts only print a message.
+  core-js: false
+  es5-ext: false
+
+# Agent skills shipped inside packages are not installed.
+permissions:
+  pixi.js:
+    skills: false
+
+# Kit's popstate gives an entry with no saved history record (a reload on an entry another load
+# pushed, Back to it) its record, so the next hide does not throw in capture_scroll: upstream
+# sveltejs/kit#17500, fixed by PR #17501. Drop it once a Kit release after 3.5.2 includes that.
+# oRPC's error class registers itself in a static block, which Safari before 16.4 cannot parse: the
+# start-up chunk failed to load on iOS 15 and 16.0 to 16.3. The patch makes it a private static
+# field's initializer. Drop it once an oRPC release has no static block.
+patchedDependencies:
+  '@orpc/client@2.0.0-beta.53': patches/@orpc__client@2.0.0-beta.53.patch
+  '@sveltejs/kit@3.4.1': patches/@sveltejs__kit@3.4.1.patch

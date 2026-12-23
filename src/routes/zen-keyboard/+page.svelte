@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { game } from '$game';
   import AppBackground from '$cmp/theme/AppBackground.svelte';
   import { onMount, untrack } from 'svelte';
+  import { on } from 'svelte/events';
+  import { emit, eventWord } from '$lib/telemetry';
+  import { KeyTally, noteNamesWord, sendKeysPlayed } from '$cmp/pages/Player/playerTelemetry';
   import { SvelteSet } from 'svelte/reactivity';
-  import { t } from '$i18n/binding.svelte';
+  import { t, tInstrument } from '$i18n/binding.svelte';
   import { i18n } from '$i18n/i18n';
   import ZenKeypad from '$cmp/pages/ZenKeyboard/ZenKeypad.svelte';
   import ZenKeyboardMenu from '$cmp/pages/ZenKeyboard/ZenKeyboardMenu.svelte';
@@ -51,6 +54,30 @@
     setPageVisited('zenKeyboard');
   });
 
+  /**
+   * The keys pressed here, sent as one `zen.session.ended` as the page hides or is left, never one
+   * per key. Captured on window, so that it runs BEFORE telemetry's own listeners flush the sinks
+   * as the page hides or closes, and goes out with that flush.
+   */
+  const keysPlayed = new KeyTally();
+  onMount(() => {
+    const send = () => sendKeysPlayed('zen.session.ended', keysPlayed);
+    const offVisibility = on(
+      window,
+      'visibilitychange',
+      () => {
+        if (document.visibilityState === 'hidden') send();
+      },
+      { capture: true }
+    );
+    const offPageHide = on(window, 'pagehide', send, { capture: true });
+    return () => {
+      offVisibility();
+      offPageHide();
+      send();
+    };
+  });
+
   onMount(() => {
     const loaded = settingsService.getZenKeyboardSettings();
     metronome.bpm = loaded.metronomeBpm.value;
@@ -90,13 +117,9 @@
     // would kill the one still playing.
     const currentInstrument = instrument;
     async function load() {
-      // QUIRK: 'instruments.' + ... below is a literal dot, not the ':' namespace separator
-      // every other instrument-label lookup in this codebase uses - i18next resolves this
-      // as a literal key path instead of the `instruments` namespace, so the pill likely
-      // shows a raw untranslated key fragment. Preserved from old, not "fixed" to a colon.
       logger.showPill(
         i18n.t('zen_keyboard:loading_instrument', {
-          instrument: i18n.t('instruments.' + currentInstrument.name),
+          instrument: tInstrument(currentInstrument.name),
         }),
         { spinner: true }
       );
@@ -161,7 +184,31 @@
     settingsService.updateZenKeyboardSettings(settings);
   }
 
+  /** The settings whose choice is counted (catalog/zen.ts), each only when it changes. */
+  function countSettingChange({ key, data }: SettingUpdate) {
+    const before = (settings as Record<string, { value: unknown } | undefined>)[key]?.value;
+    if (before === data.value) return;
+    let detail: string | undefined;
+    if (key === 'instrument') {
+      detail = eventWord(String(data.value));
+      emit('zen.instrument.changed', detail === undefined ? undefined : { detail });
+    } else if (key === 'pitch') {
+      detail = eventWord(String(data.value));
+      emit('zen.pitch.changed', detail === undefined ? undefined : { detail });
+    } else if (key === 'noteNameType') {
+      detail = noteNamesWord(String(data.value));
+      emit('zen.note-names.changed', detail === undefined ? undefined : { detail });
+    }
+  }
+
+  function setMetronome(playing: boolean) {
+    if (playing !== isMetronomePlaying)
+      emit('zen.metronome.toggled', { detail: playing ? 'on' : 'off' });
+    isMetronomePlaying = playing;
+  }
+
   function handleSettingChange(setting: SettingUpdate) {
+    countSettingChange(setting);
     const { data } = setting;
     const previousInstrument = settings.instrument.value;
     // @ts-expect-error SettingUpdateKey spans all 4 settings families; narrower here by design
@@ -188,6 +235,7 @@
   // current Basepoint (ADR-0007 §4). Nothing here derives a Button; where the note is drawn
   // is the Shape's business, and the animation goes straight to the note object.
   function onNoteClick(note: ObservableNote) {
+    keysPlayed.press(instrument.name);
     const number = note.numberAt(settings.pitch.value);
     //one-shot on non-sustaining instruments (exact old path), held Voice on sustaining ones
     instrument.pressNote(number, settings.pitch.value);
@@ -220,6 +268,11 @@
     settings.instrument = { ...settings.instrument, settings: update.settings };
     instrument = new Instrument(settings.instrument.value, settings.instrument.settings);
     updateSettings(settings);
+    const instrumentWord = eventWord(settings.instrument.value);
+    emit(
+      'zen.variant.changed',
+      instrumentWord === undefined ? undefined : { detail: instrumentWord }
+    );
   }
 
   function onVolumeChange(data: SettingVolumeUpdate) {
@@ -234,6 +287,7 @@
 
 <AppBackground page="Main">
   <PageMetadata
+    image={SHARE_IMAGES.zenKeyboard}
     text={documentTitle(t('home:zen_keyboard_title', { APP_NAME: game.display.name }))}
     description="The simplest keyboard in the app, focus only on playing manually with all the features of the player, instrument and pitch selection, animations and metronome"
   />
@@ -241,7 +295,7 @@
   <ZenKeyboardMenu
     {settings}
     {isMetronomePlaying}
-    setIsMetronomePlaying={(val) => (isMetronomePlaying = val)}
+    setIsMetronomePlaying={setMetronome}
     {onVolumeChange}
     {onInstrumentSettingsChange}
     {handleSettingChange}

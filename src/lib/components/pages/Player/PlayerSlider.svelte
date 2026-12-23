@@ -136,10 +136,12 @@
   );
 </script>
 
-<!-- Pointer handlers only, no keyboard equivalent - accepted a11y gap. -->
+<!-- Pointer handlers only, no keyboard equivalent - accepted a11y gap.
+     `keeps-sheet-open`: a drag here edits the Section while the person reads the expanded sheet, so
+     it must not collapse it (PlayerSheetCard's handleWindowPointerDown). -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="slider-outer"
+  class="slider-outer keeps-sheet-open"
   bind:this={slider}
   onpointerup={finishSelection}
   onpointercancel={finishSelection}
@@ -202,7 +204,6 @@
     transform: translate(-100%, -50%);
     color: var(--accent);
     position: absolute;
-    text-shadow: rgba(0, 0, 0, 0.4) 0px 2px 4px;
   }
 
   .two-way-slider-thumb svg {

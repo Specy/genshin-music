@@ -33,13 +33,12 @@ import {
     PITCH_TO_INDEX,
 } from '$core/legacyConfig'
 import type {ColumnNote, InstrumentData, RecordedNote} from './SongClasses'
-import type {LayerStatus} from './Layer'
+import {addNoteMarks, NO_MARKS, startCellMarks, type CellMarks} from './cellMarks'
 
 type InstrumentDataMap = typeof INSTRUMENTS_DATA
 export type RuntimeInstrumentName = keyof InstrumentDataMap | (string & {})
 
 const DEFAULT_INSTRUMENT = INSTRUMENTS[0]
-const LAYER_STATUSES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const
 
 function isInstrumentName(name: RuntimeInstrumentName): name is keyof InstrumentDataMap {
     return name in INSTRUMENTS_DATA
@@ -126,8 +125,8 @@ export function isAccidentalMidi(midiNote: number): boolean {
 // Absolute pitch names, SHARP-SPELLED. The one spelling choice this file makes, and it is made
 // because a Note Number is a number and not a key signature: nothing in a stored song says whether
 // its C#/Db means the raised C or the lowered D, so a single spelling is the only honest one to
-// print. Sharps to match the '#' the composer already prints for an off-scale hint
-// (ComposerCache.noteTextureKey's "1#"/"1b" pair) rather than the flats the BASEPOINT list spells
+// print. Sharps to match the sharp the composer already draws for an off-scale hint
+// (ComposerCache.drawAccidental) rather than the flats the BASEPOINT list spells
 // (PITCHES: C, Db, D, …) — the Basepoint list names the twelve transpositions a user picks from, a
 // different question from what pitch a row is.
 const SHARP_PITCH_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const
@@ -271,7 +270,7 @@ export function scaleStepNumber(pitch: Pitch, number: number, steps: number): nu
  * NOT for surfaces that draw ONE instrument's keyboard and index it by that instrument's
  * Buttons: there the answer belongs to a different coordinate space (the note's own track,
  * or the grid) and lights the wrong key — the composer keyboard used to do exactly that, see
- * computeButtonLayerStatuses.
+ * computeButtonCellMarks.
  *
  * (Its nominal-axis predecessor `displayButtonForId` is gone — ADR-0007 phase E: songs stopped
  * storing nominals at the flip, and no surface asked it anything afterwards.)
@@ -298,7 +297,7 @@ export function displayButtonForNumber(instrumentName: RuntimeInstrumentName, pi
  * is asked of the one keyboard on screen at the Basepoint IT sounds at. They coincide for the
  * ordinary single-instrument song, which is exactly when nobody would notice them collapsed.
  *
- * ONE keyboard, ONE coordinate space — the same rule computeButtonLayerStatuses states for the
+ * ONE keyboard, ONE coordinate space — the same rule computeButtonCellMarks states for the
  * composer's keyboard, and the same bug on the other surface. The player's display keyboard
  * follows the song's TRACK 0 (displayInstrument.ts) while `displayButton` answers per note's own
  * track, so on a multi-instrument song it is a number out of a FOREIGN instrument's Buttons, and
@@ -338,18 +337,21 @@ export function effectiveTrackPitch(instrument: {pitch: Pitch | ''} | undefined,
 }
 
 /**
- * Replicates the legacy NoteLayer.toLayerStatus texture/status selection over per-track
- * notes, per BUTTON OF THE KEYBOARD ON SCREEN: bit 0 = the current layer has a note on this
- * button; bits 1-3 = the icon classes of OTHER visible tracks with a note there. Used by the
+ * What each BUTTON OF THE KEYBOARD ON SCREEN shows, as CellMarks (cellMarks.ts): the block when
+ * the current track has a note on it, and the Note icon of every OTHER visible track with a note
+ * there, each in its drawn Track Colour. It grew out of the legacy NoteLayer.toLayerStatus
+ * selection, whose four bits are still what toLayerStatus gives back. Where two tracks with the
+ * same Note icon share a button, the one higher in the layer list (the lower track index) gives
+ * the mark its colour, whatever order the column holds its notes in (ADR-0031). Used by the
  * composer keyboard in the PRO VIEW, whose canvas rows are absolute pitches; the compressed
- * view's keyboard reads computeButtonLayerStatusesByGridRow below, mirroring ITS canvas.
+ * view's keyboard reads computeButtonCellMarksByGridRow below, mirroring ITS canvas.
  *
  * ONE coordinate space — the DISPLAYED instrument's Buttons (ADR-0004: the keyboard's rows
  * ARE the instrument's Buttons), at the DISPLAYED instrument's own Basepoint. Every note,
  * whatever track it sits on, is asked the one question this keyboard can answer: which of MY
  * keys sounds that number? A number it cannot voice resolves to -1 and lights NOTHING. Such
  * notes stay visible on the canvas, which places by grid row — see
- * computeGridRowLayerStatuses.
+ * computeGridRowCellMarks.
  *
  * Deliberately not displayButtonForId (which is what this did before, and the bug): that
  * answers in the note's OWN track's Buttons, with the canonical Song-Grid slot as the
@@ -357,27 +359,22 @@ export function effectiveTrackPitch(instrument: {pitch: Pitch | ''} | undefined,
  * numbers from two foreign spaces and indexed them as its own — a stranded id's grid slot and
  * another track's button both lit keys that play unrelated notes.
  */
-export function computeButtonLayerStatuses(notes: readonly ColumnNote[], currentLayer: number, instruments: InstrumentData[], keyboardInstrumentName: RuntimeInstrumentName, keyboardPitch: Pitch): Map<number, LayerStatus> {
-    const buttons = new Map<number, LayerStatus>()
+export function computeButtonCellMarks(notes: readonly ColumnNote[], currentLayer: number, instruments: InstrumentData[], keyboardInstrumentName: RuntimeInstrumentName, keyboardPitch: Pitch): Map<number, CellMarks> {
+    const buttons = new Map<number, CellMarks>()
+    startCellMarks()
     for (const note of notes) {
         const button = numberToButton(keyboardInstrumentName, keyboardPitch, note.id)
         if (button === -1) continue
-        let status = buttons.get(button) ?? 0
-        if (note.trackIndex === currentLayer) {
-            status |= 1
-        } else if (instruments[note.trackIndex]?.visible) {
-            status |= 1 << instruments[note.trackIndex].toNoteIcon()
-        }
-        buttons.set(button, LAYER_STATUSES[status] ?? 0)
+        buttons.set(button, addNoteMarks(buttons.get(button) ?? NO_MARKS, button, note.trackIndex, currentLayer, instruments))
     }
     return buttons
 }
 
 /**
- * The COMPRESSED composer keyboard's variant of computeButtonLayerStatuses: same bits, same
- * keys (the displayed keyboard's Buttons), but an OTHER track's note marks the key sitting on
- * the Song-Grid row the compressed canvas draws it on (`gridRowForNumber` against the note's
- * OWN track — the exact call computeGridRowLayerStatuses makes), not the key that sounds it.
+ * The COMPRESSED composer keyboard's variant of computeButtonCellMarks: same marks, same
+ * colours, same keys (the displayed keyboard's Buttons), but an OTHER track's note marks the key
+ * sitting on the Song-Grid row the compressed canvas draws it on (`gridRowForNumber` against the
+ * note's OWN track — the exact call computeGridRowCellMarks makes), not the key that sounds it.
  *
  * Register-shifted instruments are what make the two answers part company (sky's Guitar
  * button 0 and Contrabass button 14 both sound 48): the compressed canvas puts that guitar
@@ -386,21 +383,22 @@ export function computeButtonLayerStatuses(notes: readonly ColumnNote[], current
  * it. The Pro View keyboard keeps the sounding-keyed variant for the mirrored reason: ITS
  * canvas rows are absolute pitches, where "the key that sounds it" IS the aligned answer.
  *
- * The CURRENT layer stays sounding-keyed (bit 0 via numberToButton): its marks mean "pressing
+ * The CURRENT layer stays sounding-keyed (the block via numberToButton): its marks mean "pressing
  * this key removes this note" — a press-toggle correspondence that must not drift from what a
  * press enters — and for a voiced own-track note the two spellings agree anyway, because the
  * keyboard IS that track's instrument. A row the keyboard has no button for marks nothing,
  * exactly as a number it cannot voice does in the sounding-keyed variant.
  */
-export function computeButtonLayerStatusesByGridRow(
+export function computeButtonCellMarksByGridRow(
     notes: readonly ColumnNote[],
     currentLayer: number,
     instruments: InstrumentData[],
     keyboardInstrumentName: RuntimeInstrumentName,
     keyboardPitch: Pitch,
     songPitch: Pitch
-): Map<number, LayerStatus> {
-    const buttons = new Map<number, LayerStatus>()
+): Map<number, CellMarks> {
+    const buttons = new Map<number, CellMarks>()
+    startCellMarks()
     for (const note of notes) {
         let button: number
         if (note.trackIndex === currentLayer) {
@@ -412,20 +410,15 @@ export function computeButtonLayerStatusesByGridRow(
             button = rowId === undefined ? -1 : noteIdToButton(keyboardInstrumentName, rowId)
         }
         if (button === -1) continue
-        let status = buttons.get(button) ?? 0
-        if (note.trackIndex === currentLayer) {
-            status |= 1
-        } else if (instruments[note.trackIndex]?.visible) {
-            status |= 1 << instruments[note.trackIndex].toNoteIcon()
-        }
-        buttons.set(button, LAYER_STATUSES[status] ?? 0)
+        buttons.set(button, addNoteMarks(buttons.get(button) ?? NO_MARKS, button, note.trackIndex, currentLayer, instruments))
     }
     return buttons
 }
 
 /**
- * The composer CANVAS counterpart of computeButtonLayerStatuses: identical texture/status
- * bits, but rows are canonical Song-Grid slots instead of the Buttons of one keyboard.
+ * The composer CANVAS counterpart of computeButtonCellMarks: identical marks and colours, the
+ * same-icon rule included, but rows are canonical Song-Grid slots instead of the Buttons of one
+ * keyboard.
  * Placement is `gridRowForNumber`'s answer for the note's OWN track (ADR-0004 under
  * ADR-0007): the track's instrument and Basepoint decide which grid row a number draws on,
  * which is what puts a tuned button on the row its own label prints and an off-scale strand
@@ -433,19 +426,14 @@ export function computeButtonLayerStatusesByGridRow(
  * keys by the Buttons of the instrument it draws, and drops the numbers that instrument
  * cannot voice — the canvas is where those notes remain visible.
  */
-export function computeGridRowLayerStatuses(notes: readonly ColumnNote[], currentLayer: number, instruments: InstrumentData[], songPitch: Pitch): Map<number, LayerStatus> {
-    const rows = new Map<number, LayerStatus>()
+export function computeGridRowCellMarks(notes: readonly ColumnNote[], currentLayer: number, instruments: InstrumentData[], songPitch: Pitch): Map<number, CellMarks> {
+    const rows = new Map<number, CellMarks>()
+    startCellMarks()
     for (const note of notes) {
         const instrument = instruments[note.trackIndex]
         const row = gridRowForNumberCached(instrument?.name ?? '', effectiveTrackPitch(instrument, songPitch), note.id).row
         if (row === -1) continue
-        let status = rows.get(row) ?? 0
-        if (note.trackIndex === currentLayer) {
-            status |= 1
-        } else if (instruments[note.trackIndex]?.visible) {
-            status |= 1 << instruments[note.trackIndex].toNoteIcon()
-        }
-        rows.set(row, LAYER_STATUSES[status] ?? 0)
+        rows.set(row, addNoteMarks(rows.get(row) ?? NO_MARKS, row, note.trackIndex, currentLayer, instruments))
     }
     return rows
 }
@@ -687,17 +675,18 @@ export type GridRowPlacement = {row: number, stranded: boolean, accidental: -1 |
  *
  * TWO KINDS OF STRANDED NOTE share the axis, and this is what tells them apart:
  *  - a ROW strand is a row the instrument has no key on - what a swap leaves where the new
- *    instrument lacks a note's nominal, what a legacy file's key-less id decodes to, what the move
- *    tool lands on an empty row. nominalToNumber writes it as the row carried by the register, and
+ *    instrument lacks a note's nominal (a paste or a merge onto another instrument is a swap, since
+ *    2026-12-08), what a legacy file's key-less id decodes to, what the move tool lands on an empty
+ *    row. nominalToNumber writes it as the row carried by the register, and
  *    a rigid translation of a row the instrument lacks can never meet one it has, so it is stranded
  *    on its own row and nowhere else. It behaves as that row: it draws there, a swap carries it
  *    there, and it un-strands where a new instrument has a key on that row.
- *  - a PITCH strand is everything else: a note that keeps its pitch on purpose (a paste between
- *    instruments, a Pro View placement, a cross-game import, a MIDI import kept out of range) and
- *    lands outside the instrument, or on a row the instrument HAS a key on but that key sounds
- *    something else (Vintage-Lyre's flavors). It behaves as its pitch, exactly as every strand did
- *    before registers: it draws on its pitch's row, and a swap passes it through untouched, so a
- *    Guitar part pasted onto a Piano layer plays again once that layer becomes a Guitar.
+ *  - a PITCH strand is everything else: a note that keeps its pitch on purpose (a Pro View
+ *    placement, a cross-game import, a MIDI import kept out of range) and lands outside the
+ *    instrument, or on a row the instrument HAS a key on but that key sounds something else
+ *    (Vintage-Lyre's flavors). It behaves as its pitch, exactly as every strand did before
+ *    registers: it draws on its pitch's row, and a swap passes it through untouched, so a note
+ *    placed between a Vintage-Lyre's keys plays once that layer becomes an instrument sounding it.
  *
  * The register is the whole difference on a registered instrument, which is why only it needs the
  * split: without one a row strand's number IS its pitch, so both readings agree. On a registered one

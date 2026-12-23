@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { gameAsset } from '$lib/utils/appPathname';
 import { SpecyAuthor } from '../BaseBlogPost.svelte';
 import type { BlogMetadata } from '../types';
 
@@ -11,7 +11,7 @@ export const addToHomeScreenMetadata: BlogMetadata = {
   title: '⬇️ Add the app to the home screen',
   tags: ['Guide'],
   relativeUrl: 'add-to-home-screen',
-  image: `${base}/manifestData/main.webp`,
+  image: gameAsset('manifestData/main.webp'),
   description: 'How to add the website to the home screen on your phone or computer.',
   createdAt: new Date('2024/05/22'),
   author: SpecyAuthor,

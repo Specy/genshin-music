@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     ComposedSong,
     InstrumentData,
@@ -103,7 +103,7 @@ const CASES: RoundTrip[] = [
         run: async song => {
             const copied = song.copyColumns([0, 1, 2], 'all')
             song.selected = 6
-            await song.pasteColumns(copied, false, song.trackPitches())
+            await song.pasteColumns(copied, false, song.clipboardTracks())
         },
     },
     {
@@ -111,7 +111,7 @@ const CASES: RoundTrip[] = [
         run: async song => {
             const copied = song.copyColumns([0, 4], 'all')
             song.selected = 8
-            await song.pasteColumns(copied, true, song.trackPitches())
+            await song.pasteColumns(copied, true, song.clipboardTracks())
         },
     },
     {
@@ -119,15 +119,14 @@ const CASES: RoundTrip[] = [
         run: song => {
             const copied = song.copyColumns([0, 4], 'all')
             song.selected = 10
-            song.pasteLayer(copied, false, 0, song.trackPitches())
+            song.pasteLayer(copied, false, 0, song.clipboardTracks())
         },
     },
     {name: 'moveNotesBy (all layers)', run: song => song.moveNotesBy([0, 2, 4], -1, 'all')},
     {name: 'moveNotesBy (one layer)', run: song => song.moveNotesBy([0, 4], -1, 1)},
     {name: 'switchLayer', run: song => song.switchLayer(100, 0, 1, 0)},
-    {name: 'swapLayer', run: song => song.swapLayer(100, 0, 0, 1)},
-    //notes AND roster in one Step - the two halves the composer used to call separately
-    {name: 'swapTracks', run: song => song.swapTracks(0, 1)},
+    //notes AND roster in one Step, every track between the two indexes sliding past
+    {name: 'moveTrack', run: song => song.moveTrack(0, 1)},
     {name: 'mergeTrackInto', run: song => song.mergeTrackInto(1, 0)},
     {name: 'addInstrument', run: song => song.addInstrument(INSTRUMENTS[0])},
     {name: 'removeInstrument', run: song => song.removeInstrument(1)},

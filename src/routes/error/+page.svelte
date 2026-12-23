@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { feedbackEnabled } from '$lib/feedback/config';
+  import { openFeedback } from '$lib/feedback/dialog.svelte';
   import { onMount } from 'svelte';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
@@ -11,8 +13,10 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
+  import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
   import { fileService } from '$core/Services/FileService';
   import { songService } from '$core/Services/SongService';
+  import { settingsService } from '$core/Services/SettingsService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import { serializeForDownload } from '$core/Songs/legacySheetExport';
   import { APP_NAME } from '$core/legacyConfig';
@@ -22,10 +26,15 @@
     setPageVisited('error');
   });
 
+  // A song changed on another device is deleted only once the person picked a version, and with
+  // sync running, only as it was when they were asked (songGuard.ts, songsStore.removeAsked).
   const deleteSong = async (name: string, id: string) => {
-    if (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) {
-      await songsStore.removeSong(id);
-    }
+    if (mustPickFirst(id) && !(await pickFirst(id, name))) return;
+    await songsStore.removeAsked(
+      id,
+      name,
+      async () => (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) === true
+    );
   };
 
   const deleteAllSongs = async () => {
@@ -35,11 +44,7 @@
   };
 
   const resetSettings = () => {
-    // QUIRK: also removes `${APP_NAME}_Main_Settings`, a key nothing in this app ever writes
-    // to - a dead, permanent no-op removeItem. Reproduced byte-for-byte, not "fixed" to
-    // whatever the real settings key is.
-    localStorage.removeItem(`${APP_NAME}_Composer_Settings`);
-    localStorage.removeItem(`${APP_NAME}_Main_Settings`);
+    settingsService.resetPageSettings();
     logger.success(t('error:settings_reset_notice'));
   };
 
@@ -52,7 +57,10 @@
       fileService.downloadSong([file], `${songName}.${APP_NAME.toLowerCase()}sheet`);
       logger.success(t('logs:song_downloaded'));
       if (droppedNotes > 0)
-        logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
+        logger.warn(
+          t('toast:notes_left_out'),
+          t('logs:old_format_export_dropped_notes', { count: droppedNotes })
+        );
     } catch (e) {
       console.error(e);
       logger.error(t('logs:error_downloading_song'));
@@ -70,7 +78,7 @@
       logger.success(t('error:logs_copied'));
     } catch (e) {
       console.error(e);
-      logger.error(t('error:logs_copy_failed'));
+      logger.error(t('toast:logs_not_copied'), t('error:logs_copy_failed'));
     }
   }
 
@@ -86,7 +94,14 @@
   />
   <PageHeading text={t('common:error')} />
   <div style="text-align:center">
-    {t('error:error_page_description')}
+    {#if feedbackEnabled}
+      <p>{t('feedback:recovery')}</p>
+      <AppButton cssVar="accent" onclick={(event) => openFeedback(event, true)}>
+        {t('feedback:bug')}
+      </AppButton>
+    {:else}
+      {t('error:error_page_description')}
+    {/if}
     <a href="https://discord.gg/Arsf65YYHq" target="_blank" rel="noreferrer" class="discord-link">
       Discord
     </a>
@@ -99,6 +114,7 @@
     <SongMenu
       SongComponent={ErrorSongRow}
       songs={songsStore.songs}
+      places={false}
       componentProps={{ deleteSong, download: downloadSong }}
     />
   </div>
@@ -110,14 +126,20 @@
       <AppButton onclick={downloadLogs}>{t('error:download_logs')}</AppButton>
     </div>
   </div>
-  <p class="error-logs-instructions">{t('error:report_instructions')}</p>
+  <p class="error-logs-instructions">
+    {feedbackEnabled ? t('feedback:raw_logs') : t('error:report_instructions')}
+  </p>
   <div class="error-logs">
     {#each logsStore.logs as log, i (i)}
       <div class="error-log-row column">
         <div class="error-log-meta">
-          {formatTime(log.time)} · {log.page} · {log.source}{log.count > 1
-            ? ` · ×${log.count}`
-            : ''}
+          <span>{formatTime(log.time)}</span>
+          <span>{log.page}</span>
+          <span>{log.source}</span>
+          {#if log.count > 1}<span>×{log.count}</span>{/if}
+          {#if log.code !== undefined}
+            <span class="error-log-code">{t('error:error_code', { code: log.code })}</span>
+          {/if}
         </div>
         <pre class="error-log-message">{log.message}</pre>
       </div>
@@ -183,9 +205,18 @@
     gap: 0.4rem;
   }
 
+  /* The time, page, source and count of a log, apart by the gap. */
   .error-log-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
     font-size: 0.8rem;
     opacity: 0.7;
+  }
+
+  /* The code of the log's report, which the person quotes: selected whole with one press. */
+  .error-log-code {
+    user-select: all;
   }
 
   .error-log-message {

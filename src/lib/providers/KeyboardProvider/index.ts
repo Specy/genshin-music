@@ -52,17 +52,26 @@ export class KeyboardProviderClass {
     window.addEventListener('keyup', this.handleEvent);
     window.addEventListener('keypress', this.handleEvent);
     try {
-      // @ts-expect-error navigator.keyboard (Keyboard API) not in Navigator type definitions
-      if ('keyboard' in navigator && navigator.keyboard?.getLayoutMap) {
-        // @ts-expect-error navigator.keyboard (Keyboard API) not in Navigator type definitions
-        navigator.keyboard.getLayoutMap().then((layoutMap) => {
-          const entries = [...layoutMap.entries()] as [string, string][];
-          if (entries.length === 0) return;
-          this.layoutMap = new Map<string, string>(entries);
-        });
+      // The Keyboard API, not in the Navigator type definitions.
+      const keyboard = (
+        navigator as Navigator & {
+          keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> };
+        }
+      ).keyboard;
+      if (keyboard?.getLayoutMap) {
+        keyboard
+          .getLayoutMap()
+          .then((layoutMap) => {
+            const entries = [...layoutMap.entries()] as [string, string][];
+            if (entries.length === 0) return;
+            this.layoutMap = new Map<string, string>(entries);
+          })
+          // Refused in a page embedded in another site's frame (SecurityError): the keys keep the
+          // names their codes give, as in a browser without the Keyboard API.
+          .catch(() => {});
       }
     } catch (e) {
-      console.error(e);
+      console.warn(e);
     }
   };
   destroy = () => {

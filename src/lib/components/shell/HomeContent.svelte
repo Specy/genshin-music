@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { feedbackEnabled } from '$lib/feedback/config';
+  import { openFeedback } from '$lib/feedback/dialog.svelte';
   // THE HOME SCREEN'S CONTENT, rendered by two wrappers: HomePage.svelte (the live one, mounted by
   // routes/+page.svelte at '/') and Home.svelte (the old floating popup, kept mounted in the root
   // layout but dormant - nothing opens it any more). Everything that differs between the two is a
@@ -20,11 +22,10 @@
   //   4. HomePage.svelte becomes unused and can be deleted, and HomeAbout.svelte (the about text
   //      under the page's first screen) with it; Home.svelte is already complete.
   import { onMount } from 'svelte';
-  import type { Snippet } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import { page } from '$app/state';
-  import { base } from '$app/paths';
   import { homeStore } from '$stores/HomeStore.svelte';
-  import { pwaStore } from '$stores/PwaStore.svelte';
+  import { pwaStore, wantsInstallGuide } from '$stores/PwaStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { hasVisitedPage } from '$stores/PageVisitStore.svelte';
@@ -38,20 +39,41 @@
   } from './appScale';
   import { appPathname } from '$lib/utils/appPathname';
   import { APP_NAME } from '$core/legacyConfig';
+  import { keepStorage, storageIsKept } from '$core/Services/Database/keepStorage';
+  import { songService } from '$core/Services/SongService';
   import { IS_BETA } from '$lib/env';
   import type { PagesVersionsKeys } from '$core/PagesVersions';
   import { game } from '$game';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import AppLink from '../AppLink.svelte';
   import AppButton from '../inputs/AppButton.svelte';
   import Row from '../layout/Row.svelte';
   import LanguageSelector from '../i18n/LanguageSelector.svelte';
   import PromotionCard from '../PromotionCard.svelte';
+  import { music, musicExpected } from '$lib/music/switch.svelte';
+  import { musicPagesBuilt } from '$lib/music/musicPagesBuilt';
+  import IconBookOpen from '~icons/fa6-solid/book-open';
   import IconMobileScreenButton from '~icons/fa6-solid/mobile-screen-button';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import IconHardDrive from '~icons/fa6-solid/hard-drive';
-  import IconCheck from '~icons/fa6-solid/check';
+  import IconHeart from '~icons/lucide/heart';
+  import IconCompactDisc from '~icons/fa6-solid/compact-disc';
+  import IconMusicPlayer from '~icons/bi/music-player-fill';
+  import IconPianoFilled from '~icons/tabler/piano-filled';
+  import IconFileMusicFilled from '~icons/tabler/file-music-filled';
+  import IconPalette from '~icons/fa6-solid/palette';
+  import IconKeyboard from '~icons/fa6-solid/keyboard';
+  import IconMessage from '~icons/fa6-solid/message';
+  import IconDownload from '~icons/fa6-solid/download';
+  import { inkScale, type Ink } from '../utility/inkFit';
+  import { FIRST_VISIT_MARK, firstVisitKeys, isFirstVisit } from './firstVisit';
+  import HomeComposerCardArt from './HomeComposerCardArt.svelte';
+  import HomePlayerCardArt from './HomePlayerCardArt.svelte';
+  import HomeLibraryCardArt from './HomeLibraryCardArt.svelte';
+  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
+  import { motionSafeThemeImage } from '$core/theme/themeImages';
+  import { REDUCED_MOTION_QUERY } from '$lib/utils/reducedMotion';
+  import { MediaQuery } from 'svelte/reactivity';
 
   let {
     // Popup only: every link closes the overlay it floats over. The page variant leaves this
@@ -74,55 +96,83 @@
     bottomControls?: Snippet;
   } = $props();
 
+  /**
+   * THE CHIPS' ICONS, SIZED BY THEIR INK (inkFit.ts), so the five that stand in one row read as one
+   * size (user, 2026-12-08): every icon's ink has the area of a square of INK_SIDE_EM, none longer
+   * than INK_LONGEST_EM. Only the pages that matter most carry one (user, 2026-12-14), and those
+   * chips come first, ahead of the plain links. Ink measured with getBBox, as fractions of the
+   * viewBox height.
+   */
+  const CHIP_GLYPHS = {
+    donate: { icon: IconHeart, ink: [0.917, 0.792], class: 'home-donate-heart' },
+    theme: { icon: IconPalette, ink: [1, 1] },
+    keybinds: { icon: IconKeyboard, ink: [1.125, 0.75] },
+    feedback: { icon: IconMessage, ink: [1, 1] },
+    install: { icon: IconDownload, ink: [1, 1] },
+  } as const satisfies Record<string, { icon: Component; ink: Ink; class?: string }>;
+  type ChipGlyph = keyof typeof CHIP_GLYPHS;
+  const INK_SIDE_EM = 1;
+  const INK_LONGEST_EM = 1.15;
+
+  function chipGlyphHeightEm(glyph: ChipGlyph): number {
+    return INK_SIDE_EM * inkScale(CHIP_GLYPHS[glyph].ink, INK_LONGEST_EM / INK_SIDE_EM);
+  }
+
   // hasVisited/isTwa/breakpoint/appScale below are local $state, not on a
   // shared store: nothing else in the app reads them (AppInit.svelte owns
   // every other piece of shared init state - homeStore's hasPersistentStorage,
   // update-check, language detection).
-  // DEFAULTS TO VISITED, i.e. to the returning user. This value is only truthful once onMount has
-  // read localStorage, so whatever it starts as is what the prerendered HTML and the first paint
-  // commit to. Two blocks below swing on it in opposite directions - the welcome card
-  // ({#if !hasVisited}) and the PromotionCard ({#if hasVisited}) - so starting at false shipped
-  // every load a tall welcome card that then vanished and a promotion card that then appeared,
-  // shoving the card grid twice. Measured on the dev server: CLS 0.074 before, 0.0005 after.
-  //
-  // Guessing wrong now costs a first-time visitor one shift, once, on the only load where they
-  // have never seen the app anyway. Guessing wrong the other way cost every returning user a
-  // shift on every load.
-  let hasVisited = $state(true);
+  // NULL UNTIL onMount HAS READ localStorage: the prerendered page cannot know who is a newcomer. It
+  // holds the welcome all the same, hidden, and app.html marks a first visit before the first paint,
+  // which shows it (firstVisit.ts; `home-welcome-undecided` below). So nothing moves for a newcomer
+  // or for anyone else: a welcome added or taken away here pushed the cards on one of the two.
+  let hasVisited = $state<boolean | null>(null);
   let isTwa = $state(false);
-  // Browsers with no install prompt to offer (every iOS browser - they are all WebKit - plus
-  // desktop Safari and Firefox) get the Install button anyway, pointing at the add-to-home-screen
-  // guide instead. Feature-detected, not UA-sniffed: Chromium exposes `onbeforeinstallprompt` on
-  // window even when the event never fires (already installed, criteria unmet), so this never
-  // shows the guide where the native prompt might still arrive. Hidden when already running
-  // installed - display-mode standalone, or iOS's own `navigator.standalone`.
+  // Browsers with no install prompt to offer get the Install button anyway, pointing at the
+  // add-to-home-screen guide instead (PwaStore's wantsInstallGuide says which).
   let showInstallGuide = $state(false);
   let breakpoint = $state(false);
   let appScale = $state(100);
+  // THE SONG LIBRARY'S CARD IS PLAIN MARKUP, prerendered in every build that can turn the music
+  // switch on (musicPagesBuilt, the same test by which /library exists at all): it is only a link,
+  // so nothing of the music part is loaded to draw it, and it is there at the first paint instead
+  // of pushing the rows under it down when the switch turns on. `musicOff` is the one load that
+  // could turn the switch on and does not - the development server without the demo chosen - and
+  // only the browser knows it (musicExpected is false on the server), so it is read at mount, after
+  // a first render that matches the prerendered HTML. A build with a service always expects the
+  // switch, so the card never goes there; only in development does it show for a moment and go.
+  let musicOff = $state(false);
+  const libraryShown = $derived(musicPagesBuilt() && (music.on || !musicOff));
 
   // page.url.pathname includes the SvelteKit base prefix on no-root builds
   // - appPathname() strips it before the route-literal comparisons below.
   // Empty when highlighting is off, so no route literal below can match.
   const currentPage = $derived(highlightCurrentPage ? appPathname(page.url.pathname) : '');
-  const cardBackground = $derived(ThemeProvider.layer('primary', 0.15, 0.2).fade(0.15).toString());
 
-  function closeWelcomeScreen() {
-    localStorage.setItem(APP_NAME + '_Visited', JSON.stringify(true));
+  // The cards draw the theme's backgrounds, so they show the Snow theme's still under reduced
+  // motion, as the page behind them does.
+  const reducedMotion = new MediaQuery(REDUCED_MOTION_QUERY);
+  const composerCardImage = $derived(
+    motionSafeThemeImage(ThemeProvider.getOther('backgroundImageComposer'), reducedMotion.current)
+  );
+  const playerCardImage = $derived(
+    motionSafeThemeImage(ThemeProvider.getOther('backgroundImageMain'), reducedMotion.current)
+  );
+
+  function continueFromWelcome() {
+    const keys = firstVisitKeys(APP_NAME);
+    localStorage.setItem(keys.visited, 'true');
+    localStorage.setItem(keys.notice, 'true');
+    document.documentElement.removeAttribute(FIRST_VISIT_MARK);
     hasVisited = true;
+    // Asked here, on the person's click, and on every save (keepStorage.ts); never at start.
+    void askForStorage();
   }
 
   async function askForStorage() {
-    try {
-      if (navigator.storage && navigator.storage.persist) {
-        if (await navigator.storage.persist()) {
-          logger.success(t('logs:storage_persisted'), 5000);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-      logger.error(t('logs:storage_persisted_error'), 5000);
-    }
-    closeWelcomeScreen();
+    if (await storageIsKept()) return;
+    const hasSongs = async () => (await songService.getSongInfos()).length > 0;
+    if (await keepStorage(hasSongs)) logger.success(t('toast:storage_persisted'));
   }
 
   async function handleSpecyClick(e: MouseEvent) {
@@ -145,16 +195,11 @@
   }
 
   onMount(() => {
-    const storedHasVisited = localStorage.getItem(APP_NAME + '_Visited');
-    hasVisited = storedHasVisited === 'true';
-
+    hasVisited = !isFirstVisit(localStorage, APP_NAME);
     isTwa = isTWA();
-    showInstallGuide =
-      !isTwa &&
-      !('onbeforeinstallprompt' in window) &&
-      !window.matchMedia('(display-mode: standalone)').matches &&
-      !(navigator as Navigator & { standalone?: boolean }).standalone;
+    showInstallGuide = wantsInstallGuide();
     appScale = readStoredAppScale();
+    musicOff = !musicExpected();
 
     breakpoint = window.innerWidth > 1000;
   });
@@ -165,18 +210,39 @@
   });
 </script>
 
-{#snippet middleSizePage(href: string, isCurrent: boolean, label: string, icon: Snippet)}
+{#snippet middleSizePage(
+  pageKey: PagesVersionsKeys,
+  href: string,
+  isCurrent: boolean,
+  label: string,
+  icon: Snippet
+)}
+  {@const visited = hasVisitedPage(pageKey)}
   <AppLink
     {href}
     onclick={onNavigate}
-    class={['middle-size-page', 'row', isCurrent && 'current-page']}
+    class={[
+      'middle-size-page',
+      'glass-fill',
+      'bevel',
+      'row',
+      !visited && 'non-visited',
+      isCurrent && 'current-page',
+    ]}
+    style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
   >
     {@render icon()}
-    <span class="row-centered" style="font-size:1rem">{label}</span>
+    <span class="middle-size-page-label">{label}</span>
   </AppLink>
 {/snippet}
 
-{#snippet pageRedirect(pageKey: PagesVersionsKeys, href: string, isCurrent: boolean, label: string)}
+{#snippet pageRedirect(
+  pageKey: PagesVersionsKeys,
+  href: string,
+  isCurrent: boolean,
+  label: string,
+  glyph?: ChipGlyph
+)}
   {@const visited = hasVisitedPage(pageKey)}
   <AppLink
     {href}
@@ -184,8 +250,20 @@
     class={[!visited && 'non-visited', isCurrent && 'current-page']}
     style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
   >
+    {#if glyph}{@render chipIcon(glyph)}{/if}
     {label}
   </AppLink>
+{/snippet}
+
+<!-- A chip's leading icon at its ink size (CHIP_GLYPHS); `width: auto` keeps the viewBox's own
+     proportions over the em width iconify gives it. -->
+{#snippet chipIcon(glyph: ChipGlyph)}
+  {@const Glyph = CHIP_GLYPHS[glyph]}
+  <Glyph.icon
+    class={'class' in Glyph ? Glyph.class : undefined}
+    aria-hidden="true"
+    style="height:{chipGlyphHeightEm(glyph).toFixed(3)}em;width:auto"
+  />
 {/snippet}
 
 {#snippet vsrgComposerIcon()}
@@ -244,35 +322,13 @@
   </svg>
 {/snippet}
 
-{#snippet mdOutlinePianoIcon()}
-  <svg
-    class="middle-size-page-icon"
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 24 24"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path fill="none" d="M0 0h24v24H0z" /><path
-      d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 11.5h.25V19h-4.5v-4.5H10c.55 0 1-.45 1-1V5h2v8.5c0 .55.45 1 1 1zM5 5h2v8.5c0 .55.45 1 1 1h.25V19H5V5zm14 14h-3.25v-4.5H16c.55 0 1-.45 1-1V5h2v14z"
-    /></svg
-  >
+<!-- Sized like the inline icons above: 1em of the icon's font size, not iconify's 1.2em. -->
+{#snippet zenKeyboardIcon()}
+  <IconPianoFilled class="middle-size-page-icon" width="1em" height="1em" />
 {/snippet}
 
-{#snippet faDownloadIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M216 0h80c13.3 0 24 10.7 24 24v168h87.7c17.8 0 26.7 21.5 14.1 34.1L269.7 378.3c-7.5 7.5-19.8 7.5-27.3 0L90.1 226.1c-12.6-12.6-3.7-34.1 14.1-34.1H192V24c0-13.3 10.7-24 24-24zm296 376v112c0 13.3-10.7 24-24 24H24c-13.3 0-24-10.7-24-24V376c0-13.3 10.7-24 24-24h146.7l49 49c20.1 20.1 52.5 20.1 72.6 0l49-49H488c13.3 0 24 10.7 24 24zm-124 88c0-11-9-20-20-20s-20 9-20 20 9 20 20 20 20-9 20-20zm64 0c0-11-9-20-20-20s-20 9-20 20 9 20 20 20 20-9 20-20z"
-    /></svg
-  >
+{#snippet sheetVisualizerIcon()}
+  <IconFileMusicFilled class="middle-size-page-icon" width="1em" height="1em" />
 {/snippet}
 
 {#snippet faMinusIcon()}
@@ -305,38 +361,8 @@
   >
 {/snippet}
 
-{#snippet faCompactDiscIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 496 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M248 8C111 8 0 119 0 256s111 248 248 248 248-111 248-248S385 8 248 8zM88 256H56c0-105.9 86.1-192 192-192v32c-88.2 0-160 71.8-160 160zm160 96c-53 0-96-43-96-96s43-96 96-96 96 43 96 96-43 96-96 96zm0-128c-17.7 0-32 14.3-32 32s14.3 32 32 32 32-14.3 32-32-14.3-32-32-32z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet bsMusicPlayerFillIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 16 16"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path d="M8 12a1 1 0 1 0 0-2 1 1 0 0 0 0 2" /><path
-      d="M4 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zm1 2h6a1 1 0 0 1 1 1v2.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1m3 12a3 3 0 1 1 0-6 3 3 0 0 1 0 6"
-    /></svg
-  >
-{/snippet}
-
 <div class="home-padded column">
-  {#if alwaysShowTitle || breakpoint || !hasVisited}
+  {#if alwaysShowTitle || breakpoint || hasVisited === false}
     <div class="home-top">
       <h1 class="home-title">
         {game.meta.title}
@@ -348,7 +374,7 @@
   {/if}
 
   {#if !hasVisited}
-    <section class="home-welcome">
+    <section class={['home-welcome', hasVisited === null && 'home-welcome-undecided']}>
       <ul class="home-welcome-list">
         {#if !isTwa}
           <li class="home-welcome-item home-welcome-item-info">
@@ -373,7 +399,8 @@
           </div>
         </li>
         <!-- hasPersistentStorage is still seeded by AppInit.svelte - it is a browser-capability
-             probe, not part of the auto-open wiring that block lost. -->
+             probe, not part of the auto-open wiring that block lost. True until it has looked, as it
+             is in every current browser, so that the line is there from the first paint. -->
         {#if homeStore.state.hasPersistentStorage}
           <li class="home-welcome-item home-welcome-item-warning">
             <IconHardDrive class="home-welcome-icon" />
@@ -396,16 +423,11 @@
             {t('home:no_affiliation', { company_name: game.display.company.name })}
           </p>
         </div>
-        <button
-          class="home-accept-storage"
-          onclick={() => {
-            closeWelcomeScreen();
-            askForStorage();
-          }}
-        >
-          <IconCheck />
-          {t('common:confirm')}
-        </button>
+        <div class="home-welcome-actions">
+          <button type="button" class="home-welcome-button" onclick={continueFromWelcome}>
+            {t('common:continue')}
+          </button>
+        </div>
       </div>
     </section>
   {/if}
@@ -417,26 +439,26 @@
       class={[
         !hasVisitedPage('composer') && 'non-visited',
         'home-content-element',
+        'glass-fill',
+        'bevel',
         currentPage === '/composer' && 'current-page',
       ]}
       href="/composer"
       style={hasVisitedPage('composer') ? undefined : `--new-text:"${t('common:new')}!"`}
       onclick={onNavigate}
     >
-      <div
-        class="home-content-background"
-        style="background-image:url('{base}/manifestData/composer.webp')"
-      ></div>
-      <div class="home-content-main" style="background-color:{cardBackground}">
-        <h2 class="home-content-title">
-          {@render faCompactDiscIcon()}
-          {t('home:composer_name')}
-        </h2>
+      <div class="home-content-background">
+        <HomeComposerCardArt backgroundImage={composerCardImage} />
+      </div>
+      <div class="home-content-main">
+        <div class="home-content-head">
+          <h2 class="home-content-title">
+            <IconCompactDisc class="home-content-title-icon" />{t('home:composer_name')}
+          </h2>
+          <span class="home-open bevel bevel-accent">{t('common:open').toUpperCase()}</span>
+        </div>
         <div class="home-content-text">
           {t('home:composer_description')}
-        </div>
-        <div class="home-content-open">
-          <button>{t('common:open').toUpperCase()}</button>
         </div>
       </div>
     </AppLink>
@@ -445,70 +467,114 @@
       class={[
         !hasVisitedPage('player') && 'non-visited',
         'home-content-element',
+        'glass-fill',
+        'bevel',
         currentPage === '/player' && 'current-page',
       ]}
       href="/player"
       style={hasVisitedPage('player') ? undefined : `--new-text:"${t('common:new')}!"`}
       onclick={onNavigate}
     >
-      <div
-        class="home-content-background"
-        style="background-image:url('{base}/manifestData/player.webp')"
-      ></div>
-      <div class="home-content-main" style="background-color:{cardBackground}">
-        <h2 class="home-content-title">
-          {@render bsMusicPlayerFillIcon()}
-          {t('home:player_name')}
-        </h2>
+      <div class="home-content-background">
+        <HomePlayerCardArt backgroundImage={playerCardImage} />
+      </div>
+      <div class="home-content-main">
+        <div class="home-content-head">
+          <h2 class="home-content-title">
+            <IconMusicPlayer class="home-content-title-icon" />{t('home:player_name')}
+          </h2>
+          <span class="home-open bevel bevel-accent">{t('common:open').toUpperCase()}</span>
+        </div>
         <div class="home-content-text">
           {t('home:player_description')}
-        </div>
-        <div class="home-content-open">
-          <button>{t('common:open').toUpperCase()}</button>
         </div>
       </div>
     </AppLink>
   </div>
-  <div class="row space-around middle-size-pages-wrapper">
+  <!-- The Song Library's card (the owner's choice 1), wide and short under the two big ones, with
+       the "New!" mark until the library is first opened: see `libraryShown` for when it is here. -->
+  {#if libraryShown}
+    {@const visited = hasVisitedPage('library')}
+    <AppLink
+      class={['library-home-card', 'glass-fill', 'bevel', !visited && 'non-visited']}
+      href="/library"
+      style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
+      onclick={onNavigate}
+    >
+      <div class="library-home-art">
+        <HomeLibraryCardArt />
+      </div>
+      <IconBookOpen class="library-home-icon" />
+      <span class="library-home-text">
+        <span class="library-home-title">{t('library:title')}</span>
+        <span class="library-home-description">{t('library:home_text')}</span>
+      </span>
+      <span class="home-open bevel bevel-accent">{t('common:open').toUpperCase()}</span>
+    </AppLink>
+  {/if}
+  <div class="middle-size-pages-wrapper">
     {@render middleSizePage(
+      'zenKeyboard',
+      '/zen-keyboard',
+      currentPage === '/zen-keyboard',
+      t('home:zen_keyboard_name'),
+      zenKeyboardIcon
+    )}
+    {@render middleSizePage(
+      'sheetVisualizer',
+      '/sheet-visualizer',
+      currentPage === '/sheet-visualizer',
+      t('home:sheet_visualizer_name'),
+      sheetVisualizerIcon
+    )}
+    {@render middleSizePage(
+      'vsrgComposer',
       '/vsrg-composer',
       currentPage === '/vsrg-composer',
       t('home:vsrg_composer_name'),
       vsrgComposerIcon
     )}
     {@render middleSizePage(
+      'vsrgPlayer',
       '/vsrg-player',
       currentPage === '/vsrg-player',
       t('home:vsrg_player_name'),
       vsrgIcon
     )}
-    {@render middleSizePage(
-      '/zen-keyboard',
-      currentPage === '/zen-keyboard',
-      t('home:zen_keyboard_name'),
-      mdOutlinePianoIcon
-    )}
   </div>
   <div class="home-separator"></div>
   <div class="page-redirect-wrapper">
     {#if !isTwa}
-      {@render pageRedirect('donate', '/donate', currentPage === '/donate', t('common:donate'))}
+      {@render pageRedirect(
+        'donate',
+        '/donate',
+        currentPage === '/donate',
+        t('common:donate'),
+        'donate'
+      )}
     {/if}
-
     {@render pageRedirect(
-      'sheetVisualizer',
-      '/sheet-visualizer',
-      currentPage === '/sheet-visualizer',
-      t('home:sheet_visualizer_name')
+      'theme',
+      '/theme',
+      currentPage === '/theme',
+      t('home:themes_name'),
+      'theme'
     )}
-    {@render pageRedirect('theme', '/theme', currentPage === '/theme', t('home:themes_name'))}
     {@render pageRedirect(
       'keybinds',
       '/keybinds',
       currentPage === '/keybinds',
-      t('home:keybinds_or_midi_name')
+      t('home:keybinds_or_midi_name'),
+      'keybinds'
     )}
+    {#if feedbackEnabled}
+      <AppButton onclick={(event) => openFeedback(event)}>
+        {@render chipIcon('feedback')}
+        {t('feedback:open')}
+      </AppButton>
+    {/if}
 
+    <!-- The plain links, after every chip with an icon. -->
     {@render pageRedirect('backup', '/backup', currentPage === '/backup', t('home:backup_name'))}
     {@render pageRedirect(
       'changelog',
@@ -522,22 +588,21 @@
       currentPage.startsWith('/blog'),
       t('home:blog_and_guides_name')
     )}
-
     <a href="https://specy.app" target="_blank" onclick={handleSpecyClick}>
       {t('home:other_apps_name')}
     </a>
     {#if pwaStore.state.installEvent}
-      <AppButton onclick={pwaStore.install} cssVar="accent">
-        {@render faDownloadIcon()}
+      <AppButton onclick={pwaStore.install} cssVar="accent" class="home-chip-accent">
+        {@render chipIcon('install')}
         {t('home:install_app')}
       </AppButton>
     {:else if showInstallGuide}
       <AppLink
         href="/blog/posts/add-to-home-screen"
         onclick={onNavigate}
-        style="background-color:var(--accent);color:var(--accent-text)"
+        class="home-chip-accent bevel-accent"
       >
-        {@render faDownloadIcon()}
+        {@render chipIcon('install')}
         {t('home:install_app')}
       </AppLink>
     {/if}
@@ -565,9 +630,14 @@
   <span class="home-rights">
     {t('home:rights', { company_name: game.display.company.shortName })}
   </span>
-  <Row gap="0.5rem">
+  <Row gap="0.5rem" align="center">
     {@render bottomControls?.()}
-    <LanguageSelector />
+    {#if hasVisited}
+      <AppLink href="/privacy" onclick={onNavigate} class="home-privacy-link">
+        {t('common:privacy')}
+      </AppLink>
+    {/if}
+    <LanguageSelector align="end" />
   </Row>
 </div>
 {#if IS_BETA}
@@ -605,9 +675,12 @@
      `.middle-size-page` and `.middle-size-page:hover` deliberately stayed in App.css - see the
      note next to them there.
      ================================================================================== */
+  /* THE COLUMN: centred, at most 48rem wide (the width it always had, which the App's text sizes
+     are made for), sized so the whole page fits a 844 x 390 landscape phone without scrolling. */
   .home-padded {
-    padding: 0.6rem;
+    width: 100%;
     max-width: 48rem;
+    padding: 0.6rem 0 0.4rem;
     margin: 0 auto;
   }
 
@@ -623,29 +696,102 @@
     font-size: 0.8rem;
   }
 
+  /* THE TWO TOOL CARDS, side by side. Outside, each is a secondary button in glass (App.css's
+     `.glass-fill` and `.bevel`, in the markup); inside, a screenshot of the tool fills it, anchored at
+     its bottom so the keyboard shows. The caption fades into the card's colour above its first
+     line, even when a longer translation moves that line up into the picture. */
   .home-content {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr;
-    gap: 1rem;
-    justify-items: center;
+    gap: 0.625rem;
     width: 100%;
   }
 
   :global(.home-content-element) {
+    display: block;
     width: 100%;
-    min-height: 10rem;
+    /* the heights the cards always had: 10rem, 8.5rem on the phone tier (below) */
+    height: 10rem;
     color: var(--primary-text);
-    border-radius: 0.5rem;
+    border-radius: var(--control-radius);
     position: relative;
-    transition: all 0.15s ease-out;
-
+    text-decoration: none;
     cursor: pointer;
   }
 
-  :global(.home-content-element:hover) {
-    transform: scale(1.02);
-    filter: brightness(1.1);
+  @media only screen and (max-width: 920px) {
+    :global(.home-content-element) {
+      height: 8.5rem;
+    }
+  }
+
+  @media (hover: hover) {
+    :global(.home-content-element:hover) {
+      filter: brightness(1.08);
+    }
+  }
+
+  /* The picture is cropped from its top so the keyboard at the bottom of the screenshot shows. */
+  .home-content-background {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-size: cover;
+    background-position: bottom center;
+    background-repeat: no-repeat;
+  }
+
+  .home-content-main {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1.5rem 0.75rem 0.75rem;
+    border-radius: 0 0 var(--control-radius) var(--control-radius);
+    background: linear-gradient(transparent, var(--primary-caption-fill) 1.5rem);
+  }
+
+  .home-content-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .home-content-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    min-width: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+  }
+
+  .home-content-title :global(.home-content-title-icon) {
+    flex-shrink: 0;
+    font-size: 1.1rem;
+  }
+
+  .home-content-text {
+    font-size: 0.8rem;
+    line-height: 1rem;
+  }
+
+  /* OPEN: a small primary button, drawn rather than nested (a button inside the card's link is not
+     valid markup, and the whole card is what is pressed). */
+  .home-open {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    padding: 0.4rem 1.5rem;
+    border-radius: var(--control-radius-small);
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
   }
 
   .home-welcome {
@@ -661,6 +807,11 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+  }
+
+  /* Before the App has started, app.html's mark says whether this is a first visit. */
+  :global(html:not([data-first-visit])) .home-welcome-undecided {
+    display: none;
   }
 
   .home-welcome-list {
@@ -739,97 +890,35 @@
     color: inherit;
   }
 
-  .home-accept-storage {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin-left: auto;
-    border: none;
+  .home-bottom :global(.home-privacy-link) {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  .home-welcome-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-inline-start: auto;
+  }
+
+  .home-welcome-button {
+    min-height: 2rem;
     padding: 0.3rem 0.9rem;
+    border: 1px solid var(--accent);
     border-radius: 0.3rem;
     background-color: var(--accent);
     color: var(--accent-text);
     font-size: 0.85rem;
+    overflow-wrap: anywhere;
     cursor: pointer;
-    transition:
-      filter 0.15s,
-      transform 0.12s;
   }
 
   @media (hover: hover) {
-    .home-accept-storage:hover {
+    .home-welcome-button:hover {
       filter: brightness(1.1);
     }
-  }
-
-  .home-accept-storage:active {
-    transform: scale(0.97);
-  }
-
-  .home-content-main {
-    padding: 0.5rem;
-    display: flex;
-    position: absolute;
-    flex-direction: column;
-    align-items: center;
-    border-radius: 0.5rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-    width: 100%;
-    height: 100%;
-    transition: all 0.2s ease-out;
-  }
-
-  :global(.home-content-element:active) {
-    transform: scale(0.97);
-    transition: all 0.1s ease-out;
-  }
-
-  /* BOTH HALVES GLOBAL, not `:global(.home-content-element) > .home-content-main`: the direct
-     parent of `.home-content-main` in this file's markup is the <AppLink> COMPONENT, and Svelte
-     cannot follow a child combinator across that boundary - it prunes the rule as unused. */
-  :global(.home-content-element > .home-content-main) {
-    background-color: rgba(53, 58, 70, 0.9);
-  }
-
-  .home-content-background {
-    position: absolute;
-    height: 100%;
-    border-radius: 0.5rem;
-    width: 100%;
-    background-size: cover;
-    overflow: hidden;
-  }
-
-  .home-content-title {
-    margin: 0;
-    font-size: inherit;
-    font-weight: inherit;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-bottom: solid 1px var(--secondary);
-    width: 94%;
-    padding-bottom: 0.3rem;
-    font-size: 1.2rem;
-  }
-
-  .home-content-title svg {
-    margin-right: 0.5rem;
-  }
-
-  .home-content-text {
-    font-size: 0.8rem;
-    margin-top: 0.25rem;
-    padding: 0.25rem;
-    text-align: center;
-    line-height: 1rem;
-  }
-
-  .home-content-open {
-    display: flex;
-    justify-content: center;
-    margin-top: auto;
   }
 
   /* Was one rule with `.home-dont-show-again *`; that half moved to Home.svelte, which owns the
@@ -838,6 +927,7 @@
     white-space: nowrap;
   }
 
+  /* The "Beta" corner ribbon, on the accent. */
   .top-right-home-label {
     background-color: var(--accent);
     color: var(--accent-text);
@@ -850,49 +940,114 @@
     padding: 0rem 3rem;
     height: 4rem;
     font-size: 1.5rem;
+    font-weight: 700;
     right: 0;
     /*kinda hacky way to make this but eh */
     transform: rotate(45deg) translate(20%, -70%);
   }
 
-  :global(.home-app-scaling button) {
-    margin-left: 0.2rem;
-    min-width: unset;
-    padding: 0rem;
-    width: 1.5rem;
-    font-size: 0.6rem;
-    font-weight: bold;
-    height: 1.5rem;
+  :global(.home-app-scaling) {
+    gap: 0.25rem;
   }
 
+  :global(.home-app-scaling button) {
+    min-width: unset;
+    min-height: unset;
+    padding: 0rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--control-radius-small);
+    font-size: 0.6rem;
+    font-weight: bold;
+  }
+
+  /* THE LINKS: a wrapping row of secondary chips - App.css's button look at a chip's size. */
   .page-redirect-wrapper {
-    margin-top: 0.8rem;
     display: flex;
     flex-wrap: wrap;
+    gap: 0.375rem;
     width: 100%;
   }
 
   .page-redirect-wrapper :global(a),
   .page-redirect-wrapper :global(button) {
-    background-color: var(--primary);
-    margin: 0.2rem;
-    color: var(--primary-text);
-    border-radius: 0.5rem;
-    border: none;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: unset;
+    min-height: unset;
+    margin: 0;
     padding: 0.4rem 1rem;
+    border: none;
+    border-radius: var(--control-radius-small);
+    background-color: transparent;
+    color: var(--primary-text);
     font-size: 0.9rem;
+    font-weight: 700;
     cursor: pointer;
-    transition: all 0.1s linear;
+    box-shadow: var(--bevel);
+  }
+
+  /* THE GLASS IS DRAWN BY `::before`, BEHIND THE CHIP, and not by the chip itself: a
+     backdrop-filter makes its element a stacking context, and a "New!" pill (`.non-visited::after`
+     below) inside one is drawn under the next chip, which overlaps the corner it sits on. With the
+     filter on a pseudo-element the chip stays out of the stacking order and every pill is above
+     every chip. The fill and blur are App.css's `--glass-fill` and `--glass-filter`. */
+  .page-redirect-wrapper :global(a)::before,
+  .page-redirect-wrapper :global(button)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: var(--glass-fill);
+    -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+    backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+  }
+
+  /* A chip with a leading icon (CHIP_GLYPHS): the space left of the icon is the space above it, as
+     App.css's LEADING ICON RULE has it, and 0.125rem more (user's call: exactly equal read as a
+     touch tight at a chip's size). The chip is its line plus 0.4rem above and below, so the space
+     above an icon of 1.2em is 0.4rem plus half of what the line is taller than the icon. The icons
+     are sized by ink and differ a little in height; the padding is one value for all of them, so
+     the chips' labels start alike. */
+  .page-redirect-wrapper :global(a:has(> svg:first-child)),
+  .page-redirect-wrapper :global(button:has(> svg:first-child)) {
+    padding-left: calc(0.525rem + (1lh - 1.2em) / 2);
+  }
+
+  /* specy.app's donate heart colour (its BeatingHeart's fill). Lucide's heart, filled in: its
+     outline drawn and filled in the one colour gives round lobes on both sides, as specy.app's
+     heart has. Font Awesome's solid heart runs straight down its two sides, which at a chip's size
+     snaps to a pixel column and reads as the heart cut off at the edge. */
+  .page-redirect-wrapper :global(.home-donate-heart) {
+    flex-shrink: 0;
+    color: rgb(214 48 79);
+  }
+
+  .page-redirect-wrapper :global(.home-donate-heart path) {
+    fill: currentColor;
+  }
+
+  /* Install App, the one primary chip: solid on the accent, its download icon leading. */
+  .page-redirect-wrapper :global(.home-chip-accent) {
+    background-color: var(--accent);
+    color: var(--accent-text);
+    box-shadow: var(--bevel-accent);
+  }
+
+  .page-redirect-wrapper :global(.home-chip-accent)::before {
+    display: none;
   }
 
   /* Pointer-only (see App.css's `.app-button:hover`), and this one had to be guarded HERE: Svelte
-     scopes the wrapper half of the selector, so it lands at (0,3,1) and out-specifies the (0,2,0)
-     `.app-button:hover` guarded upstream - the Install button in the markup above is an AppButton,
-     so the upstream guard never reached it. Two controls in this wrapper survive their own tap and would
-     have kept the brightness afterwards: Install stays mounted when the native prompt is DISMISSED
+     scopes the wrapper half of the selector, so it out-specifies the `.app-button:hover` guarded
+     upstream - the Install button in the markup above is an AppButton, so the upstream guard never
+     reached it. Two controls in this wrapper survive their own tap and would have kept the
+     brightness afterwards: Install stays mounted when the native prompt is DISMISSED
      (PwaStore.install only clears `installEvent` on `accepted`), and the specy.app link
-     preventDefaults itself to raise a confirm instead of navigating. The rest are AppLinks that
-     navigate away and unmount, which is why only those two ever showed it. */
+     preventDefaults itself to raise a confirm instead of navigating. */
   @media (hover: hover) {
     .page-redirect-wrapper :global(a:hover),
     .page-redirect-wrapper :global(button:hover) {
@@ -900,30 +1055,192 @@
     }
   }
 
-  .middle-size-pages-wrapper {
-    margin-top: 1rem;
-    gap: 1rem;
+  /* THE SONG LIBRARY ROW, under the two cards: the same glass button outside (`.glass-fill` and
+     `.bevel` in the markup), the book, and OPEN at its end. */
+  :global(.library-home-card) {
+    display: flex;
+    align-items: center;
+    gap: 0.6875rem;
+    width: 100%;
+    min-height: 3.6rem;
+    margin-top: 0.625rem;
+    padding: 0.5rem 0.8rem;
+    border-radius: var(--control-radius);
+    color: var(--primary-text);
+    text-decoration: none;
+    /* For the shelf behind it: its own stacking context, so the art's z-index -1 is above the
+       card's fill and below the text. */
+    position: relative;
+    isolation: isolate;
   }
 
-  .middle-size-page-icon {
+  /* The shelf of song cards, faint, faded out linearly from the right towards the text. */
+  .library-home-art {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    opacity: 0.15;
+    pointer-events: none;
+    mask-image: linear-gradient(to right, transparent 20%, black 85%);
+  }
+
+  @media (hover: hover) {
+    :global(.library-home-card:hover) {
+      filter: brightness(1.08);
+    }
+  }
+
+  :global(.library-home-card) :global(.library-home-icon) {
+    flex-shrink: 0;
+    font-size: 1.4rem;
+  }
+
+  .library-home-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .library-home-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+
+  .library-home-description {
+    font-size: 0.8rem;
+    opacity: 0.8;
+  }
+
+  /* The library row's OPEN, a little narrower than the cards' as it always was. */
+  :global(.library-home-card) .home-open {
+    padding: 0.4rem 1.2rem;
+  }
+
+  /* On a phone in portrait, laid out as the Composer and Player cards are: the book, the title and
+     OPEN on one line, and the description under them across the card's whole width. */
+  @media only screen and (max-width: 920px) and (orientation: portrait) {
+    :global(.library-home-card) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
+      align-items: center;
+      column-gap: 0.5rem;
+      row-gap: 0.25rem;
+      padding-top: 0.5rem;
+      padding-bottom: 0.6rem;
+    }
+
+    :global(.library-home-card) :global(.library-home-icon) {
+      grid-column: 1;
+      grid-row: 1;
+      font-size: 1.1rem;
+    }
+
+    .library-home-text {
+      display: contents;
+    }
+
+    .library-home-title {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .library-home-description {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      line-height: 1rem;
+    }
+
+    :global(.library-home-card) .home-open {
+      grid-column: 3;
+      grid-row: 1;
+      padding: 0.4rem 1.5rem;
+    }
+  }
+
+  /* THE OTHER TOOLS: four equal glass buttons in two rows of two, the icon leading, the label
+     left-aligned. Four in one row cut "VSRG Composer" and "Sheet Visualizer" short: the column is
+     at most 48rem, and on a phone held sideways less than that. */
+  .middle-size-pages-wrapper {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+    margin-top: 0.625rem;
+  }
+
+  .middle-size-pages-wrapper :global(.middle-size-page) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: unset;
+    /* as much room left of the icon as above it */
+    padding: 0.6rem 1rem 0.6rem 0.6rem;
+    border-radius: var(--control-radius);
+  }
+
+  @media (hover: hover) {
+    .middle-size-pages-wrapper :global(.middle-size-page:hover) {
+      filter: brightness(1.08);
+    }
+  }
+
+  /* THE PRESS, ONE FOR EVERY BUTTON ON THE PAGE: the two cards, the Song Library row, the four
+     tools and the link chips under them all shrink by the same amount and light up by the same
+     amount while held, so a press reads the same whichever one you touch. The light-up is the
+     colour change touch gets (it has no hover); on a pointer it goes past the hover's 1.08 so the
+     press still shows. Kept after every hover rule above: same specificity, so the later one
+     wins. Reduced motion keeps the colour and drops the shrink. */
+  :global(.home-content-element),
+  :global(.library-home-card),
+  .middle-size-pages-wrapper :global(.middle-size-page),
+  .page-redirect-wrapper :global(a),
+  .page-redirect-wrapper :global(button) {
+    transition:
+      transform 0.15s ease-out,
+      filter 0.15s ease-out;
+  }
+
+  :global(.home-content-element:active),
+  :global(.library-home-card:active),
+  .middle-size-pages-wrapper :global(.middle-size-page:active),
+  .page-redirect-wrapper :global(a:active),
+  .page-redirect-wrapper :global(button:active) {
+    transform: scale(0.96);
+    filter: brightness(1.15);
+    transition-duration: 0.08s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.home-content-element:active),
+    :global(.library-home-card:active),
+    .middle-size-pages-wrapper :global(.middle-size-page:active),
+    .page-redirect-wrapper :global(a:active),
+    .page-redirect-wrapper :global(button:active) {
+      transform: none;
+    }
+  }
+
+  .middle-size-pages-wrapper :global(.middle-size-page-icon) {
+    flex-shrink: 0;
     color: var(--primary-text);
     font-size: 1.6rem;
+  }
+
+  .middle-size-page-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1rem;
+    font-weight: 700;
   }
 
   :global(.current-page) {
     /* Could be added */
     outline: var(--accent) solid 2px;
     filter: none;
-  }
-
-  .home-content-open button {
-    padding: 0.4rem 1.5rem;
-    background-color: var(--accent);
-    color: var(--accent-text);
-    border-radius: 0.5rem;
-    font-size: 0.8rem;
-    border: none;
-    cursor: pointer;
   }
 
   .home-top {
@@ -935,9 +1252,7 @@
      and its one-line description - while everything under it is navigation, so on a window too short
      to hold both (a phone held in landscape is ~390px tall) the cards win. Height, not width or
      orientation: the same 2.5rem of title is the problem on a short landscape phone and on a desktop
-     window dragged flat, and neither of the other two axes tells those apart. HomeContent renders
-     this block whenever the page variant asks for it (`alwaysShowTitle`), so the room has to be
-     bought back here. */
+     window dragged flat. */
   @media (max-height: 460px) {
     .home-top {
       display: none;
@@ -953,99 +1268,49 @@
 
   .home-top-text {
     font-size: 0.8rem;
-    color: #b0ada8;
+    /* The page's text, faded: a fixed grey vanished on a light theme's background. */
+    color: color-mix(in srgb, currentColor 72%, transparent);
   }
 
   .home-separator {
-    border-top: 1px solid var(--secondary);
-    margin-top: 1rem;
-    font-size: 1.1rem;
+    border-top: 1px solid color-mix(in srgb, var(--background-text) 16%, transparent);
+    margin: 0.625rem 0;
     width: 100%;
   }
 
-  /* pageVisit "new" badge. Old: src/components/shared/PageVisit/pageVisit.module.scss. Consumed
-     by this file's nav cards via hasVisitedPage() (PageVisitStore.svelte.ts, ported ahead of
-     this task - see that file's own comment deferring this exact badge CSS/markup to Task 8). */
-  :global(.non-visited) {
-    position: relative;
-  }
+  /* The "New!" marker on a card, the library row, a tool or a chip is App.css's `.non-visited`. */
 
-  :global(.non-visited)::after {
-    content: var(--new-text);
-    position: absolute;
-    top: 0;
-    transform: rotate(45deg) translate(20%, -80%);
-    right: 0;
-    background-color: var(--accent);
-    color: var(--accent-text);
-    font-size: 0.7rem;
-    z-index: 4;
-    border-radius: 0.2rem;
-    padding: 0.1rem 0.3rem;
-  }
-
-  /* Home.css's own mobile block. It has to stay AFTER every base rule above and BEFORE the
-     portrait block below - that is the order it had in App.css, and `.home-content`'s `gap` is
-     set by both, so a portrait phone narrower than 920px depends on the portrait one landing
-     last. `.home-dont-show-again` shared the font-size rule here; that half is gone, because
-     Home.svelte's own scoped `.home-dont-show-again` already out-specifies it. */
+  /* The phone tier's sizes and the chips' padding, as they were. */
   @media only screen and (max-width: 920px) {
-    .home-padded {
-      padding: 0.6rem 0.6rem 0.2rem 3.6rem;
+    .page-redirect-wrapper :global(a),
+    .page-redirect-wrapper :global(button) {
+      padding: 0.4rem 0.7rem;
     }
 
     :global(.home-app-scaling) {
       font-size: 0.8rem;
     }
 
-    .home-separator {
-      margin-top: 0.6rem;
-    }
-
-    :global(.home-content-element) {
-      min-height: 8.5rem;
-    }
-
     .home-content-title {
       font-size: 1.1rem;
-    }
-
-    .page-redirect-wrapper {
-      margin-top: 0.4rem;
-    }
-
-    .middle-size-pages-wrapper {
-      margin-top: 0.8rem;
-      gap: 0.8rem;
-    }
-
-    .home-content {
-      gap: 0.8rem;
-    }
-
-    .home-top {
-      margin: 1rem 0;
     }
 
     .home-bottom {
       font-size: 0.6rem;
     }
-
-    .page-redirect-wrapper :global(a),
-    .page-redirect-wrapper :global(button) {
-      padding: 0.4rem 0.7rem;
-    }
   }
 
-  /* The orientation half of the old rotate-screen media block in App.css - only the two home
-     rules came along, `.rotate-screen` itself is still there. */
+  /* PORTRAIT: the two cards and the four tools stack (HomePage.svelte makes the same call for the
+     grid). */
   @media screen and (orientation: portrait) {
-    .home-content,
     .middle-size-pages-wrapper {
+      grid-template-columns: 1fr;
       gap: 0.5rem;
-    }
-    .middle-size-pages-wrapper {
       margin-top: 0.5rem;
+    }
+
+    .home-content {
+      gap: 0.5rem;
     }
   }
 </style>

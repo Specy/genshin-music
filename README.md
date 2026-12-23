@@ -1,4 +1,4 @@
-# Welcome to Genshin music and Sky music nightly
+# Nightchime: Genshin Music Nightly & Sky Music Nightly
 
 This repository holds the code of the two music apps for Genshin and Sky Cotl, you can see the published apps at [specy.app](https://specy.app)
 
@@ -32,26 +32,32 @@ Every page follows the theme you pick, the zen keyboard here uses that same "Sky
 
 # Looking for help in translation
 
-I'm looking for people who could help me translate the app to other languages, if you are interested, [look at the translation discussion here](https://github.com/Specy/genshin-music/discussions/52)
+I'm looking for people who could help me translate the app to other languages, if you are interested, [look at the translation discussion here](https://github.com/Specy/nightchime/discussions/52)
 
 # How to run in dev mode
 
 You need Node.js >= 20.19 installed on your computer, you can get it [here](https://nodejs.org/en/).
-Then clone the repo to a folder and install the dependencies with `npm i`.
+It uses [pnpm](https://pnpm.io/installation), at the version `package.json`'s `packageManager` names (`corepack enable` sets that up).
+Then clone the repo to a folder and install the dependencies with `pnpm install`.
 
-You always run a specific game, this will run the webapp for that game and swap the assets in:
+Run one of these commands to start the development server and load the assets for that game:
 
-You can run `npm run dev:sky` or `npm run dev:genshin`.
+```sh
+pnpm run dev:sky --music=none
+pnpm run dev:genshin --music=none
+```
 
-Note: there is also a plain `npm run dev`, but it skips the per-game asset setup step, so it is not a supported way to run the app - always use one of the two commands above.
+Open the URL printed in your terminal. These commands run without the music service. To try the Song Library with demo data, add `?music-demo` to the URL.
+
+Use the per-game commands above to load the right assets. Plain `pnpm run dev` skips that step.
 
 # How to build
 
-You can use the scripts `npm run build:genshin` and `npm run build:sky` which will build the correct app, or `npm run build:all` to build both. These build for hosting each app at the root of its own domain.
+You can use the scripts `pnpm run build:genshin` and `pnpm run build:sky` which will build the correct app, or `pnpm run build:all` to build both. These build for hosting each app at the root of its own domain.
 
-If instead you want to host both apps on the same domain under a subpath (e.g. `example.com/genshinMusic`, `example.com/skyMusic`), use `npm run build:genshin-no-root`, `npm run build:sky-no-root` or `npm run build:all-no-root`.
+If instead you want to host both apps on the same domain under a subpath (e.g. `example.com/genshinMusic`, `example.com/skyMusic`), use `pnpm run build:genshin-no-root`, `pnpm run build:sky-no-root` or `pnpm run build:all-no-root`.
 
-Once you have a build, you can serve it locally with `npm run preview:genshin` or `npm run preview:sky`.
+Once you have a build, you can serve it locally with `pnpm run preview:genshin --music=none` or `pnpm run preview:sky --music=none`. A build under a subpath (the `*-no-root` ones) asks for its files under that path, so it is served by `pnpm run preview` instead, the single-domain Worker, at <http://localhost:8787/skyMusic> and <http://localhost:8787/genshinMusic> for the games built; `preview:sky` and `preview:genshin` say so when given one.
 
 # Tech stack
 
@@ -82,7 +88,7 @@ Make a new issue saying what you want to work on and wait for me to assign the i
 
 # Checks to run
 
-Before opening a PR, make sure the following all pass: `npm test`, `npm run check`, `npm run check:sky`, `npm run lint`, `npm run build:all`.
+Before opening a PR, make sure the following all pass: `pnpm test`, `pnpm run check`, `pnpm run check:sky`, `pnpm run lint`, `pnpm run build:all`.
 
 # README.MD
 

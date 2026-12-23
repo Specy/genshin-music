@@ -1,130 +1,86 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { page } from '$app/state';
   import isMobile from 'is-mobile';
-  import { game } from '$game';
   import { homeStore } from '$stores/HomeStore.svelte';
-  import { formatError, formatLogArgs, logsStore } from '$stores/LogsStore.svelte';
+  import '$stores/LogsStore.svelte';
   import { globalConfigStore } from '$stores/GlobalConfigStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { folderStore } from '$stores/FoldersStore.svelte';
   import { themeStore } from '$stores/ThemeStore.svelte';
   import { keyBinds } from '$stores/KeybindsStore.svelte';
-  import { pwaStore } from '$stores/PwaStore.svelte';
+  import { pwaStore, wantsInstallGuide } from '$stores/PwaStore.svelte';
+  import AppButton from '$lib/components/inputs/AppButton.svelte';
+  import AppLink from '$lib/components/AppLink.svelte';
+  import IconDownload from '~icons/fa6-solid/download';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
   import { AudioProvider } from '$lib/providers/AudioProvider';
   import { MIDIProvider } from '$lib/providers/MIDIProvider';
   import { metronome } from '$lib/audio/Metronome';
-  import { setupProtocol } from '$lib/protocol/appProtocol';
   import { browserHistoryStore } from '$stores/BrowserHistoryStore';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { linkServices } from '$core/Services/globalServices';
   import { settingsService } from '$core/Services/SettingsService';
-  import { fileService } from '$core/Services/FileService';
-  import { checkIfneedsUpdate } from '$core/needsUpdate';
-  import Analytics from '$core/Analytics';
+  import { fileService, readTextFile } from '$core/Services/FileService';
+  import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
+  import { scheduleStorageSurvey } from '$core/Services/storageSurvey';
+  import { whenStorageNotKept } from '$core/Services/Database/keepStorage';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
-  import { appPathname } from '$lib/utils/appPathname';
+  import { isLandscapeOnlyPath } from './landscapeOnlyRoutes';
+  import { REMINDER_EVERY_MS, rememberStorageNotKept, sayStorageNotKept } from './storageNotice';
+  import { markTabbing } from './tabbing';
+  import { sayUpdated } from './updateNotice';
+  import { browserFullscreen } from './browserFullscreen.svelte';
+  import IconExpand from '~icons/fa6-solid/expand';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
-  import {
-    APP_NAME,
-    APP_VERSION,
-    LANG_PREFERENCE_KEY_NAME,
-    UPDATE_MESSAGE,
-  } from '$core/legacyConfig';
+  import { APP_NAME, APP_VERSION, LANG_PREFERENCE_KEY_NAME } from '$core/legacyConfig';
   import { AVAILABLE_LANGUAGES, i18n, setI18nLanguage, type AppLanguage } from '$i18n/i18n';
+  import { cookieLanguage } from '$i18n/languageChoice';
   import { t } from '$i18n/binding.svelte';
   import rotateImg from '$lib/assets/images/rotate.svg';
   import { applyAppScale, readStoredAppScale } from './appScale';
+  import { startMusic, stopMusic } from '$lib/music/switch.svelte';
+  import { remindToBackUp } from '$lib/music/songPlaces.svelte';
 
   // Effects-only orchestrator: no visual output except the rotate-screen
   // overlay markup below. Each block is commented with what it does.
 
-  let isOnMobile = $state(false);
+  // True until onMount says otherwise: the screen that asks to turn the device is server-rendered,
+  // and it shows only upright, which is almost always a phone or a tablet, so the phone's picture
+  // and words are the ones to draw first. A tall desktop window swaps to its own once mounted.
+  let isOnMobile = $state(true);
+  /** Whether this start reminds to back up: one reminder about the songs at a start is enough. */
+  let backupDue = false;
+  // The rotate screen's install button points at the add-to-home-screen guide where the browser
+  // has no install prompt to offer (PwaStore's wantsInstallGuide). Browser only, so set on mount.
+  let showInstallGuide = $state(false);
+  // Whether the rotate screen offers the browser's fullscreen, locked to landscape
+  // (browserFullscreen.svelte.ts). Browser only, so set on mount.
+  let offerLandscape = $state(false);
 
-  // THE ROTATE WARNING IS NOT GLOBAL, and the list below is the whole of what it covers: the
-  // editing/performance surfaces whose layout is landscape-only (a canvas with a keyboard under
-  // it, a scrolling track, a rail of tools). It used to show on EVERY route but /blog, which
-  // meant a phone held upright was refused the donate page, the changelog, the theme picker and
-  // the blog index - pages that are just text and cards and read fine in portrait. Those now
-  // render normally and get the bottom-bar menu instead (App.css' "Portrait shell" block).
-  //
+  // THE ROTATE WARNING IS NOT GLOBAL: it covers only the pages landscapeOnlyRoutes.ts lists.
   // Not to be confused with the '/blog' string in the dormant home-popup wiring further down -
   // that one gates the OLD home overlay, not this.
   //
-  // Typed as readonly string[] rather than a const tuple so `.includes()` takes a plain string.
-  const LANDSCAPE_ONLY_ROUTES: readonly string[] = [
-    '/composer',
-    '/player',
-    '/vsrg-composer',
-    '/vsrg-player',
-    '/zen-keyboard',
-  ];
-
   // Read from $app/state's `page` (not a one-shot at mount) so a client-side navigation between
-  // a warned and a de-warned route flips the overlay without a reload. page.url.pathname carries
-  // the SvelteKit base prefix on no-root builds - appPathname() strips it before the route-literal
-  // comparison - and a trailing slash is normalised away so a `trailingSlash: 'always'` build
-  // still matches. The ORIENTATION half of the condition stays in CSS
-  // (@media (orientation: portrait) on .rotate-screen).
-  const isLandscapeOnlyRoute = $derived.by(() => {
-    const path = appPathname(page.url.pathname).replace(/\/+$/, '');
-    return LANDSCAPE_ONLY_ROUTES.includes(path === '' ? '/' : path);
+  // a warned and a de-warned route flips the overlay without a reload. The ORIENTATION half of
+  // the condition stays in CSS (@media (orientation: portrait) on .rotate-screen).
+  const isLandscapeOnlyRoute = $derived(isLandscapeOnlyPath(page.url.pathname));
+
+  // A phone locked to landscape for those pages (the button below, or the rail's fullscreen
+  // button) lets go of the lock on any other page: they read upright as well.
+  $effect(() => {
+    if (!isLandscapeOnlyRoute) browserFullscreen.release('landscape-pages');
   });
 
-  // Skipped entirely on localhost (dev convenience - keep the native
-  // console.error there).
-  onMount(() => {
-    if (window.location.hostname === 'localhost') return;
-    const originalErrorLog = console.error.bind(console);
-    console.error = (...args: unknown[]) => {
-      try {
-        originalErrorLog(...args);
-        logsStore.addLog({
-          error: args.find((arg): arg is Error => arg instanceof Error),
-          message: formatLogArgs(args),
-          source: 'console',
-        });
-      } catch (error) {
-        originalErrorLog('Error logging error', error);
-      }
-    };
-    return () => {
-      console.error = originalErrorLog;
-    };
-  });
-
-  // Unlike the error-log override above, these have no localhost guard.
-  // Most of the app is async, so an unhandled promise rejection is the common way an error
-  // escapes - those never reach the 'error' event.
-  onMount(() => {
-    const errorInterceptor = (event: ErrorEvent) => {
-      const error = event.error instanceof Error ? event.error : undefined;
-      // Without an Error object (e.g. a cross-origin "Script error.") the location is all there is.
-      const location = event.filename ? ` (${event.filename}:${event.lineno}:${event.colno})` : '';
-      logsStore.addLog({
-        error,
-        message: error ? formatError(error) : `${event.message}${location}`,
-        source: 'uncaught',
-      });
-    };
-    const rejectionInterceptor = (event: PromiseRejectionEvent) => {
-      logsStore.addLog({
-        error: event.reason instanceof Error ? event.reason : undefined,
-        message: `Unhandled rejection: ${formatError(event.reason)}`,
-        source: 'rejection',
-      });
-    };
-    window.addEventListener('error', errorInterceptor);
-    window.addEventListener('unhandledrejection', rejectionInterceptor);
-    return () => {
-      window.removeEventListener('error', errorInterceptor);
-      window.removeEventListener('unhandledrejection', rejectionInterceptor);
-    };
-  });
+  // The App's errors (uncaught errors, unhandled rejections, and console.error outside localhost,
+  // where the native console stays for development) are heard by the error log itself, from the
+  // moment its module loads ($stores/LogsStore.svelte.ts, createErrorLog of
+  // @specy/specy-client/errors): earlier than this component mounts, and with nothing to undo.
 
   type VirtualKeyboard = {
     overlaysContent: boolean;
@@ -162,7 +118,7 @@
           },
         });
       } catch (error) {
-        console.error(error);
+        console.warn(error);
       }
     }
 
@@ -197,16 +153,19 @@
     homeStore.setState({
       hasPersistentStorage: Boolean(navigator.storage && navigator.storage.persist),
     });
+    // Asking to keep the storage was refused and there are songs: said at a later start (checkUpdate).
+    whenStorageNotKept(rememberStorageNotKept);
     isOnMobile = 'ontouchstart' in window || isMobile();
-    checkIfneedsUpdate();
+    showInstallGuide = wantsInstallGuide();
+    offerLandscape = browserFullscreen.available();
     linkServices();
-    const shouldShowBackupWarning = settingsService.shouldShowBackupWarning(
-      1000 * 60 * 60 * 24 * 7 * 3
-    ); //3 weeks
-    if (shouldShowBackupWarning) {
-      logger.warn(t('logs:suggest_backup'), 8000);
-      settingsService.setLastBackupWarningTime(Date.now());
-    }
+    backupDue = settingsService.shouldShowBackupWarning(REMINDER_EVERY_MS);
+    // Not for a person whose songs are all in their account, once the switch says who that is.
+    if (backupDue)
+      remindToBackUp(() => {
+        logger.warn(t('toast:backup_reminder'), t('logs:suggest_backup'));
+        settingsService.setLastBackupWarningTime(Date.now());
+      });
   });
 
   // File Handling API launch consumer -> confirm -> fileService.importAndLog.
@@ -225,15 +184,18 @@
           try {
             const blob = (await file.getFile()) as File & { handle?: FileSystemFileHandle };
             blob.handle = file;
-            const text = await blob.text();
+            const text = await readTextFile(blob);
             const parsedFile = JSON.parse(text);
             if (parsedFile) {
               // importAndLog toasts and logs its own failure before rethrowing
               await fileService.importAndLog(parsedFile).catch(() => {});
             }
           } catch (e) {
-            console.error(e);
-            logger.error(t('logs:error_importing_file', { file_name: file.name }));
+            console.warn(e);
+            logger.error(
+              t('toast:file_not_imported'),
+              t('logs:error_importing_file', { file_name: file.name })
+            );
           }
         }
       }
@@ -247,10 +209,14 @@
     };
   });
 
-  // Stored preference -> navigator -> exact-then-root match -> 'en'.
+  // Stored preference -> the cookie the server rendered the page in ($i18n/languageChoice) ->
+  // navigator -> exact-then-root match -> 'en'. setI18nLanguage writes the cookie, so the next page
+  // the server renders is in this language.
+  let languageSet: Promise<unknown> = Promise.resolve();
   onMount(() => {
     try {
       const lang = (localStorage.getItem(LANG_PREFERENCE_KEY_NAME) ??
+        cookieLanguage(document.cookie) ??
         navigator.language ??
         'en') as string | string[];
       const langName = Array.isArray(lang) ? lang[0] : lang;
@@ -261,7 +227,7 @@
           ? (rootLang as AppLanguage)
           : 'en';
       window.document.documentElement.lang = langToUse;
-      setI18nLanguage(i18n, langToUse);
+      languageSet = setI18nLanguage(i18n, langToUse).catch(console.error);
     } catch (e) {
       console.error(e);
     }
@@ -275,7 +241,8 @@
 
   onMount(() => {
     async function checkUpdate() {
-      await delay(1000);
+      // In the person's language, whose words can take longer to come than the second.
+      await Promise.all([delay(1000), languageSet]);
       const visited = localStorage.getItem(APP_NAME + '_Visited');
       const storedVersion = localStorage.getItem(APP_NAME + '_Version');
       const repeatNotice = localStorage.getItem(APP_NAME + '_repeat_update_notice') === 'true';
@@ -284,78 +251,49 @@
         return;
       }
       if (APP_VERSION !== storedVersion || repeatNotice) {
-        logger.log('Update V' + APP_VERSION + '\n' + UPDATE_MESSAGE, 6000);
+        sayUpdated(APP_VERSION);
         localStorage.setItem(APP_NAME + '_repeat_update_notice', 'false');
         localStorage.setItem(APP_NAME + '_Version', APP_VERSION);
-      }
-      if (navigator.storage && navigator.storage.persist) {
-        let isPersisted = await navigator.storage.persisted();
-        if (!isPersisted) isPersisted = await navigator.storage.persist();
-        console.log(isPersisted ? 'Storage Persisted' : 'Storage Not persisted');
+      } else if (!backupDue) {
+        await sayStorageNotKept();
       }
     }
 
     checkUpdate();
   });
 
-  // Injected via onMount + document.createElement, not <svelte:head> or a
-  // static tag in app.html: it must run after hydration (not at SSR/head
-  // time), and app.html is a single game-agnostic shell that can't carry a
-  // per-game analytics id.
-  //
-  // QUIRK: Genshin's tagId (script src, below) and configId (config call,
-  // below) are two different GA property ids - an upstream bug, not a
-  // transcription error. game.meta.analytics captures the split; Sky's two
-  // ids happen to be equal. Do not "fix" Genshin's split.
-  //
-  // QUIRK: no dev-environment guard - this fires in every environment,
-  // development included. A deliberate decision, not an oversight.
-  //
-  // `gtag` below is declared async only to satisfy Analytics.ts's existing
-  // Window.gtag ambient type - the body is still synchronous
-  // dataLayer.push(...) queueing; GA's own design tolerates that as a
-  // fire-and-forget queue.
-  type GtagWindow = Window & { dataLayer?: unknown[][] };
-  onMount(() => {
-    const script = document.createElement('script');
-    script.async = true;
-    script.src = `https://www.googletagmanager.com/gtag/js?id=${game.meta.analytics.tagId}`;
-    document.head.appendChild(script);
+  // The focus ring, for whoever moves with Tab.
+  onMount(markTabbing);
 
-    const gaWindow = window as GtagWindow;
-    gaWindow.dataLayer = gaWindow.dataLayer || [];
-    // Must push the `arguments` object itself, exactly like Google's snippet:
-    // gtag.js only runs Arguments entries as gtag commands and treats plain
-    // arrays as GTM data-layer messages, so `(...args) => push(args)` makes
-    // 'js'/'config'/'event' all silent no-ops (the v5 launch lost ~95% of
-    // reported users this way).
-    gaWindow.gtag = async function () {
-      gaWindow.dataLayer?.push(arguments as unknown as unknown[]);
-    };
-    gaWindow.gtag?.('js', new Date());
-    gaWindow.gtag?.('config', game.meta.analytics.configId, {
-      send_page_view: false,
-      anonymize_ip: true,
-    });
+  // Usage telemetry ($lib/telemetry, ADR-0022): the person's answer, the sinks, `app.started`.
+  // Before the first afterNavigate below runs, so that the first screen's view has somewhere to go.
+  onMount(startTelemetry);
+
+  // Once per device, in idle time well after start: what the library holds, read only, as counts.
+  onMount(scheduleStorageSurvey);
+
+  // Accounts, sync and the Song Library: off unless the switch in music/switch.svelte.ts says
+  // otherwise, and then nothing of them starts or is fetched.
+  onMount(() => {
+    startMusic().catch(console.error);
+    return stopMusic;
   });
 
-  onMount(() => {
-    Analytics.UIEvent('version', { version: APP_VERSION });
-  });
-
-  // pageView fires unconditionally on every navigation (including the
-  // first); addPage is deliberately gated by hasSettledFirstNavigation so the
+  // The screen's view fires on every navigation to another path (including the first; a shallow
+  // one, or one that only changes the query, is the same screen - $lib/telemetry/screen.ts); addPage
+  // is deliberately gated by hasSettledFirstNavigation so the
   // very first (already-current) page isn't added to history again. That flag
   // lives on the store rather than here because HomePage.svelte reads it too,
   // to tell an in-app arrival from a cold load - see its `animateEntry`.
   afterNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
     const url = navigation.to?.url;
     if (url) {
-      // Raw url.pathname/url.search, not appPathname(): this becomes an
-      // analytics LABEL (GA page_title + the history-store entry), not
+      screenNavigated(navigation.to?.route.id ?? null, url.pathname);
+      // Raw url.pathname/url.search, not appPathname(): this becomes a
+      // LABEL (the history-store entry), not
       // a route comparison, so base-path-stripping doesn't apply here.
       const pagePath = `${url.pathname}${url.search}`;
-      Analytics.pageView({ page_title: pagePath });
       if (browserHistoryStore.hasSettledFirstNavigation) {
         browserHistoryStore.addPage(pagePath);
       }
@@ -396,9 +334,6 @@
     keyBinds.load();
     pwaStore.load();
     ThemeProvider.load().catch(console.error);
-    // QUIRK: setupProtocol() has no matching cleanup below, unlike
-    // Audio/Keyboard/MIDI - preserved as-is, not an oversight.
-    setupProtocol().catch(console.error);
     return () => {
       disposeTeardown();
       disposeRebuilt();
@@ -411,13 +346,11 @@
     };
   });
 
-  // QUIRK: the two toast messages below are hardcoded English, not run
-  // through i18n - not something to translate as a "fix".
   onMount(() => {
     let sources = MIDIProvider.inputs;
     const cb = (inputs: MIDIInput[]) => {
-      if (sources.length > inputs.length) logger.warn('MIDI device disconnected');
-      else if (inputs.length > 0) logger.warn('MIDI device connected');
+      if (sources.length > inputs.length) logger.warn(t('toast:midi_device_disconnected'));
+      else if (inputs.length > 0) logger.info(t('toast:midi_device_connected'));
       sources = inputs;
     };
     MIDIProvider.addInputsListener(cb);
@@ -451,6 +384,40 @@
       >
       <p>{t('home:expand_screen')}</p>
     {/if}
+    <!-- The install button's room is kept whether or not there is a button to put in it: the
+         browser's install prompt can arrive well after the page, and the picture and words above
+         must not move when it does. -->
+    <div class="rotate-screen-install">
+      {#if isOnMobile}
+        {#if pwaStore.state.installEvent}
+          <AppButton onclick={() => pwaStore.install().catch(() => {})} cssVar="accent">
+            <IconDownload aria-hidden="true" />
+            {t('home:install_app')}
+          </AppButton>
+        {:else if showInstallGuide}
+          <AppLink href="/blog/posts/add-to-home-screen" class="rotate-screen-guide bevel-accent">
+            <IconDownload aria-hidden="true" />
+            {t('home:install_app')}
+          </AppLink>
+        {/if}
+      {/if}
+    </div>
+    <!-- Kept like the install button's room above, on a phone, so nothing moves once the App
+         knows whether the browser has a fullscreen to offer. Below it, so an empty room (an
+         iPhone's) is only space at the foot. -->
+    {#if isOnMobile}
+      <div class="rotate-screen-install">
+        {#if offerLandscape}
+          <AppButton
+            onclick={() =>
+              browserFullscreen.enter({ orientation: 'landscape', owner: 'landscape-pages' })}
+          >
+            <IconExpand aria-hidden="true" />
+            {t('home:open_in_landscape')}
+          </AppButton>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -459,7 +426,7 @@
   .rotate-screen {
     width: 100%;
     height: 100%;
-    z-index: 1000;
+    z-index: var(--layer-turn-device);
     position: fixed;
     display: none;
     justify-content: center;
@@ -475,8 +442,37 @@
     text-align: center;
   }
 
-  .rotate-screen img,
-  .rotate-screen svg {
+  /* A fixed height, held whether or not a button is in it (the markup says why). */
+  .rotate-screen-install {
+    display: flex;
+    justify-content: center;
+    height: 2.75rem;
+    margin-top: 1.25rem;
+  }
+
+  .rotate-screen-install + .rotate-screen-install {
+    margin-top: 0.75rem;
+  }
+
+  .rotate-screen-install > :global(*) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 100%;
+    padding: 0 1.25rem;
+    border-radius: var(--control-radius);
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+
+  .rotate-screen-install :global(.rotate-screen-guide) {
+    background-color: var(--accent);
+    color: var(--accent-text);
+    text-decoration: none;
+  }
+
+  .rotate-screen > img,
+  .rotate-screen > svg {
     width: 60vw;
     height: 60vw;
     margin-bottom: 1rem;
@@ -495,6 +491,9 @@
   @media screen and (orientation: portrait) {
     .rotate-screen {
       display: flex;
+      /* Clear of the menu bar and the page's menu button, which App.css' portrait shell keeps over
+         this screen so the page can still be left. */
+      padding-bottom: calc(var(--menu-size) + 2rem);
     }
   }
 </style>

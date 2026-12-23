@@ -6,7 +6,7 @@
     VsrgHitObject,
     VsrgSong,
     VsrgTrack,
-    VsrgTrackInstrumentIdentity,
+    VsrgTrackPatch,
   } from '$core/Songs/VsrgSong.svelte';
   import { effectiveTrackPitch, numberToButton } from '$core/Songs/noteIds';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
@@ -15,6 +15,9 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import VsrgTrackSettings from './VsrgTrackSettings.svelte';
   import VsrgComposerKeyboard from './VsrgComposerKeyboard.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
+  import IconUndo from '~icons/lucide/undo-2';
+  import IconRedo from '~icons/lucide/redo-2';
 
   // TrackSelector is folded into this file as the trackSelector snippet below rather than a
   // separate sibling file: it's called directly here, never handed to a generic
@@ -25,11 +28,17 @@
     children,
     onTrackAdd,
     onTrackChange,
+    onTrackGestureStart,
+    onTrackGestureEnd,
     onTrackSelect,
     onTrackDelete,
     onNoteSelect,
     onBreakpointChange,
     onBreakpointSelect,
+    canUndo,
+    canRedo,
+    onUndo,
+    onRedo,
     lastCreatedHitObject,
     selectedHitObject,
   }: {
@@ -41,14 +50,19 @@
     onTrackAdd: () => void;
     onTrackDelete: (index: number) => void;
     onTrackSelect: (index: number) => void;
-    onTrackChange: (
-      track: VsrgTrack,
-      index: number,
-      previousInstrument?: VsrgTrackInstrumentIdentity
-    ) => void;
+    /** An edit of the track at `index`, as a patch: the page writes it as one Undo Step. */
+    onTrackChange: (index: number, patch: VsrgTrackPatch) => void;
+    /** A slider drag in the track panel begins and ends: the edits between are one Undo Step. */
+    onTrackGestureStart: () => void;
+    onTrackGestureEnd: () => void;
     onNoteSelect: (note: number) => void;
     onBreakpointChange: (remove: boolean) => void;
     onBreakpointSelect: (index: -1 | 1) => void;
+    /** Whether there is an Undo Step to undo or redo now (the page says no during a take). */
+    canUndo: boolean;
+    canRedo: boolean;
+    onUndo: () => void;
+    onRedo: () => void;
     children: Snippet;
     lastCreatedHitObject: VsrgHitObject | null;
     selectedHitObject: VsrgHitObject | null;
@@ -58,6 +72,13 @@
 
   let isTrackSettingsOpen = $state(false);
 
+  // Back closes the track's settings the person opened, as their Save button does.
+  closesOnBack(
+    'vsrg-composer.track-settings',
+    () => isTrackSettingsOpen,
+    () => (isTrackSettingsOpen = false)
+  );
+
   /**
    * THE RULE THIS FILE FOLLOWS, since the 2026-08-06 reactive-model plan's phase 2 replaced the
    * page's `vsrg = vsrg.clone()` with signals: read `vsrg.tracks` at the POINT OF USE, and never
@@ -65,7 +86,8 @@
    *
    * Verified against a mounted component rather than reasoned about, because the three shapes look
    * identical in source. With the song's structure signal bumped and a track edited IN PLACE (which
-   * is what VsrgTrackSettings does):
+   * is what VsrgTrackSettings did before ADR-0030, and what setTrackField still does to the track
+   * object, whose colour and instrument it replaces):
    *   `<Child track={vsrg.tracks[i]} />`          updates - the prop expression is a lazy getter
    *                                               evaluated inside the child's own effect
    *   `{@render snippet(vsrg.tracks[i], i)}`      updates - snippet arguments are thunks, same thing
@@ -236,8 +258,9 @@
       songPitch={vsrg.pitch}
       onSave={() => (isTrackSettingsOpen = false)}
       onDelete={() => onTrackDelete(selectedTrack)}
-      onChange={(track, previousInstrument) =>
-        onTrackChange(track, selectedTrack, previousInstrument)}
+      onChange={(patch) => onTrackChange(selectedTrack, patch)}
+      onGestureStart={onTrackGestureStart}
+      onGestureEnd={onTrackGestureEnd}
     />
   {/if}
   <Row align="center" class="vsrg-breakpoints-buttons" style="margin-bottom:0.4rem">
@@ -247,6 +270,30 @@
     <AppButton onclick={() => onBreakpointChange(true)}>{@render faMinusIcon()}</AppButton>
     <AppButton onclick={() => onBreakpointChange(false)}>{@render faPlusIcon()}</AppButton>
     <AppButton onclick={() => onBreakpointSelect(1)}>{@render faStepForwardIcon()}</AppButton>
+  </Row>
+  <!-- UNDO / REDO (ADR-0030), under the breakpoint buttons and as wide as the panel: the Composer's
+       icons and labels, and its heavier stroke (`composer-history-buttons`, App.css). -->
+  <Row
+    align="center"
+    class="vsrg-breakpoints-buttons composer-history-buttons vsrg-history-buttons"
+  >
+    <AppButton
+      style="margin-left:0"
+      disabled={!canUndo}
+      onclick={onUndo}
+      tooltip={t('common:undo')}
+      ariaLabel={t('common:undo')}
+    >
+      <IconUndo />
+    </AppButton>
+    <AppButton
+      disabled={!canRedo}
+      onclick={onRedo}
+      tooltip={t('common:redo')}
+      ariaLabel={t('common:redo')}
+    >
+      <IconRedo />
+    </AppButton>
   </Row>
   <div class="vsrg-track-wrapper column">
     {#each trackIndexes as index (index)}
@@ -261,6 +308,7 @@
         }, 50);
       }}
       ariaLabel={t('common:add_new_instrument')}
+      variant="flat"
       class="flex-centered"
       style="margin-top:auto;padding:0.3rem"
     >
@@ -342,6 +390,18 @@
     flex: 1;
     padding: 0.2rem;
     margin-left: 0.2rem;
+  }
+
+  /* The gap between the two is the gap between the rows of this panel. */
+  :global(.vsrg-history-buttons) {
+    margin-bottom: 0.4rem;
+    gap: 0.4rem;
+  }
+
+  :global(.vsrg-history-buttons button) {
+    color: var(--icon-color);
+    font-size: 1.15rem;
+    margin-left: 0;
   }
 
   @media only screen and (max-width: 1000px) {

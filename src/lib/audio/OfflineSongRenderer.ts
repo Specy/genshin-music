@@ -14,7 +14,7 @@
 // what a song sounds like is decided once, here, and an export can no longer disagree with the
 // performance it was taken from.
 
-import { base } from '$app/paths';
+import { asset } from '$app/paths';
 import type { Pitch } from '$core/legacyConfig';
 import type { RecordedSong } from '$core/Songs/RecordedSong';
 import { isTrackAudible } from '$core/Songs/SongClasses';
@@ -255,7 +255,7 @@ export async function renderSongToAudioBuffer(
     const probe = new OfflineAudioContext(plan.channelCount, 1, plan.sampleRate);
     const probeInstruments = await loadPlannedInstruments(probe, plan, owned);
     const impulseResponse = plan.usesReverb
-      ? await fetchAudioBuffer(`${base}/assets/audio/reverb4.wav`, probe).catch(() => null)
+      ? await fetchAudioBuffer(asset('assets/audio/reverb4.wav'), probe).catch(() => null)
       : null;
     if (cancelled) throw new SongRenderCancelledError();
     const measured = [...probeInstruments.values()];

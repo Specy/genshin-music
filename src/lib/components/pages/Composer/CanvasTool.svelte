@@ -46,6 +46,6 @@
      column's own resting surface. Two classes so it also holds through `.tool:hover`, which stays
      in App.css beside `.tool`'s own shape and colour. */
   .tool.tool-toggled {
-    background-color: color-mix(in srgb, var(--accent) 50%, var(--primary-darken-10));
+    background-color: color-mix(in srgb, var(--accent) 50%, var(--primary));
   }
 </style>

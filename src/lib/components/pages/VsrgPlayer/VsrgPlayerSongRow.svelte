@@ -6,20 +6,19 @@
   import type { Folder } from '$core/Folder';
   import type { SongStorable } from '$core/Songs/Song.svelte';
   import type { VsrgSong } from '$core/Songs/VsrgSong.svelte';
+  import { CHART_LEVEL_BANDS, type ChartLevel } from '$core/Songs/vsrgRating';
+  import SavedSongRow from '$cmp/SavedSongRow.svelte';
+  import IconPlay from '~icons/fa6-solid/play';
   import { songService } from '$core/Services/SongService';
-  import { songsStore } from '$stores/SongsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
-  import { fileService } from '$core/Services/FileService';
-  import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
-  import { APP_NAME } from '$core/legacyConfig';
+  import { vsrgBestsStore, vsrgChartId, type VsrgBest } from '$stores/VsrgBestsStore.svelte';
   import { t } from '$i18n/binding.svelte';
-  import FloatingDropdown from '$cmp/utility/FloatingDropdown.svelte';
-  import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
-  import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
-  import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
-  import Tooltip from '$cmp/utility/Tooltip.svelte';
-  import { hasTooltip } from '$cmp/utility/tooltip';
+  import {
+    chartFactsOf,
+    formatChartLength,
+    formatChartLevel,
+    wantChartFacts,
+  } from './chartFacts.svelte';
 
   let {
     data,
@@ -33,190 +32,163 @@
     functions: {
       onSongSelect: (song: VsrgSong, type: VsrgSongSelectType) => void;
       setMenuVisible: (override: boolean) => void;
+      /** A library song is played through a chart made from it: this asks for the level. */
+      onPickLevel: (song: SongStorable) => void;
     };
   } = $props();
 
-  const buttonStyle = $derived(
-    `background-color:${ThemeProvider.layer('primary', 0.15).toString()}`
-  );
+  const LEVELS = Object.keys(CHART_LEVEL_BANDS) as ChartLevel[];
+  const isChart = $derived(data.type === 'vsrg');
+  const isLibrarySong = $derived(data.type === 'composed' || data.type === 'recorded');
 
-  let isRenaming = $state(false);
-  let songName = $derived(data.name);
-  //the null guard matters: an unsaved song's id is null, and so is a storable row's in theory
-  const isCurrent = $derived(currentSongId !== null && data.id === currentSongId);
+  // worked out as the row is drawn, which is as its folder opens (chartFacts.svelte.ts)
+  $effect(() => {
+    wantChartFacts(data);
+  });
+  const facts = $derived(chartFactsOf(data.id));
+
+  /** A saved chart's best, while the chart is as it was when it was earned. */
+  const chartBest = $derived.by(() => {
+    if (facts?.kind !== 'chart' || data.id === null) return null;
+    return vsrgBestsStore.get(vsrgChartId({ kind: 'saved', songId: data.id }), facts.fingerprint);
+  });
+
+  /** A library song's bests, one per level played, the better of its two lane counts. */
+  const madeBests = $derived.by(() => {
+    if (facts?.kind !== 'song' || data.id === null) return [];
+    const songId = data.id;
+    const found: { level: ChartLevel; best: VsrgBest }[] = [];
+    for (const level of LEVELS) {
+      const ofKeys = [4, 6]
+        .map((keys) =>
+          vsrgBestsStore.get(vsrgChartId({ kind: 'made', songId, level, keys }), facts.fingerprint)
+        )
+        .filter((best): best is VsrgBest => best !== null)
+        .sort((a, b) => b.accuracy - a.accuracy);
+      if (ofKeys.length > 0) found.push({ level, best: ofKeys[0] });
+    }
+    return found;
+  });
+
+  const levelLabels = $derived({
+    easy: t('vsrg_composer:generate.level_easy'),
+    normal: t('vsrg_composer:generate.level_normal'),
+    hard: t('vsrg_composer:generate.level_hard'),
+  });
 
   async function openSong() {
-    if (isRenaming) return;
+    if (isLibrarySong) {
+      functions.onPickLevel(data);
+      return;
+    }
     const song = await songService.fromStorableSong(data);
     if (!song) return logger.error(t('logs:could_not_find_song'));
     functions.onSongSelect(song as VsrgSong, 'play');
     functions.setMenuVisible(false);
   }
-
-  // role/tabindex/onkeydown below make this keyboard-operable - an accessibility addition, not
-  // present in old.
-  function handleNameKeydown(e: KeyboardEvent) {
-    if (e.target !== e.currentTarget) return;
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    e.preventDefault();
-    openSong();
-  }
-
-  function toggleRename() {
-    const wasRenaming = isRenaming;
-    if (wasRenaming) {
-      songsStore.renameSong(data.id!, songName);
-    }
-    isRenaming = !wasRenaming;
-  }
-
-  async function changeFolder(e: Event & { currentTarget: HTMLSelectElement }) {
-    const id = e.currentTarget.value;
-    const song = await songService.getOneSerializedFromStorable(data);
-    if (!song) return logger.error(t('logs:could_not_find_song'));
-    songsStore.addSongToFolder(song, id !== '_None' ? id : null);
-  }
-
-  async function downloadSong() {
-    const song = await songService.getOneSerializedFromStorable(data);
-    if (!song) return logger.error(t('logs:could_not_find_song'));
-    fileService.downloadSong(song, `${data.name}.${APP_NAME.toLowerCase()}sheet`);
-  }
-
-  async function deleteSong() {
-    const confirm = await asyncConfirm(t('confirm:delete_song', { song_name: data.name }));
-    if (!confirm) return;
-    songsStore.removeSong(data.id!);
-  }
 </script>
 
-{#snippet faPenIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    style="margin-right:0.4rem"
-    height="14"
-    width="14"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M290.74 93.24l128.02 128.02-277.99 277.99-114.14 12.6C11.35 513.54-1.56 500.62.14 485.34l12.7-114.22 277.9-277.88zm207.2-19.06l-60.11-60.11c-18.75-18.75-49.16-18.75-67.91 0l-56.55 56.55 128.02 128.02 56.55-56.55c18.75-18.76 18.75-49.16 0-67.91z"
-    /></svg
+<!-- A best as the lane games show one: the grade's letter, and FC or AP when a run of the chart had
+     no miss, or nothing under Perfect. Words in the label for a screen reader. -->
+{#snippet bestMark(best: VsrgBest, prefix?: string)}
+  <span
+    class="song-credits-pill vsrg-row-best"
+    aria-label={[
+      prefix,
+      `${t('vsrg_player:grade')} ${best.grade}`,
+      best.allPerfect
+        ? t('vsrg_player:all_perfect')
+        : best.fullCombo
+          ? t('vsrg_player:full_combo')
+          : undefined,
+    ]
+      .filter(Boolean)
+      .join(', ')}
   >
-{/snippet}
-
-{#snippet faFolderIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    style="margin-right:0.4rem"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M464 128H272l-64-64H48C21.49 64 0 85.49 0 112v288c0 26.51 21.49 48 48 48h416c26.51 0 48-21.49 48-48V176c0-26.51-21.49-48-48-48z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet faDownloadIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    style="margin-right:0.4rem"
-    height="14"
-    width="14"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M216 0h80c13.3 0 24 10.7 24 24v168h87.7c17.8 0 26.7 21.5 14.1 34.1L269.7 378.3c-7.5 7.5-19.8 7.5-27.3 0L90.1 226.1c-12.6-12.6-3.7-34.1 14.1-34.1H192V24c0-13.3 10.7-24 24-24zm296 376v112c0 13.3-10.7 24-24 24H24c-13.3 0-24-10.7-24-24V376c0-13.3 10.7-24 24-24h146.7l49 49c20.1 20.1 52.5 20.1 72.6 0l49-49H488c13.3 0 24 10.7 24 24zm-124 88c0-11-9-20-20-20s-20 9-20 20 9 20 20 20 20-9 20-20zm64 0c0-11-9-20-20-20s-20 9-20 20 9 20 20 20 20-9 20-20z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet faTrashIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 448 512"
-    style="color:#ed4557;margin-right:0.4rem"
-    height="14"
-    width="14"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M432 32H312l-9.4-18.7A24 24 0 0 0 281.1 0H166.8a23.72 23.72 0 0 0-21.4 13.3L136 32H16A16 16 0 0 0 0 48v32a16 16 0 0 0 16 16h416a16 16 0 0 0 16-16V48a16 16 0 0 0-16-16zM53.2 467a48 48 0 0 0 47.9 45h245.8a48 48 0 0 0 47.9-45L416 128H32z"
-    /></svg
-  >
-{/snippet}
-
-{#if data.type !== 'vsrg'}
-  <div class="row">
-    {t('menu:invalid_song')}
-  </div>
-{:else}
-  <div class={['song-row', isCurrent && 'song-row-current']}>
-    <div
-      class={['song-name', hasTooltip(true)]}
-      onclick={openSong}
-      onkeydown={handleNameKeydown}
-      role="button"
-      tabindex="0"
-    >
-      {#if isRenaming}
-        <input
-          class={['song-name-input', isRenaming && 'song-rename']}
-          disabled={!isRenaming}
-          oninput={(e) => (songName = e.currentTarget.value)}
-          style="width:100%;color:var(--primary-text)"
-          value={songName}
-          {@attach (el) => el.focus()}
-        />
-      {:else}
-        <div style="margin-left:0.3rem">
-          {songName}
-        </div>
-      {/if}
-      <Tooltip>
-        {isRenaming ? t('menu:song_name') : t('menu:play_song')}
-      </Tooltip>
-    </div>
-    <div class="song-buttons-wrapper">
-      <FloatingDropdown
-        Icon={FaEllipsisH}
-        style={buttonStyle}
-        ignoreClickOutside={isRenaming}
-        tooltip={t('settings:more_options')}
-        onClose={() => (isRenaming = false)}
+    {#if prefix}<span class="vsrg-row-best-level" aria-hidden="true">{prefix}</span>{/if}
+    <span class="vsrg-row-best-grade" aria-hidden="true">{best.grade}</span>
+    {#if best.allPerfect}
+      <span class="vsrg-row-best-mark" aria-hidden="true">{t('vsrg_player:all_perfect_short')}</span
       >
-        <FloatingDropdownRow onclick={toggleRename}>
-          {@render faPenIcon()}
-          <FloatingDropdownText text={isRenaming ? t('common:save') : t('common:rename')} />
-        </FloatingDropdownRow>
-        <FloatingDropdownRow style="padding:0 0.4rem">
-          {@render faFolderIcon()}
-          <select class="dropdown-select" value={data.folderId || '_None'} onchange={changeFolder}>
-            <option value="_None">
-              {t('common:none')}
-            </option>
-            {#each folders as folder (folder.id)}
-              <option value={folder.id}>{folder.name}</option>
-            {/each}
-          </select>
-        </FloatingDropdownRow>
-        <FloatingDropdownRow onclick={downloadSong}>
-          {@render faDownloadIcon()}
-          <FloatingDropdownText text={t('common:download')} />
-        </FloatingDropdownRow>
-        <FloatingDropdownRow onclick={deleteSong}>
-          {@render faTrashIcon()}
-          <FloatingDropdownText text={t('common:delete')} />
-        </FloatingDropdownRow>
-      </FloatingDropdown>
-    </div>
-  </div>
+    {:else if best.fullCombo}
+      <span class="vsrg-row-best-mark" aria-hidden="true">{t('vsrg_player:full_combo_short')}</span>
+    {/if}
+  </span>
+{/snippet}
+
+{#snippet chartDetails()}
+  {#if facts?.kind === 'chart'}
+    <span class="song-credits-pill vsrg-row-chip"
+      >{t('vsrg_player:level', { level: formatChartLevel(facts.rating) })}</span
+    >
+    <span class="song-credits-pill vsrg-row-chip"
+      >{t('vsrg_player:keys_count', { keys: facts.keys })}</span
+    >
+    <span class="song-credits-pill vsrg-row-chip">{formatChartLength(facts.lengthMs)}</span>
+    {#if chartBest !== null}
+      {@render bestMark(chartBest)}
+    {/if}
+  {/if}
+{/snippet}
+
+{#snippet songDetails()}
+  {#each madeBests as { level, best } (level)}
+    {@render bestMark(best, levelLabels[level])}
+  {/each}
+{/snippet}
+
+{#if isChart}
+  <SavedSongRow
+    song={data}
+    {folders}
+    {currentSongId}
+    surface="vsrg-player.song-menu"
+    onOpen={openSong}
+    primaryAction={{ icon: IconPlay, label: t('vsrg_player:play_chart') }}
+    details={facts?.kind === 'chart' ? chartDetails : undefined}
+  />
+{:else if isLibrarySong}
+  <SavedSongRow
+    song={data}
+    {folders}
+    {currentSongId}
+    surface="vsrg-player.song-menu"
+    onOpen={openSong}
+    primaryAction={{ icon: IconPlay, label: t('common:play') }}
+    details={madeBests.length > 0 ? songDetails : undefined}
+  />
+{:else}
+  <div class="row">{t('menu:invalid_song')}</div>
 {/if}
+
+<style>
+  /* Pills of the card's bottom strip (SongCredits draws their shape, and takes their room and
+     colour from these variables): words alone, so as much room on both sides; the facts muted as
+     the credits' words are, the best in the row's own text colour with its grade bold. */
+  .vsrg-row-chip,
+  .vsrg-row-best {
+    --song-credits-pill-pad: 0 0.5rem;
+    white-space: nowrap;
+  }
+
+  .vsrg-row-chip {
+    --song-credits-pill-color: var(--text-quiet);
+  }
+
+  .vsrg-row-best-level {
+    color: var(--text-quiet);
+  }
+
+  .vsrg-row-best-grade {
+    font-weight: bold;
+  }
+
+  .vsrg-row-best-mark {
+    padding: 0 0.25rem;
+    border-radius: 0.3rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.7rem;
+    font-weight: bold;
+  }
+</style>

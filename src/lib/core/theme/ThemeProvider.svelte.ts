@@ -3,7 +3,8 @@ import {BASE_THEME_CONFIG} from '$core/legacyConfig'
 import {createDebouncer} from '$core/utils/Utilities'
 import cloneDeep from 'lodash.clonedeep'
 import Color, { type ColorInstance } from 'color'
-import {baseThemes} from "./defaultThemes";
+import {baseThemes, retiredThemes} from "./defaultThemes";
+import {currentThemeImage} from "./themeImages";
 import {_themeService} from "../Services/ThemeService";
 // Core importing a store: the old code had the same coupling (ThemeProvider.ts imported
 // ./ThemeStore) - the P2 strip below was temporary until the runes ThemeStore existed
@@ -85,17 +86,26 @@ export class Theme {
         return false
     }
 
+    /**
+     * Whether load() has finished, with the saved theme or the default one: until then the page
+     * may be painted from the copy of the theme kept for the first paint (ThemeVars.svelte,
+     * themeCopy.ts), which ThemeVars removes, and replaces, once this is true.
+     */
+    loaded = $state(false)
+
     load = async () => {
         try {
             const themeId = _themeService.getCurrentThemeId()
             if (themeId !== null) {
-                const defaultTheme = defaultThemes.find(t => t.id === themeId)
+                const defaultTheme = [...defaultThemes, ...retiredThemes].find(t => t.id === themeId)
                 if (defaultTheme) return this.loadFromTheme(defaultTheme)
                 const theme = await _themeService.getTheme(themeId)
                 if (theme) return this.loadFromTheme(theme)
             }
         } catch (e) {
             console.error(e)
+        } finally {
+            this.loaded = true
         }
     }
     getId = () => {
@@ -209,6 +219,10 @@ export class Theme {
                 sanitized.other[key] = value
             }
         })
+        // A copy of a default theme keeps its background's address as it was built then, and the
+        // file at that address may be gone since (./themeImages.ts).
+        sanitized.other.backgroundImageMain = currentThemeImage(sanitized.other.backgroundImageMain)
+        sanitized.other.backgroundImageComposer = currentThemeImage(sanitized.other.backgroundImageComposer)
         sanitized.id = obj.id
         sanitized.editable = Boolean(obj.editable)
         return sanitized

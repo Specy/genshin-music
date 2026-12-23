@@ -1,6 +1,8 @@
 import ZangoDb from "@insertish/zangodb"
 import {APP_NAME} from "$core/legacyConfig"
+import {storageNameOf} from "$lib/music/demoChoice"
 import {type Collection, ZangoCollection} from "./Collection"
+import {newId} from "./songRecords"
 import type {SerializedSong} from "../../Songs/Song.svelte"
 import type {SerializedTheme} from "../../theme/ThemeProvider.svelte"
 import type {SerializedFolder} from "../../Folder"
@@ -30,7 +32,8 @@ class DB {
 
     constructor() {
         //@ts-ignore
-        this.instance = new ZangoDb.Db(APP_NAME, 4, {
+        // The demo of accounts and sync keeps a database of its own, in development only.
+        this.instance = new ZangoDb.Db(storageNameOf(APP_NAME), 4, {
             songs: [],
             themes: [],
             folders: [],
@@ -45,13 +48,7 @@ class DB {
     }
 
     generateId() {
-        function s4() {
-            return Math.floor((1 + Math.random()) * 0x10000)
-                .toString(16)
-                .substring(1)
-        }
-
-        return s4() + s4() + '-' + s4() + '-' + s4() + '-' + s4()
+        return newId()
     }
 }
 

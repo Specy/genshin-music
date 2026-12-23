@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RailIcon from '$cmp/menu/RailIcon.svelte';
   // DORMANT. This is the home screen's old wrapper: a full-screen overlay that AppInit auto-opened
   // on load and every page menu's home button re-opened. Home is a real page now
   // (routes/+page.svelte -> HomePage.svelte) and nothing calls homeStore.open() any more, so this
@@ -9,13 +10,11 @@
   import { homeStore } from '$stores/HomeStore.svelte';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
   import { APP_NAME } from '$core/legacyConfig';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import MenuButton from '../menu/MenuButton.svelte';
   import HomeContent from './HomeContent.svelte';
 
   const homeClass = $derived(homeStore.state.isInPosition ? 'home' : 'home home-visible');
-  const backgroundColor = $derived(ThemeProvider.get('background').fade(0.1).toString());
 
   function setDontShowHome(override = false) {
     localStorage.setItem(APP_NAME + '_ShowHome', JSON.stringify(override));
@@ -33,21 +32,6 @@
     return () => KeyboardProvider.unregisterById('home');
   });
 </script>
-
-{#snippet faTimesIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 352 512"
-    height="25"
-    width="25"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M242.72 256l100.07-100.07c12.28-12.28 12.28-32.19 0-44.48l-22.24-22.24c-12.28-12.28-32.19-12.28-44.48 0L176 189.28 75.93 89.21c-12.28-12.28-32.19-12.28-44.48 0L9.21 111.45c-12.28 12.28-12.28 32.19 0 44.48L109.28 256 9.21 356.07c-12.28 12.28-12.28 32.19 0 44.48l22.24 22.24c12.28 12.28 32.2 12.28 44.48 0L176 322.72l100.07 100.07c12.28 12.28 32.2 12.28 44.48 0l22.24-22.24c12.28-12.28 12.28-32.19 0-44.48L242.72 256z"
-    /></svg
-  >
-{/snippet}
 
 {#snippet faCheckIcon()}
   <svg
@@ -89,7 +73,7 @@
   class={[homeClass, 'ignore_click_outside', 'column']}
   style="{!homeStore.state.visible
     ? 'display:none;'
-    : ''}background-color:{backgroundColor};overflow-x:hidden"
+    : ''}background-color:color-mix(in srgb, var(--background) 90%, transparent);overflow-x:hidden"
 >
   <!-- Gated, unlike the rest of this file, which the display:none above already hides: HomeContent
        is shared with the page variant and owns real side effects (the app-scale $effect, the
@@ -98,7 +82,7 @@
        mid-transition. -->
   {#if homeStore.state.visible}
     <MenuButton class="close-home" onclick={homeStore.close} ariaLabel={t('home:close_home_menu')}>
-      {@render faTimesIcon()}
+      <RailIcon glyph="close" />
     </MenuButton>
     <HomeContent
       onNavigate={homeStore.close}
@@ -180,11 +164,15 @@
     will-change: opacity, transform, backdrop-filter;
   }
 
+  /* The blur is the glass's, so it follows the glass's switch (App.css's GLASS TOKENS).
+     Neither animation is held at its end, so once both have run it is this rule's filter that
+     shows: `home-appear` keeps the blur off for its first 0.15s, then delayBackdrop brings it in. */
   .home-visible {
     opacity: 1;
-    --backdrop-amount: 4px;
+    -webkit-backdrop-filter: var(--glass-filter, blur(4px));
+    backdrop-filter: var(--glass-filter, blur(4px));
     animation:
-      forwards delayBackdrop calc(0.2s * 1.2),
+      delayBackdrop calc(0.2s * 1.2),
       0.15s home-appear ease-out;
     transform: scale(1);
   }
@@ -199,6 +187,27 @@
       opacity: 1;
       backdrop-filter: none;
       transform: scale(1);
+    }
+  }
+
+  /* Without motion (the OS's reduce-motion setting) Home only fades, in and out: it does not grow
+     into place or shrink away. `home-appear` is defined again for that; the later definition wins
+     while the query matches. The closed overlay takes the open one's `scale(1)`, so the
+     transition between the two has nothing to move. */
+  @media (prefers-reduced-motion: reduce) {
+    .home {
+      transform: scale(1);
+    }
+
+    @keyframes home-appear {
+      0% {
+        opacity: 0.5;
+        backdrop-filter: none;
+      }
+      100% {
+        opacity: 1;
+        backdrop-filter: none;
+      }
     }
   }
 

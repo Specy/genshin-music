@@ -1,8 +1,13 @@
 # dependencies
 /node_modules
+# a workspace package's own, which holds its test runner's cache
+/packages/*/node_modules
 
 # sveltekit
 /.svelte-kit
+
+# wrangler's local state (wrangler dev, the development server's platform proxy)
+/.wrangler
 
 # production
 /build
@@ -26,6 +31,7 @@
 
 # testing
 /coverage
+/.vitest
 
 # misc
 .DS_Store
@@ -35,6 +41,8 @@
 npm-debug.log*
 .idea
 build-stats.html
+# the builds' source maps that scripts/readStack.js fetched
+/.cache/maps/
 
 # local leftovers of deleted trees (still on disk, never re-track)
 /src-tauri/

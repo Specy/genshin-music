@@ -1,54 +1,47 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
-  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
+  import type { ClassValue } from 'svelte/elements';
   import type {
     SettingUpdate,
     SettingUpdateKey,
     SettingsSelect,
   } from '$core/types/SettingsPropriety';
+  import AppSelect, { type AppSelectOption } from '../inputs/AppSelect.svelte';
 
-  // Named `SettingsSelect` to avoid colliding with the generic
-  // `inputs/Select.svelte` sibling component.
-  //
-  // No separate `type` prop: `data.options[0]`'s typeof (below) tells this
-  // whether to parseInt the changed value, since `data` already carries it.
-  //
-  // Same inline-SVG-chevron-from-theme-text-color mechanism as
-  // inputs/Select.svelte and InstrumentSelect.svelte - keep them in sync
-  // if this changes.
+  // Named `SettingsSelect` after the setting type it draws. Its options come from the row (their
+  // words, a suffix, a preview); a pick hands back the option's own value, a number where the
+  // options are numbers (a speed's 1.5), so nothing is read back out of text.
   let {
     value,
     onChange,
     data,
     objectKey,
-    children,
+    options,
+    labelledby,
+    previewInTrigger = false,
+    layout = 'list',
+    class: cls = '',
   }: {
     value: string | number;
     data: SettingsSelect;
     objectKey: SettingUpdateKey;
-    children: Snippet;
+    options: readonly AppSelectOption<string | number>[];
     onChange: (data: SettingUpdate) => void;
+    labelledby?: string;
+    previewInTrigger?: boolean;
+    /** `grid` for the pitch settings: the twelve pitches as keys, as PitchSelect draws them. */
+    layout?: 'list' | 'grid';
+    class?: ClassValue;
   } = $props();
-
-  function handleChange(e: Event & { currentTarget: EventTarget & HTMLSelectElement }) {
-    onChange({
-      key: objectKey,
-      data: {
-        ...data,
-        value:
-          typeof data.options[0] === 'number'
-            ? parseInt(e.currentTarget.value)
-            : e.currentTarget.value,
-      },
-    });
-    e.currentTarget.blur();
-  }
-
-  const backgroundImage = $derived(
-    `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' height='24' viewBox='0 0 24 24' width='24' fill='${theme.getText('primary').hex().replace('#', '%23')}'><path d='M0 0h24v24H0z' fill='none'/><path d='M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z'/></svg>")`
-  );
 </script>
 
-<select {value} onchange={handleChange} style="background-image:{backgroundImage}">
-  {@render children()}
-</select>
+<AppSelect
+  {value}
+  {options}
+  {labelledby}
+  {previewInTrigger}
+  {layout}
+  columns={4}
+  class={cls}
+  surface="settings.select"
+  onChange={(picked) => onChange({ key: objectKey, data: { ...data, value: picked } })}
+/>

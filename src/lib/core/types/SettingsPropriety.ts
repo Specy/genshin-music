@@ -14,7 +14,7 @@
 import type {InstrumentName} from '../types'
 import type {InstrumentSettingValues} from "$lib/games/instrumentSettings"
 import type {AppI18N} from '$i18n/i18n'
-import type {ComposerSettings, PlayerSettings, SheetVisualizerSettings, VsrgComposerSettings, ZenKeyboardSettings} from '$core/BaseSettings'
+import type {ComposerSettings, PlayerSettings, SheetVisualizerSettings, VsrgComposerSettings, VsrgPlayerSettings, ZenKeyboardSettings} from '$core/BaseSettings'
 
 export type SettingsCategory =
     'keyboard'
@@ -90,6 +90,8 @@ export type SettingsSelect<T = string | number> = BaseSettingsProp<T> & {
     type: 'select'
     value: T
     options: T[]
+    /** Written after each option as it is shown (a speed's "×"); never part of the value. */
+    suffix?: string
 }
 export type SettingsText = BaseSettingsProp<string> & {
     type: 'text'
@@ -109,6 +111,7 @@ export type SettingUpdateKey =
     keyof typeof ComposerSettings.data
     | keyof typeof PlayerSettings.data
     | keyof typeof VsrgComposerSettings.data
+    | keyof typeof VsrgPlayerSettings.data
     | keyof typeof ZenKeyboardSettings.data
     | keyof typeof SheetVisualizerSettings.data
 export type SettingUpdate = {

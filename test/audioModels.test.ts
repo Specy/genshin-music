@@ -10,7 +10,7 @@
 // it lived in this file it would silently replace the REAL Instrument class the describe blocks
 // below construct directly, breaking them. Splitting avoids that conflict entirely; see that
 // file's own header comment for the full rationale.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {keyBinds} from '../src/lib/stores/KeybindsStore.svelte'
 import {KeyboardProvider} from '../src/lib/providers/KeyboardProvider'
 import type {KeyboardCode} from '../src/lib/providers/KeyboardProvider/KeyboardTypes'

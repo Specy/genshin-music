@@ -7,22 +7,14 @@
       "name": "thatgamecompany",
       "shortName": "TGC"
     },
-    "transferOrigins": [
-      "https://sky-music.specy.app",
-      "https://beta.sky-music.specy.app",
-      "https://specy.github.io/skyMusic"
-    ]
+    "oldAddress": "https://specy.github.io/skyMusic"
   },
   "meta": {
     "title": "Sky Music Nightly",
     "homeTitle": "Sky Music Nightly - Play and compose Sky: Children of the Light songs",
     "description": "Play instruments from Sky: Children of the Light in your browser. Learn songs, record your playing or compose your own music. Import MIDI files and export audio or sheets.",
     "canonicalOrigin": "https://sky-music.specy.app",
-    "themeColor": "#63aea7",
-    "analytics": {
-      "tagId": "G-YEHPSLXGYT",
-      "configId": "G-YEHPSLXGYT"
-    },
+    "themeColor": "#222b40",
     "updateChannelKey": "Sky"
   },
   "notes": {
@@ -172,9 +164,7 @@
   },
   "features": {
     "hasNoteFrame": false,
-    "legacySheetExport": true
-  },
-  "i18n": {
-    "updateMessage": "Rewritten from scratch, with sustained notes and a smooth scrolling composer\nAdded 11 new instruments, automatic VSRG beatmaps and WAV/MP3 export\nCheck the changelog for everything new"
+    "legacySheetExport": true,
+    "feedback": true
   }
 }

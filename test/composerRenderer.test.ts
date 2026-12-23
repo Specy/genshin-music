@@ -1,5 +1,9 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
+import {GRID_BAR_LINE_WIDTH, GRID_HATCH_SPACING, GRID_LINE_WIDTH} from '$cmp/pages/Composer/ComposerCache'
+//an inert row band stops short of its column's edge line, which is wider on a bar's last column
+const isRowBandWidth = (width: number) =>
+    width === COLUMN_WIDTH - GRID_LINE_WIDTH || width === COLUMN_WIDTH - GRID_BAR_LINE_WIDTH
 
 /**
  * The composer renderer's column POOL and its update() diff (2026-08-06 reactive-model plan,
@@ -32,8 +36,9 @@ import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
  *
  * What this file does NOT distinguish, said here rather than left to be rediscovered: `>` versus
  * `!==` while the object half is present (a given column's counter only increments, so the two
- * cannot differ), and clearing a released view's key (redundant against the renderer painting every
- * view it acquires). Both are pinned only in the forms above, and the renderer says so at each.
+ * cannot differ), and clearing a parked view's key (redundant against the renderer painting every
+ * view the pool hands to a new column). Both are pinned only in the forms above, and the renderer
+ * says so at each.
  *
  * THE SILENT FAILURE MODE the pool introduces is a reused view showing something its previous
  * occupant left behind - a texture, an alpha, a note sprite that should have been hidden. Nothing
@@ -69,8 +74,8 @@ import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
  *    segments.
  *  - PART SIX, THE FRAME LOOP, reads how often the renderer ASKED to render rather than what it
  *    painted - the half a scene description cannot see. It fails on a loop that runs while idle, on
- *    a private rAF beside the capped ticker, and on a render per tick rather than per frame that
- *    moved.
+ *    a cap or a skipped frame, on a second loop (pixi's ticker) beside the renderer's own, and on a
+ *    render per tick rather than per frame that moved.
  *  - PART SEVEN, MANUAL SCROLLING, drives a drag, a wheel and the mini-timeline in BOTH scroll
  *    modes. It fails on quantised motion, on a gesture fought by its own selectColumn round-trip,
  *    on one that never settles, and on a gesture nothing ends.
@@ -91,9 +96,10 @@ import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
  * outside the pixi scene graph that blank the canvas on their own: what the Application clears to
  * behind the columns, and the canvas ELEMENT's whole inline style.
  *
- * Deliberate omissions, each of them somewhere a defect can sit unseen. What a hidden object still
- * holds: a hidden sprite reads as absent, which is what lets a pooled view keep more note sprites
- * than its column needs. (The TIMELINE canvas' clear colour used to be one of these and is now
+ * Deliberate omissions, each of them somewhere a defect can sit unseen. What a hidden or parked
+ * object still holds: a sprite that is hidden or at PARKED_X reads as absent (draws()), which is
+ * what lets a pooled view keep more note sprites than its column needs, and the pool keep views
+ * for columns that left the window. (The TIMELINE canvas' clear colour used to be one of these and is now
  * COVERED rather than dropped: there is one canvas and one clear colour, stated above, and the
  * strip's own background op states the rest.) Pixels: nothing rasterises, so two textures differ by the cache slot they came
  * from rather than by what they look like. And whatever the fakes below do not model at all - the
@@ -121,7 +127,7 @@ import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
  *    the same as one routing everything. What ORDERS the two hitareas is pixi's own reverse walk,
  *    which the fakes do not model: mount() states the child order that decides it instead.
  *  - the Application constructor options other than `autoStart`, which FakeApplication.init() reads
- *    because the ticker's behaviour hangs off it. resolution, autoDensity, antialias and the
+ *    because whether pixi's ticker starts hangs off it. resolution, autoDensity, antialias and the
  *    initial canvas size are still discarded and so invisible.
  *  - what a render group actually CHANGES. FakeContainer.enableRenderGroup records the call and the
  *    scene it produces is identical either way, which is the point of the real one - so what is
@@ -129,7 +135,7 @@ import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
  *  - teardown: nothing requires the Application to be destroyed, though destroy()'s own comment
  *    calls that a hard requirement against a WebGL leak on remount.
  *  - the rules this file imports from production rather than restating - nearestEven,
- *    computeGridRowLayerStatuses, computeGridStrandedMarks, gridRowForNumber, isColumnVisible. A
+ *    computeGridRowCellMarks, computeGridStrandedMarks, gridRowForNumber, isColumnVisible. A
  *    defect inside one of those is followed by the reference rather than caught, EXCEPT where a
  *    second, independent statement pins it (the closed-form window range does this for
  *    isColumnVisible; 'one Note Id, one row, whatever the track's instrument' does it for the
@@ -168,10 +174,11 @@ import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
  * HOW MUCH was repainted, AND WHICH COLUMNS, is observed indirectly, because everything the
  * renderer decides is private. Each counter of Repainted rides on something the class does in one
  * place:
- *  - painting a column clears that view's tail Graphics; the timeline viewport is the other
- *    Graphics this class clears, and it is subtracted by identity, so `columnPaints` follows column
- *    paints rather than clears in general. `paintedColumns` reads the SAME clears per view instead
- *    of globally, and push() asserts the two agree, so neither reading can narrow on its own;
+ *  - painting a column writes that view's background texture once, which nothing else does (a
+ *    paint no longer has to clear the view's tail Graphics: one that held nothing and gets nothing
+ *    is left alone, see ColumnView.tails). `columnPaints` and `paintedColumns` both read those
+ *    writes over EVERY view of the pool, parked ones included, which an update never destroys, and
+ *    push() asserts that each view counted was painted once and draws;
  *  - rebuilding the timeline content removeChildren()s the timeline content container, which
  *    nothing else in the class calls;
  *  - the class constructs plain Containers in two places - its persistent scene containers, in
@@ -180,13 +187,15 @@ import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
  *    A Sprite and a Graphics each un-count themselves in their own constructor.
  *  - Application.render() is the "did this update do anything at all" channel, and the rows where
  *    it is 0 are what make the rest mean something. ONE number: the composer has one Application
- *    since the mini-timeline moved onto the notes canvas.
- *  - and, for the parts that drive a MOTION rather than an update, the Application's fake
- *    Ticker: `frames` counts the rAF callbacks it took, `emits` the ones its maxFPS gate let
- *    through, `starts`/`stops` the transitions. Those are what "the idle case does no per-frame
- *    work" is stated in, since a loop that runs and paints nothing moves no other counter here.
+ *    since the mini-timeline moved onto the notes canvas. The canvas renders only in a frame
+ *    (ADR-0029): an update paints at once and asks for one frame, which push() delivers before it
+ *    counts (deliverAskedFrame), so a row's count is still the update's own.
+ *  - and, for the parts that drive a MOTION rather than an update, the renderer's FrameLoop, watched
+ *    through `frameLoops`: whether it is running and how many frames have called it back. Those
+ *    are what "the idle case does no per-frame work" is stated in, since a loop that runs and paints
+ *    nothing moves no other counter here.
  *
- * Textures are named by the CACHE SLOT they came from (`standardLarger[1]`, `notes[3]`), which is
+ * Textures are named by the CACHE SLOT they came from (`standardLarger[1]`, `notes[33]`), which is
  * what lets two renderers with two separate ComposerCaches be compared at all, and what lets the
  * content part say which slot it expects instead of which object. The mock below records every
  * ComposerCache the renderers build so the harness can read those slots; the sizes that cache was
@@ -196,18 +205,46 @@ import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
  */
 
 const counters = vi.hoisted(() => ({
-    constructed: {containers: 0, sprites: 0, graphics: 0, texts: 0},
-    destroyed: {containers: 0, sprites: 0, graphics: 0, texts: 0},
+    constructed: {containers: 0, sprites: 0, graphics: 0, texts: 0, meshes: 0},
+    destroyed: {containers: 0, sprites: 0, graphics: 0, texts: 0, meshes: 0},
     graphicsClears: 0,
+    /**
+     * THE CHANGES OF STRUCTURE made under `watched` (a node and everything below it), by kind - each
+     * of them is what makes pixi rebuild a render group's whole instruction set on its next render
+     * (RenderGroup.structureDidChange: a child added, removed or swapped, a `visible` flipped).
+     * Counted only while `watched` is set, which is how a test points it at the notes group.
+     */
+    watched: null as unknown,
+    structure: {added: 0, removed: 0, swapped: 0, visibleFlips: 0},
+    /**
+     * Calls under `watched` that change a Graphics' shapes (a clear, a rect, a fill): pixi rebuilds
+     * the render group's instructions for any change to a batchable Graphics, so these count as
+     * much as a change of structure does (GraphicsPipe.validateRenderable).
+     */
+    graphicsRedrawn: 0,
+    /**
+     * Band meshes under `watched` given a geometry of another size: pixi rebuilds the group's
+     * instructions for a batched mesh whose count of vertices changed (MeshPipe.validateRenderable).
+     */
+    meshResizes: 0,
     reset() {
+        this.watched = null
+        this.graphicsRedrawn = 0
+        this.meshResizes = 0
+        this.structure.added = 0
+        this.structure.removed = 0
+        this.structure.swapped = 0
+        this.structure.visibleFlips = 0
         this.constructed.containers = 0
         this.constructed.sprites = 0
         this.constructed.graphics = 0
         this.constructed.texts = 0
+        this.constructed.meshes = 0
         this.destroyed.containers = 0
         this.destroyed.sprites = 0
         this.destroyed.graphics = 0
         this.destroyed.texts = 0
+        this.destroyed.meshes = 0
         this.graphicsClears = 0
     },
 }))
@@ -227,12 +264,20 @@ const pixi = vi.hoisted(() => {
          * (ADR-0007 phase D): they differ from the plain icon only by the glyph drawn into them.
          */
         readonly ops: unknown[]
+        /**
+         * The size of what it was rasterised into, which the renderer reads of one texture only: the
+         * hatch tile its band meshes repeat (GRID_HATCH_SPACING, 7px, the tile's own units).
+         */
+        readonly source = {width: 7, height: 7}
 
         constructor(ops: unknown[] = []) {
             this.ops = [...ops]
         }
 
         destroy() {}
+
+        /** pixi's 1x1 white texture, which a row band repeats where the cache has no hatch tile */
+        static readonly WHITE = new FakeTexture()
     }
 
     type DestroyOptions = boolean | {children?: boolean, context?: boolean, texture?: boolean} | undefined
@@ -251,7 +296,7 @@ const pixi = vi.hoisted(() => {
     }
 
     class FakeContainer {
-        readonly kind: 'containers' | 'sprites' | 'graphics' = 'containers'
+        readonly kind: 'containers' | 'sprites' | 'graphics' | 'meshes' = 'containers'
         children: FakeContainer[] = []
         parent: FakeContainer | null = null
         eventMode = 'none'
@@ -263,7 +308,6 @@ const pixi = vi.hoisted(() => {
          * this holds is which node the renderer pointed at, which is the half a defect can move.
          */
         mask: unknown = null
-        visible = true
         destroyed = false
         /**
          * Whether enableRenderGroup() was called on this container. Recorded rather than modelled:
@@ -280,31 +324,78 @@ const pixi = vi.hoisted(() => {
         clears = 0
         readonly listeners = new Map<string, ((event: FakePointerEvent) => void)[]>()
 
+        private shown = true
+
         constructor() {
             counters.constructed.containers++
         }
 
-        addChild<T extends FakeContainer>(child: T): T {
-            this.children.push(child)
-            child.parent = this
+        /** Whether this node is `watched` or below it - see counters.structure. */
+        protected watched(): boolean {
+            for (let node: FakeContainer | null = this; node; node = node.parent) {
+                if (node === counters.watched) return true
+            }
+            return false
+        }
+
+        //an ACCESSOR so that a flip can be counted: pixi's own setter returns at once on an unchanged
+        //value and marks the render group's structure as changed on a real one
+        get visible(): boolean {
+            return this.shown
+        }
+
+        set visible(value: boolean) {
+            if (value === this.shown) return
+            this.shown = value
+            if (this.watched()) counters.structure.visibleFlips++
+        }
+
+        //VARIADIC LIKE pixi's own (`addChild(...children)`, returning the first): a renderer that
+        //builds a container with one call for several children must not lose all but the first,
+        //which a one-argument fake did silently (the add-page button's plus, once)
+        addChild<T extends FakeContainer>(child: T, ...more: FakeContainer[]): T {
+            for (const each of [child, ...more]) {
+                this.children.push(each)
+                each.parent = this
+                if (this.watched()) counters.structure.added++
+            }
             return child
         }
 
         addChildAt<T extends FakeContainer>(child: T, index: number): T {
             this.children.splice(index, 0, child)
             child.parent = this
+            if (this.watched()) counters.structure.added++
             return child
+        }
+
+        //pixi's own (childrenHelperMixin): the two trade places, and the group's structure changed
+        swapChildren(child: FakeContainer, child2: FakeContainer): void {
+            const at = this.children.indexOf(child)
+            const at2 = this.children.indexOf(child2)
+            this.children[at] = child2
+            this.children[at2] = child
+            if (this.watched()) counters.structure.swapped++
+        }
+
+        //the carried note's layer is put on the stage just above the playhead (mountCarryLayer)
+        getChildIndex(child: FakeContainer): number {
+            return this.children.indexOf(child)
         }
 
         removeChild<T extends FakeContainer>(child: T): T {
             const at = this.children.indexOf(child)
-            if (at !== -1) this.children.splice(at, 1)
+            if (at !== -1) {
+                if (this.watched()) counters.structure.removed++
+                this.children.splice(at, 1)
+            }
             child.parent = null
             return child
         }
 
         removeChildren(): FakeContainer[] {
             this.clears++
+            if (this.watched()) counters.structure.removed += this.children.length
             const children = this.children
             this.children = []
             for (const child of children) child.parent = null
@@ -353,6 +444,7 @@ const pixi = vi.hoisted(() => {
 
         clear() {
             counters.graphicsClears++
+            if (this.watched()) counters.graphicsRedrawn++
             this.clears++
             //a NEW array, so a snapshot taken before this call keeps the ops it saw
             this.ops = []
@@ -360,6 +452,7 @@ const pixi = vi.hoisted(() => {
         }
 
         rect(x: number, y: number, width: number, height: number) {
+            if (this.watched()) counters.graphicsRedrawn++
             this.ops.push(['rect', x, y, width, height])
             return this
         }
@@ -416,6 +509,7 @@ const pixi = vi.hoisted(() => {
         }
 
         fill(style: unknown) {
+            if (this.watched()) counters.graphicsRedrawn++
             this.ops.push(['fill', style])
             return this
         }
@@ -428,14 +522,93 @@ const pixi = vi.hoisted(() => {
 
     class FakeSprite extends FakeContainer {
         override readonly kind = 'sprites' as const
-        texture: FakeTexture | undefined
+        private shownTexture: FakeTexture | undefined
+        /**
+         * How many times `texture` has been WRITTEN since construction, changed or not. A column
+         * view's paint writes its background's texture exactly once, so this is how the harness
+         * tells which views a push painted (see push()).
+         */
+        textureWrites = 0
         readonly anchor = {set: () => {}}
+        //written by the carried note's paint (drawCarriedNote), which no scene description reads
+        readonly scale = {set: () => {}}
 
         constructor(texture: FakeTexture) {
             super()
             counters.constructed.containers--
             counters.constructed.sprites++
-            this.texture = texture
+            //the constructor's texture is not a write: a view made during a push is painted by it
+            this.shownTexture = texture
+        }
+
+        get texture(): FakeTexture | undefined {
+            return this.shownTexture
+        }
+
+        set texture(texture: FakeTexture | undefined) {
+            this.shownTexture = texture
+            this.textureWrites++
+        }
+    }
+
+    /**
+     * pixi's MeshGeometry, as the Pro View's band mesh uses it: the arrays it was made with, which
+     * the renderer writes in place, and the buffers it says it wrote.
+     */
+    class FakeMeshGeometry {
+        readonly positions: Float32Array
+        readonly uvs: Float32Array
+        readonly indices: Uint32Array
+        batchMode = 'auto'
+        bufferUpdates = 0
+        destroyed = false
+
+        constructor(options: {positions: Float32Array, uvs: Float32Array, indices: Uint32Array}) {
+            this.positions = options.positions
+            this.uvs = options.uvs
+            this.indices = options.indices
+        }
+
+        getBuffer(_name: string) {
+            return {
+                update: () => {
+                    this.bufferUpdates++
+                },
+            }
+        }
+
+        destroy() {
+            this.destroyed = true
+        }
+    }
+
+    /**
+     * pixi's Mesh, as the Pro View's row bands are one per view: a geometry drawn with one texture
+     * in one tint. Nothing is rasterised; the scene descriptions read the quads off the geometry.
+     */
+    class FakeMesh extends FakeContainer {
+        override readonly kind = 'meshes' as const
+        texture: FakeTexture
+        tint = 0xffffff
+        private shownGeometry: FakeMeshGeometry
+
+        constructor(options: {geometry: FakeMeshGeometry, texture: FakeTexture}) {
+            super()
+            counters.constructed.containers--
+            counters.constructed.meshes++
+            this.shownGeometry = options.geometry
+            this.texture = options.texture
+        }
+
+        get geometry(): FakeMeshGeometry {
+            return this.shownGeometry
+        }
+
+        set geometry(geometry: FakeMeshGeometry) {
+            if (geometry.positions.length !== this.shownGeometry.positions.length && this.watched()) {
+                counters.meshResizes++
+            }
+            this.shownGeometry = geometry
         }
     }
 
@@ -464,63 +637,42 @@ const pixi = vi.hoisted(() => {
         constructor(_x: number, _y: number, _width: number, _height: number) {}
     }
 
+    //the hatch fill's tile offset (ComposerRenderer.hatchFill)
+    class FakeMatrix {
+        tx = 0
+        ty = 0
+        translate(x: number, y: number) {
+            this.tx += x
+            this.ty += y
+            return this
+        }
+    }
+
     const applications: FakeApplication[] = []
 
     /**
-     * pixi's Ticker, modelled down to the two things the renderer's loop actually depends on.
+     * pixi's Ticker, modelled only as far as the renderer has to leave it alone: who is listening,
+     * whether it was started, and whether it ever asked the browser for a frame. The renderer's
+     * frames come from its own FrameLoop (see `frameLoops` below), so the one claim this carries is
+     * the negative one - the Application's ticker holds no listener and never asks for a frame.
      *
-     * (1) THE ORDER LISTENERS RUN IN. pixi's `_addListener` walks a linked list and inserts before
-     * the first listener of a STRICTLY LOWER priority, so higher numbers run first and equal ones
-     * run in insertion order (node_modules/pixi.js/lib/ticker/Ticker.mjs). That is what decides
-     * whether a scroll callback added at the default priority mutates the scene before or after
-     * `Application.render`, which TickerPlugin registers at UPDATE_PRIORITY.LOW (-25). A fake that
-     * emitted in insertion order could not tell a frame applied late from one applied on time.
-     *
-     * (2) THE maxFPS GATE, transcribed verbatim including the `| 0` truncation of the delta and the
-     * modulo re-anchor of `lastFrame`. It is a frame SKIP on top of the display's own rAF rather
-     * than a clock, so what it produces on a fixed 16ms grid is an UNEVEN cadence - at 48 against
-     * sinon's grid the gaps alternate 32/16/16, i.e. up to two display frames between two emitted
-     * ones. Rounding that to "a frame is 16ms" is what makes a position assertion drift; see
-     * Harness.msSinceLastFrame, which is how this file states the tolerance instead.
-     *
-     * What it does NOT model: `deltaTime`/`deltaMS`/`elapsedMS` and the minFPS clamp on them. The
-     * renderer derives every position from the wall clock and reads none of those - see
-     * ComposerRenderer.motionPositionAt, which says why.
+     * `start()` follows pixi's `_requestIfNeeded`: a started ticker requests a frame only while it has
+     * a listener (node_modules/pixi.js/lib/ticker/Ticker.mjs), which is why removing pixi's render
+     * listener leaves even an accidental start asking for nothing.
      */
     class FakeTicker {
         started = false
-        maxFPS = 0
-        /** how many times start()/stop() actually changed the state */
-        starts = 0
-        stops = 0
-        /** rAF callbacks taken - i.e. display frames, whether or not the gate let them through */
-        frames = 0
-        /** ticks that survived the gate and emitted to the listeners */
-        emits = 0
-        /** when the last emit happened, on the same clock performance.now() reads */
-        lastEmitMs = Number.NaN
+        framesRequested = 0
         destroyed = false
-        readonly listeners: {
-            fn: (ticker: FakeTicker) => void
-            context: unknown
-            priority: number
-        }[] = []
-        private requestId: number | null = null
-        private lastFrame = 0
+        readonly listeners: {fn: unknown, context: unknown, priority: number}[] = []
 
-        add(fn: (ticker: FakeTicker) => void, context: unknown, priority = 0) {
-            let at = this.listeners.length
-            for (let i = 0; i < this.listeners.length; i++) {
-                if (this.listeners[i].priority < priority) {
-                    at = i
-                    break
-                }
-            }
-            this.listeners.splice(at, 0, {fn, context, priority})
+        add(fn: unknown, context: unknown, priority = 0) {
+            this.listeners.push({fn, context, priority})
+            if (this.started) this.requestIfNeeded()
             return this
         }
 
-        remove(fn: (ticker: FakeTicker) => void, context: unknown) {
+        remove(fn: unknown, context: unknown) {
             for (let i = this.listeners.length - 1; i >= 0; i--) {
                 const listener = this.listeners[i]
                 if (listener.fn === fn && listener.context === context) this.listeners.splice(i, 1)
@@ -529,53 +681,23 @@ const pixi = vi.hoisted(() => {
         }
 
         start() {
-            if (this.started) return
             this.started = true
-            this.starts++
-            if (this.requestId !== null || this.listeners.length === 0) return
-            //pixi's _requestIfNeeded seeds lastFrame here, and only here - the re-request inside a
-            //tick leaves it alone, which is what makes the gate a phase accumulator
-            this.lastFrame = performance.now()
-            this.requestId = requestAnimationFrame(this.tick)
+            this.requestIfNeeded()
         }
 
         stop() {
-            if (!this.started) return
             this.started = false
-            this.stops++
-            if (this.requestId === null) return
-            cancelAnimationFrame(this.requestId)
-            this.requestId = null
         }
 
-        //Ticker.destroy() begins with this.stop(), so an Application destroyed mid-motion stops
-        //asking for frames whether or not its owner remembered to
+        //Ticker.destroy() begins with this.stop()
         destroy() {
             this.stop()
             this.destroyed = true
             this.listeners.length = 0
         }
 
-        private tick = () => {
-            this.requestId = null
-            if (!this.started) return
-            this.frames++
-            const now = performance.now()
-            const minElapsed = this.maxFPS ? 1000 / this.maxFPS : 0
-            let emit = true
-            if (minElapsed) {
-                const delta = (now - this.lastFrame) | 0
-                if (delta < minElapsed) emit = false
-                else this.lastFrame = now - (delta % minElapsed)
-            }
-            if (emit) {
-                this.emits++
-                this.lastEmitMs = now
-                for (const listener of [...this.listeners]) listener.fn.call(listener.context, this)
-            }
-            if (this.started && this.requestId === null && this.listeners.length > 0) {
-                this.requestId = requestAnimationFrame(this.tick)
-            }
+        private requestIfNeeded() {
+            if (this.listeners.length > 0) this.framesRequested++
         }
     }
 
@@ -613,8 +735,8 @@ const pixi = vi.hoisted(() => {
          * TickerPlugin.init's two load-bearing lines, in the order it runs them: the `ticker` setter
          * registers `this.render` at UPDATE_PRIORITY.LOW UNCONDITIONALLY, and only then does
          * `autoStart` decide whether `start()` is called. Modelling that is what makes it possible
-         * for this file to see the renderer removing that listener - which is how it keeps "one
-         * render per frame that moved" rather than one per tick.
+         * for this file to see the renderer removing that listener, which would otherwise render on
+         * every frame of a ticker that anything started.
          */
         async init(options?: {autoStart?: boolean}) {
             this.initOptions = options
@@ -648,15 +770,136 @@ const pixi = vi.hoisted(() => {
         Application: FakeApplication,
         Container: FakeContainer,
         Graphics: FakeGraphics,
+        Matrix: FakeMatrix,
         Rectangle: FakeRectangle,
         Sprite: FakeSprite,
         Text: FakeText,
         Texture: FakeTexture,
+        Mesh: FakeMesh,
+        MeshGeometry: FakeMeshGeometry,
         applications,
     }
 })
 
 vi.mock('pixi.js', () => pixi)
+
+/**
+ * THE RENDERER'S FRAME LOOP, observed. The real FrameLoop is used - its frames come off the fake
+ * clock's requestAnimationFrame, which vi.useFakeTimers fires every 16ms with performance.now() -
+ * and only its construction and its callback are watched. Each loop is recorded with the frames
+ * that called it back, in two kinds: `frames`, those of the RUNNING loop - the frame rule's, which
+ * step a motion - with the time the last one was handed, and `singleFrames`, the single frames a
+ * change asked for while it was not running, which only render (ADR-0029). That is what the
+ * harness's frameLoop() and msSinceLastFrame() read; `loop.isRunning` is the frame rule's state.
+ */
+interface RecordedFrameLoop {
+    /** null only inside the loop's own constructor, before super() has returned it */
+    loop: FrameLoop | null
+    frames: number
+    singleFrames: number
+    lastFrameMs: number
+}
+
+const frameLoops = vi.hoisted((): RecordedFrameLoop[] => [])
+
+vi.mock('$core/FrameLoop', async importOriginal => {
+    const actual = await importOriginal<typeof import('$core/FrameLoop')>()
+    class RecordingFrameLoop extends actual.FrameLoop {
+        constructor(...[callback, options]: ConstructorParameters<typeof actual.FrameLoop>) {
+            const record: RecordedFrameLoop = {
+                loop: null,
+                frames: 0,
+                singleFrames: 0,
+                lastFrameMs: Number.NaN,
+            }
+            super(frameTimeMs => {
+                if (record.loop?.isRunning) {
+                    record.frames++
+                    record.lastFrameMs = frameTimeMs
+                } else {
+                    record.singleFrames++
+                }
+                callback(frameTimeMs)
+            }, options)
+            record.loop = this
+            frameLoops.push(record)
+        }
+    }
+    return {...actual, FrameLoop: RecordingFrameLoop}
+})
+
+/**
+ * A PAGE THAT CAN BE HIDDEN, AND A FRAME THAT CAN BE RUN AT A CHOSEN TIME, over the fake clock's
+ * requestAnimationFrame. The stand-in installed in beforeEach hands every request to the fake clock
+ * as before, so advancing the timers still fires the frames on the clock's 16ms grid. On top of it:
+ *  - `hidden`: a browser delivers no animation frame to a hidden page, and the fake clock would. While
+ *    it is set, a frame that comes due is held instead of delivered, until show() asks the clock for
+ *    the next frame on its behalf - the first frame after the page comes back;
+ *  - runFrame(time): delivers every frame now pending at once, handing it `time` - which is how a
+ *    test states a frame that BEGAN before the moment its callback runs (a browser's frame time is
+ *    when the frame started, and input handled in that frame stamps a later performance.now()).
+ */
+const page = {
+    hidden: false,
+    held: new Map<number, FrameRequestCallback>(),
+    show: () => {},
+    runFrame: (_frameTimeMs: number) => {},
+}
+
+function installHideablePage() {
+    const clockRequest = globalThis.requestAnimationFrame
+    const clockCancel = globalThis.cancelAnimationFrame
+    let nextId = 1
+    //our id -> the clock's id and the callback, for every request neither delivered, held nor
+    //cancelled
+    const scheduled = new Map<number, {clockId: number, callback: FrameRequestCallback}>()
+    const schedule = (id: number, callback: FrameRequestCallback) => {
+        const clockId = clockRequest(frameTimeMs => {
+            scheduled.delete(id)
+            if (page.hidden) page.held.set(id, callback)
+            else callback(frameTimeMs)
+        })
+        scheduled.set(id, {clockId, callback})
+    }
+    page.hidden = false
+    page.held.clear()
+    page.show = () => {
+        page.hidden = false
+        const held = [...page.held]
+        page.held.clear()
+        for (const [id, callback] of held) schedule(id, callback)
+    }
+    page.runFrame = (frameTimeMs: number) => {
+        const due = [...scheduled.values()]
+        scheduled.clear()
+        for (const {clockId} of due) clockCancel(clockId)
+        for (const {callback} of due) callback(frameTimeMs)
+    }
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        const id = nextId++
+        schedule(id, callback)
+        return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+        const entry = scheduled.get(id)
+        if (entry) clockCancel(entry.clockId)
+        scheduled.delete(id)
+        page.held.delete(id)
+    })
+}
+
+/**
+ * THE FRAME A CHANGE ASKED FOR, delivered now. The renderer renders only in a frame (ADR-0029): a
+ * change paints the scene at once and asks for one frame to render it, which in a browser runs
+ * before the next paint. A harness's push() stands for an update AND the paint after it, so it
+ * delivers that frame at once - and so does any test that wants to read what a handler rendered.
+ * While the loop runs it delivers nothing: the loop's own next frame, on the clock's 16ms grid, is
+ * the one that renders, exactly as in a browser, and delivering it early would add a frame the
+ * glide rows below do not expect.
+ */
+function deliverAskedFrame(record: RecordedFrameLoop | undefined) {
+    if (!record?.loop?.isRunning) page.runFrame(performance.now())
+}
 
 /**
  * Every ComposerCache a renderer builds, in construction order, tagged with the pixi Application it
@@ -697,33 +940,42 @@ import {
 import {formatMs, nearestEven} from '$core/utils/Utilities'
 //the CANVAS placement rules (ADR-0004 under ADR-0007): a row is gridRowForNumber's answer for the
 //note's OWN track at its own Basepoint, so the oracles below take the *Grid* helpers.
-//computeButtonLayerStatuses, keyed by the Buttons of the keyboard on screen, belongs to the composer
+//computeButtonCellMarks, keyed by the Buttons of the keyboard on screen, belongs to the composer
 //KEYBOARD and deliberately does not appear in this file.
 //
 //Every song here sits at the default Basepoint C, so a note's number equals the Sounding Pitch of
 //the button it is entered from; the helpers below still go through the real conversion rather than
 //assuming that, because "C makes the two axes coincide" is a property of the fixture, not a rule.
 import {
-    computeGridRowLayerStatuses,
+    computeGridRowCellMarks,
     computeGridStrandedMarks,
     effectiveTrackPitch,
     gridRowForNumber,
     nominalToNumber,
     numberToButton,
 } from '$core/Songs/noteIds'
-//the note icon's cache key, which is where the OFF-SCALE hint lives: one texture per (layer
-//status, accidental), so the sprite that carries the ♯/♭ is the note's own sprite
-import {noteTextureKey} from '$cmp/pages/Composer/ComposerCache'
+//a cell picture's key, which is where the OFF-SCALE hint lives: one picture per (marks, accidental),
+//the marks carrying each mark's Track Colour, so the sprite that carries the ♯/♭ is the note's own
+import {notePictureKey} from '$cmp/pages/Composer/ComposerCache'
+import {NO_MARKS, withBlock, withMark} from '$core/Songs/cellMarks'
 import {
     ComposerRenderer,
+    COMPOSER_NOTE_PREFILL_CONFIG,
     COMPOSER_PLAYHEAD_CONFIG,
     isColumnVisible,
     type ColumnWindowGeometry,
     type ComposerRendererState,
 } from '$cmp/pages/Composer/ComposerRenderer'
+//the colours a cell picture's marks are drawn in (ADR-0031), as the theme in use works them out
+import {currentTrackPalette} from '$core/theme/trackPalette'
 //the slicing thresholds themselves, so the timing rows below state the CONTRACT (work is yielded,
 //the sprite appears once the slices have run) instead of hard-coding whatever the knobs are today
 import {COMPOSER_TIMELINE_MINIMAP_CONFIG} from '$cmp/pages/Composer/composerTimelineMinimap'
+import {PARKED_X} from '$cmp/pixiSpriteSlots'
+//the wait before a lost context is given up on and the Application replaced
+import {WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS} from '$cmp/pixiContextRecovery'
+//the type of what the mock above records: the real class, through its recording subclass
+import type {FrameLoop} from '$core/FrameLoop'
 //the two ends of the canvas the three DOM timeline buttons stand on, which the renderer holds the
 //drawn strip clear of. Imported rather than restated for the same reason nearestEven is: they are
 //the definition, and test/composerCanvasCss.test.ts is what pins them against App.css.
@@ -1020,6 +1272,12 @@ interface Props {
     beatMarks: number
     selectedColumns: number[]
     /**
+     * CONTEXT.md: Cut - the band's columns. One array per context, replaced and never edited, for
+     * the reason the hoisted `selectedColumns` arrays below give: the renderer compares it by
+     * identity, so a fresh literal per update would repaint on every push.
+     */
+    cutColumns: number[]
+    /**
      * WHICH OF THE TWO PLAYBACK SCROLLS the renderer is in, and with it whether the playhead line
      * or the selected-column overlay marks the position. It is an AXIS the parts below choose a
      * value on rather than a section boundary:
@@ -1078,11 +1336,30 @@ function makeContext(): Context {
             currentLayer: 0,
             beatMarks: 3,
             selectedColumns: [],
+            cutColumns: NO_CUT_COLUMNS,
             smoothScroll: false,
             bpm: BPM,
         },
     }
 }
+
+/**
+ * The song's cumulative ms grid at BPM, exact, accumulated one column at a time as the renderer and
+ * the transport build it (ADR-0008) - restated here so that a test can name the instant a column
+ * begins and how long its rounded slot lasts: `Math.round(prefix[c + 1]) - Math.round(prefix[c])`.
+ */
+function columnPrefixMs(song: ComposedSong): number[] {
+    const prefix = [0]
+    let exact = 0
+    for (const column of song.columns) {
+        exact += (60000 / BPM) * (TEMPO_CHANGERS[column.tempoChanger]?.changer ?? 1)
+        prefix.push(exact)
+    }
+    return prefix
+}
+
+/** The cut band while no cut pends: ONE array, as Composer.svelte hands over (see Props.cutColumns). */
+const NO_CUT_COLUMNS: number[] = []
 
 /** What one update() repainted. See this file's header for what observes each of these. */
 interface Repainted {
@@ -1100,9 +1377,9 @@ interface Repainted {
      * WHICH columns' content was repainted, ascending. The count above cannot see a repaint set
      * that is the right SIZE and the wrong SET, which is exactly the mistake a per-column skip
      * makes: an off-by-one on the touched range, a tail range dropped, the wrong side of a window
-     * shift. Both readings come off the same channel (a paint clears that column's tail Graphics)
-     * and push() asserts they agree, so a per-view reading that misses a paint fails instead of
-     * quietly narrowing what the rows below compare against.
+     * shift. Both readings come off the same channel (a paint writes that view's background
+     * texture once) walked over every view of the pool, and push() asserts that each view it
+     * counts was painted once and draws.
      */
     paintedColumns: number[]
     /** timeline content container rebuilds */
@@ -1126,6 +1403,14 @@ interface SceneNode {
     clears: number
     ops?: unknown[]
     texture?: {textureId: number}
+    /** a Sprite's count of `texture` writes (FakeSprite) */
+    textureWrites?: number
+    /** the band mesh's quads and tint (FakeMesh) */
+    geometry?: {positions: Float32Array, uvs: Float32Array}
+    /** a tail sprite's size and tint, written by the renderer onto the fake as plain properties */
+    width?: number
+    height?: number
+    tint?: number
     /** what pixi would stencil this node against, set by production code and never by the fakes */
     mask?: unknown
     emit: (event: string, payload: {globalX: number}) => void
@@ -1176,7 +1461,7 @@ interface Geometry {
 
 /** A sprite that draws: the cache slot its texture came from, and where and how it draws it. */
 interface PaintedSpriteData {
-    /** cache slot, e.g. 'standard[0]' or 'notes[3]' */
+    /** cache slot, e.g. 'standard[0]' or 'notes[33]' (a cell picture, by notePictureKey) */
     texture: string
     x: number
     y: number
@@ -1184,9 +1469,9 @@ interface PaintedSpriteData {
 }
 
 /**
- * A sprite slot of a column view. A hidden sprite draws nothing and reads as null - which is what
- * lets a pooled view keep a hidden overlay, or more note sprites than its current column needs,
- * without that being part of the scene.
+ * A sprite slot of a column view. A hidden or parked sprite draws nothing and reads as null - which
+ * is what lets a pooled view keep a parked overlay, or more note sprites than its current column
+ * needs, without that being part of the scene.
  */
 type PaintedSprite = PaintedSpriteData | null
 
@@ -1209,9 +1494,9 @@ interface PaintedColumn {
     x: number
     y: number
     /**
-     * The container's own presentation. A pooled view is released and re-acquired rather than
-     * rebuilt, so these are where a release that hid or faded a view - without a paint that undoes
-     * it - shows up.
+     * The container's own presentation. A pooled view is parked and handed to another column
+     * rather than rebuilt, so these are where a park that hid or faded a view - without a paint
+     * that undoes it - shows up.
      */
     alpha: number
     visible: boolean
@@ -1220,7 +1505,25 @@ interface PaintedColumn {
     breakpoint: PaintedSprite
     /** one entry per SHOWN note sprite, in paint order */
     notes: PaintedSpriteData[]
+    /** one entry per SHOWN row band (the Pro View's inert rows), in paint order - see PaintedBand */
+    bands: PaintedBand[]
     tails: PaintedGraphics
+}
+
+/**
+ * A Pro View row band: one quad of its view's band mesh, which is everything pixi draws it from -
+ * where it is, how big, in what colour, and the tile coordinates of its top-left corner (`u`, `v`,
+ * the hatch tile's own size being 1). Stored as 32-bit floats, as the mesh stores them.
+ */
+interface PaintedBand {
+    texture: string
+    x: number
+    y: number
+    width: number
+    height: number
+    tint: number
+    u: number
+    v: number
 }
 
 /**
@@ -1320,6 +1623,12 @@ interface Harness {
     windowSize(): number
     /** The column indices the pool currently has on screen, derived from the containers' x. */
     attachedColumns(): number[]
+    /** How many views the column pool holds, drawn and parked: its whole ring (OrdinalSlots). */
+    poolSize(): number
+    /** The notes group itself, the render group the column pool lives in. */
+    notesGroup(): SceneNode
+    /** The renderer, for the rows that have to reach the pool's own room (columnSlots). */
+    renderer: ComposerRenderer
     /** Everything on screen, as values. */
     paintedScene(): PaintedScene
     /** The kind of every child of every drawn column view, in the order pixi draws them. */
@@ -1343,19 +1652,35 @@ interface Harness {
      */
     renderedX(): number[]
     /**
-     * The Application's frame loop, as counters - see the FakeTicker. This is the whole of
-     * what "no per-frame work" is stated in.
+     * The renderer's frame loop (see `frameLoops`): whether it is running - the Motion type's frame
+     * rule - how many of its frames have called it back, and how many single frames changes asked
+     * for between motions. This is the whole of what "no per-frame work" is stated in.
      */
-    frameLoop(): {started: boolean, maxFPS: number, frames: number, emits: number, stops: number}
+    frameLoop(): {started: boolean, frames: number, singleFrames: number}
+    /** The Application's own pixi ticker, which the renderer must leave inert (see FakeTicker). */
+    pixiTicker(): {started: boolean, listeners: number, framesRequested: number}
     /**
-     * HOW STALE THE SCROLL POSITION IS: milliseconds since the last frame the ticker emitted. The
-     * position can only be where that frame put it, so this is exactly the interval an expectation
-     * stated at the current instant has to allow - and unlike a fixed frame length it follows the
-     * maxFPS gate's uneven cadence instead of assuming it away.
+     * HOW STALE THE SCROLL POSITION IS: milliseconds since the frame time the running loop's last
+     * frame was handed (a single frame steps no motion, so it moves no position).
+     * The position can only be where that frame put it, so this is exactly the interval an
+     * expectation stated at the current instant has to allow, whatever the spacing of the frames.
      */
     msSinceLastFrame(): number
+    /**
+     * renderer.update() with the current state and NOTHING ELSE: the frame it asks for is left to
+     * the clock, where push() delivers it at once. What the rows about coalescing drive.
+     */
+    updateWithoutAFrame(): void
     /** Whether the renderer asked for the column container to be its own render group. */
     columnsAreARenderGroup(): boolean
+    /**
+     * A RIGHT PRESS on the notes stage (CONTEXT.md: Carried Note), and the moves and release that
+     * follow it - which go to WINDOW listeners in client coordinates, jsdom placing the canvas at
+     * the client origin so that a client x is a canvas x.
+     */
+    rightPressOverNotes(globalX: number, globalY: number): void
+    moveRightPointer(clientX: number, clientY: number): void
+    releaseRightPointer(): void
     /** The geometry this renderer computed. */
     geometry(): Geometry
     /** The ComposerCache the views currently hold textures from. */
@@ -1444,9 +1769,13 @@ function textureSlots(cache: ComposerCache): Map<unknown, string> {
         ['columnsLarger', cache.cache.columnsLarger],
         ['standardLarger', cache.cache.standardLarger],
         ['breakpoints', cache.cache.breakpoints],
+        ['cut', cache.cache.cut],
     ]
     for (const [name, list] of lists) list.forEach((texture, i) => slots.set(texture, `${name}[${i}]`))
-    for (const [key, texture] of Object.entries(cache.cache.notes)) slots.set(texture, `notes[${key}]`)
+    //the cell pictures the cache has baked so far, by key (notePictureKey): every one a sprite can
+    //hold, since the paint bakes a picture into the cache before it hands it to a sprite
+    for (const [key, texture] of cache.notePictures) slots.set(texture, `notes[${key}]`)
+    if (cache.cache.hatch) slots.set(cache.cache.hatch, 'hatch')
     return slots
 }
 
@@ -1462,9 +1791,36 @@ function nameTexture(slots: Map<unknown, string>, texture: {textureId: number} |
     return slots.get(texture) ?? NOT_IN_THE_CURRENT_CACHE
 }
 
-/** A sprite of a column view. Hidden reads as null - see PaintedSprite. */
+/**
+ * WHETHER A NODE OF THE COLUMN POOL DRAWS: shown and not PARKED. The pool takes a view off the
+ * canvas, and a view takes a child it does not need, by moving it to PARKED_X rather than by hiding
+ * it (src/lib/components/pixiSpriteSlots.ts: a hidden node rebuilds the render group's instructions,
+ * a moved one does not), so a parked node draws nothing exactly as a hidden one does and reads the
+ * same here. Nothing weaker: a node at any other x, hidden or not, is read as it is.
+ */
+function draws(node: SceneNode): boolean {
+    return node.visible && node.x !== PARKED_X
+}
+
+/**
+ * Every view of the column pool, drawn or parked, in the order pixi draws them. The notes group
+ * holds the pool's two half-containers (OrdinalSlots), each holding its views in slot order, so the
+ * flattened walk is the draw order - which is what the scene's ascending column order is read off.
+ */
+function poolViews(notesColumns: SceneNode): SceneNode[] {
+    const views: SceneNode[] = []
+    for (const half of notesColumns.children) for (const view of half.children) views.push(view)
+    return views
+}
+
+/** The pool's views that draw, in draw order: the columns of the scene. */
+function drawnViews(notesColumns: SceneNode): SceneNode[] {
+    return poolViews(notesColumns).filter(draws)
+}
+
+/** A sprite of a column view. Hidden or parked reads as null - see PaintedSprite and draws(). */
 function describeSprite(child: SceneNode, slots: Map<unknown, string>): PaintedSprite {
-    if (!child.visible) return null
+    if (!draws(child)) return null
     return {
         texture: nameTexture(slots, child.texture) ?? 'none',
         x: child.x,
@@ -1499,21 +1855,30 @@ function describeColumn(
     columnWidth: number
 ): PaintedColumn {
     //the fixed slots ColumnView gives every view, in the order it adds them - background, selection
-    //overlay, breakpoint marker, tail Graphics - then the note sprites it grows on demand. The kind
-    //assertion is what makes a reordering fail HERE rather than silently shifting every field of
-    //the record by one.
-    const [background, overlay, marker, tails, ...notes] = column.children
+    //overlay, breakpoint marker - then the row bands it holds (none in the Compressed View), the
+    //tail Graphics, and the note sprites it grows on demand. The kind assertion is what makes a
+    //reordering fail HERE rather than silently shifting every field of the record by one.
+    const [background, overlay, marker, ...rest] = column.children
+    const bandMesh = rest[0]?.kind === 'meshes' ? rest[0] : null
+    const [tails, ...sprites] = bandMesh ? rest.slice(1) : rest
+    //the held notes' tails are sprites of pixi's white texture, between the tail Graphics and the
+    //note sprites, which never take that texture
+    const tailCount = sprites.findIndex(sprite => sprite.texture !== pixi.Texture.WHITE)
+    const tailSprites = tailCount === -1 ? sprites : sprites.slice(0, tailCount)
+    const notes = tailCount === -1 ? [] : sprites.slice(tailCount)
     expect([background.kind, overlay.kind, marker.kind, tails.kind]).toEqual([
         'sprites',
         'sprites',
         'sprites',
         'graphics',
     ])
+    expect(notes.every(note => note.kind === 'sprites')).toBe(true)
     const shownNotes: PaintedSpriteData[] = []
     for (const note of notes) {
         const described = describeSprite(note, slots)
         if (described) shownNotes.push(described)
     }
+    const shownBands = bandMesh ? describeBands(bandMesh, slots) : []
     return {
         index: Math.round(column.x / columnWidth),
         x: column.x,
@@ -1524,8 +1889,48 @@ function describeColumn(
         overlay: describeSprite(overlay, slots),
         breakpoint: describeSprite(marker, slots),
         notes: shownNotes,
-        tails: describeGraphics(tails),
+        bands: shownBands,
+        tails: describeTails(tails, tailSprites),
     }
+}
+
+/**
+ * The tails a column view draws, as the ops of the tail Graphics they used to be drawn into - a
+ * rect and its fill for each SHOWN tail sprite, in its order - after whatever the Graphics itself
+ * holds (the row bands, on pixi's Canvas renderer only). So a tail is stated as the rect it is,
+ * whatever object draws it.
+ */
+function describeTails(graphics: SceneNode, tails: SceneNode[]): PaintedGraphics {
+    const described = describeGraphics(graphics)
+    for (const tail of tails) {
+        if (!draws(tail)) continue
+        described.ops.push(
+            ['rect', tail.x, tail.y, tail.width ?? Number.NaN, tail.height ?? Number.NaN],
+            ['fill', {color: tail.tint ?? Number.NaN, alpha: tail.alpha}]
+        )
+    }
+    return described
+}
+
+/** The quads a band mesh shows, in paint order; a quad collapsed to a point shows nothing. */
+function describeBands(mesh: SceneNode, slots: Map<unknown, string>): PaintedBand[] {
+    const bands: PaintedBand[] = []
+    const positions = mesh.geometry?.positions ?? new Float32Array(0)
+    const uvs = mesh.geometry?.uvs ?? new Float32Array(0)
+    for (let at = 0; at < positions.length; at += 8) {
+        if (positions.subarray(at, at + 8).every(value => value === 0)) continue
+        bands.push({
+            texture: nameTexture(slots, mesh.texture) ?? 'none',
+            x: positions[at],
+            y: positions[at + 1],
+            width: positions[at + 2] - positions[at],
+            height: positions[at + 5] - positions[at + 1],
+            tint: mesh.tint ?? Number.NaN,
+            u: uvs[at],
+            v: uvs[at + 1],
+        })
+    }
+    return bands
 }
 
 /**
@@ -1551,6 +1956,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
         columnsPerCanvas: COLUMNS_PER_CANVAS,
         breakpoints: context.song.breakpoints,
         selectedColumns: context.props.selectedColumns,
+        cutColumns: context.props.cutColumns,
         smoothScroll: context.props.smoothScroll,
         bpm: context.props.bpm,
     })
@@ -1564,6 +1970,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
     let reportedTimelineHeight = 0
     const selectColumnCalls: {index: number, ignoreAudio?: boolean}[] = []
     const forceAnchorCalls: number[] = []
+    const loopsBefore = frameLoops.length
     const renderer = new ComposerRenderer(canvasEl, state(), {
         selectColumn: (index, ignoreAudio, forceAnchor) => {
             selectColumnCalls.push({index, ignoreAudio})
@@ -1576,7 +1983,13 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
             reportedPadding = reported.timelinePadding
             reportedTimelineHeight = reported.timelineHeight
         },
+        //a right press's writes go to Composer.svelte; nothing here reads them, and the only rows
+        //that press the right button are about the edge creep it starts
+        rightPress: {sound: () => {}, toggle: () => {}, drop: () => {}, endDrag: () => {}},
     })
+    //ONE loop per renderer, made with it and kept for its life
+    expect(frameLoops.length - loopsBefore).toBe(1)
+    const frameLoop = frameLoops[loopsBefore]
     await renderer.init()
     //TAKEN BEFORE THE DEBOUNCE BELOW, which is the whole point of it: recalculateCacheAndSizes
     //reports the same four numbers 50ms later, so a reading taken after the wait cannot tell
@@ -1598,7 +2011,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
     //buttons sit correctly 489px lower. See 'the strip is under the notes region before the cache
     //debounce'.
     const [appAtInit] = pixi.applications.slice(appsBefore)
-    const stripYAtInit = appAtInit.stage.children[2].y
+    const stripYAtInit = appAtInit.stage.children[4].y
     //REQUIRED: init()'s theme callback schedules the ComposerCache behind a 50ms debounce. Without
     //waiting it out there is no cache, drawNotesStage early-returns, and every counter here reads
     //0 - which looks exactly like a perfectly optimised renderer.
@@ -1611,28 +2024,41 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
     //  [0] the column container, because FakeApplication.render pushes children[0].x into renderedX
     //      - the only channel for "the frame rendered the offset it computed" - and because it has
     //      to be UNDER the playhead;
-    //  [1] the playhead, a persistent Graphics added AFTER the columns so it draws over them; a line
+    //  [1] the ADD-PAGE BUTTON past the last column, a container of one Graphics (the page card)
+    //      right over the columns it continues. `eventMode: 'none'` - a tap on it is the notes
+    //      container's, decided by the renderer's own hit test - so its index decides only that it
+    //      draws over the columns and under the playhead;
+    //  [2] the add-page button's PLUS, a container of one Graphics, on its own layer so that in the
+    //      Pro View it draws over the zone's dim; here, with no zone, it lands right over the card;
+    //  [3] the playhead, a persistent Graphics added AFTER the columns so it draws over them; a line
     //      under the columns is invisible;
-    //  [2] the timeline strip, LAST, because pixi's EventBoundary walks children in REVERSE and
+    //  [4] the timeline strip, LAST, because pixi's EventBoundary walks children in REVERSE and
     //      returns on the first hit - so being last is what makes the strip decide a pointer before
     //      the notes container sees it. Draw order is free (the two regions never overlap in y), so
     //      hit order is the whole of why it is here.
     //THE PRO VIEW ADDS A SECOND CONTAINER TO THAT RULE and no third region to this one: the Column
     //Ruler's band is a later child than the columns and an earlier one than the strip, which is what
     //lets a press on it win over a press on a note while leaving the mini-timeline deciding first
-    //(mountPro states the seven, PART ELEVEN presses them). Nothing of it exists in THIS view - the
-    //stage is these three - which is the whole of the Compressed View's no-op claim.
+    //(mountPro states the nine, PART ELEVEN presses them). Nothing of it exists in THIS view - the
+    //stage is these five - which is the whole of the Compressed View's no-op claim.
     const [app] = pixi.applications.slice(appsBefore)
-    expect(app.stage.children).toHaveLength(3)
+    expect(app.stage.children).toHaveLength(5)
     const notesColumns = app.stage.children[0]
-    const playhead: SceneNode = app.stage.children[1]
+    const addPage: SceneNode = app.stage.children[1]
+    expect(addPage.kind).toBe('containers')
+    expect(addPage.children.map(child => child.kind)).toEqual(['graphics'])
+    const addPagePlus: SceneNode = app.stage.children[2]
+    expect(addPagePlus.kind).toBe('containers')
+    expect(addPagePlus.children.map(child => child.kind)).toEqual(['graphics'])
+    const playhead: SceneNode = app.stage.children[3]
     expect(playhead.kind).toBe('graphics')
-    const strip = app.stage.children[2]
+    const strip = app.stage.children[4]
     expect(strip.kind).toBe('containers')
     expect(strip.children).toHaveLength(3)
     const timelineContent = strip.children[0]
-    //the viewport outline is the strip's SECOND child, a persistent Graphics; it is the one
-    //Graphics outside the pool that gets cleared, and columnPaints subtracts it by identity
+    //the viewport outline is the strip's SECOND child, a persistent Graphics; it is one of the
+    //Graphics outside the pool that get cleared (with the playhead and the add-page button's two),
+    //and columnPaints subtracts each of them by identity
     const viewport: SceneNode = strip.children[1]
     expect(viewport.kind).toBe('graphics')
     //...and [2] is the outline's CLIP - a Graphics that never renders, because pixi takes a mask out
@@ -1708,11 +2134,6 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
 
     const measure = () => ({
         renders: app.renders,
-        graphicsClears: counters.graphicsClears,
-        viewportClears: viewport.clears,
-        //the third Graphics outside the pool, subtracted by identity for the same reason the
-        //viewport is: only a resize redraws it, and a resize is a row of the table below
-        playheadClears: playhead.clears,
         timelineClears: timelineContent.clears,
         containersCreated: counters.constructed.containers,
         containersDestroyed: counters.destroyed.containers,
@@ -1720,23 +2141,28 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
 
     const columnIndex = (column: SceneNode) => Math.round(column.x / geometry().columnWidth)
 
-    /** A view's tail Graphics - the fixed slot ColumnView gives every view, asserted as such. */
-    const tailGraphicsOf = (column: SceneNode): SceneNode => {
-        const tails = column.children[3]
-        expect(tails.kind).toBe('graphics')
-        return tails
+    /**
+     * A view's background sprite - the first of the fixed slots ColumnView gives every view,
+     * asserted as such - and how many times its texture has been written: once per paint of the
+     * view (ColumnView.paint writes it unconditionally, and nothing else does).
+     */
+    const paintsOf = (column: SceneNode): {background: SceneNode, paints: number} => {
+        const background = column.children[0]
+        expect(background.kind).toBe('sprites')
+        const paints = background.textureWrites
+        if (paints === undefined) throw new Error('a column background without a texture count')
+        return {background, paints}
     }
 
     /**
-     * How many times each view's tail Graphics had been cleared - i.e. how many times that VIEW had
-     * been painted - as of the start of the last push.
+     * How many times each view's background texture had been written - i.e. how many times that
+     * VIEW had been painted - as of the start of the last push.
      *
      * Keyed by the Graphics OBJECT and not by column index, because a view outlives its index: it
-     * is released into the free list when its column leaves the window and re-acquired for whatever
-     * column needs one later. It cannot be painted while it is parked there (paintColumn only ever
-     * paints a view it has just put in the on-screen map), so the value recorded while it was last
-     * attached is still current when it comes back - which is what makes a returning view read as
-     * "painted" exactly when the update that brought it back painted it.
+     * is parked when its column leaves the window and handed to the column that takes its place in
+     * the pool's ring later. The baseline is taken over every view of the pool, parked ones
+     * included, so a view that comes back reads as "painted" exactly when the update that brought
+     * it back painted it.
      */
     const paintsPerView = new WeakMap<SceneNode, number>()
 
@@ -1752,36 +2178,39 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
         context,
         push() {
             const before = measure()
-            //the baseline, taken over the views ATTACHED NOW: it covers repaints that happened
-            //outside a push() as well (a resize, a theme change - both debounced timers this file
-            //drives forward), which would otherwise read as paints of the update below
-            for (const column of notesColumns.children) {
-                paintsPerView.set(tailGraphicsOf(column), tailGraphicsOf(column).clears)
+            //the baseline, taken over EVERY VIEW OF THE POOL NOW, drawn or parked: it covers
+            //repaints that happened outside a push() as well (a resize, a theme change - both
+            //debounced timers this file drives forward), which would otherwise read as paints of the
+            //update below
+            for (const column of poolViews(notesColumns)) {
+                const {background, paints} = paintsOf(column)
+                paintsPerView.set(background, paints)
             }
             renderer.update(state())
+            deliverAskedFrame(frameLoop)
             const after = measure()
-            const columnPaints =
-                after.graphicsClears -
-                before.graphicsClears -
-                (after.viewportClears - before.viewportClears) -
-                (after.playheadClears - before.playheadClears)
             const {columnWidth} = geometry()
             const paintedColumns: number[] = []
-            for (const column of notesColumns.children) {
-                const tails = tailGraphicsOf(column)
-                //a view with no entry has never been attached at the start of a push - it was
+            //HOW MANY paints, summed over every view of the pool, and WHICH columns they were. An
+            //update destroys no view (only the cache's rebuild does, which is not an update), so
+            //every paint it made is on a view the walk reaches - parked ones included.
+            let columnPaints = 0
+            for (const column of poolViews(notesColumns)) {
+                const {background, paints} = paintsOf(column)
+                //a view with no entry was not in the pool at the start of a push - it was
                 //constructed during this update, and its first paint is the one being measured
-                if (tails.clears > (paintsPerView.get(tails) ?? 0)) {
-                    paintedColumns.push(Math.round(column.x / columnWidth))
-                }
+                const painted = paints - (paintsPerView.get(background) ?? 0)
+                if (painted === 0) continue
+                //each view painted ONCE: a column painted twice in one update is a mistake the
+                //count alone would hide behind the right number of columns
+                expect(painted).toBe(1)
+                //and every view this update painted draws: a paint that the same update then
+                //parked is a paint of a column outside the window
+                expect(draws(column)).toBe(true)
+                paintedColumns.push(Math.round(column.x / columnWidth))
+                columnPaints += painted
             }
             paintedColumns.sort((a, b) => a - b)
-            //the two readings of one thing, cross-checked: the global clear count says HOW MANY
-            //columns were painted, the per-view walk says WHICH. They disagree on a paint this walk
-            //cannot attribute - a column painted twice in one update, or a view painted and then
-            //released before the walk sees it (the renderer releases BEFORE it paints, so that
-            //ordering is a claim in its own right).
-            expect(paintedColumns).toHaveLength(columnPaints)
             return {
                 renders: after.renders - before.renders,
                 columnPaints,
@@ -1792,12 +2221,18 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
             }
         },
         drawnColumns,
+        updateWithoutAFrame() {
+            renderer.update(state())
+        },
         windowSize() {
             return drawnColumns().length
         },
         attachedColumns() {
-            return notesColumns.children.map(columnIndex)
+            return drawnViews(notesColumns).map(columnIndex)
         },
+        poolSize: () => poolViews(notesColumns).length,
+        notesGroup: () => notesColumns,
+        renderer,
         paintedScene() {
             const slots = textureSlots(currentCache())
             const columnWidth = geometry().columnWidth
@@ -1821,7 +2256,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
                     //recorder has the canvas hidden - see ComposerRenderer.drawNotesStage.
                     columns: !notesColumns.visible
                         ? []
-                        : notesColumns.children.map(column => describeColumn(column, slots, columnWidth)),
+                        : drawnViews(notesColumns).map(column => describeColumn(column, slots, columnWidth)),
                     //the line the columns scroll under. It is NOT gated on notesColumns.visible
                     //above: it hangs off the stage rather than off the column container, so hiding
                     //the columns for an audio recording leaves it drawn, and the rows that hide
@@ -1853,7 +2288,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
             ops: [...(viewportClip.ops ?? [])],
         }),
         columnChildKinds() {
-            return notesColumns.children.map(column => column.children.map(child => child.kind))
+            return drawnViews(notesColumns).map(column => column.children.map(child => child.kind))
         },
         scrollPosition() {
             const {canvasWidth, columnWidth} = geometry()
@@ -1867,18 +2302,32 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
         },
         renderedX: () => app.renderedX,
         frameLoop: () => ({
+            started: frameLoop.loop?.isRunning ?? false,
+            frames: frameLoop.frames,
+            singleFrames: frameLoop.singleFrames,
+        }),
+        pixiTicker: () => ({
             started: app.ticker.started,
-            maxFPS: app.ticker.maxFPS,
-            frames: app.ticker.frames,
-            emits: app.ticker.emits,
-            stops: app.ticker.stops,
+            listeners: app.ticker.listeners.length,
+            framesRequested: app.ticker.framesRequested,
         }),
         msSinceLastFrame() {
-            const {lastEmitMs} = app.ticker
-            if (Number.isNaN(lastEmitMs)) throw new Error('the frame loop has never emitted')
-            return performance.now() - lastEmitMs
+            const {lastFrameMs} = frameLoop
+            if (Number.isNaN(lastFrameMs)) throw new Error('the frame loop has never called back')
+            return performance.now() - lastFrameMs
         },
         columnsAreARenderGroup: () => notesColumns.isRenderGroup,
+        rightPressOverNotes(globalX: number, globalY: number) {
+            notesColumns.emit('pointerdown', {globalX, globalY, pointerId: PRIMARY_POINTER, button: 2})
+        },
+        moveRightPointer(clientX: number, clientY: number) {
+            window.dispatchEvent(
+                new PointerEvent('pointermove', {pointerId: PRIMARY_POINTER, clientX, clientY, buttons: 2})
+            )
+        },
+        releaseRightPointer() {
+            window.dispatchEvent(new PointerEvent('pointerup', {pointerId: PRIMARY_POINTER}))
+        },
         geometry,
         currentCache,
         pointerReachesNotesStage(canvasX: number, canvasY = geometry().height / 2) {
@@ -1966,16 +2415,20 @@ beforeEach(() => {
     vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1920, 1080))
     //waits in this file are of two kinds and the fake clock covers both: the debounces (cache
     //regeneration, the delayed destruction of the previous cache, subscribeTheme's own), and - from
-    //PART FIVE on - the notes Ticker's own rAF chain, since vi.useFakeTimers replaces
-    //requestAnimationFrame and performance.now together. Driven, never slept through.
+    //PART FIVE on - the renderer's FrameLoop, since vi.useFakeTimers replaces requestAnimationFrame
+    //and performance.now together and hands each frame performance.now() as its time. Driven, never
+    //slept through.
     vi.useFakeTimers()
+    installHideablePage()
 })
 
 afterEach(() => {
-    //BEFORE the clock goes back to real: a fake ticker left running holds a pending rAF on the fake
+    //BEFORE the clock goes back to real: a loop left running holds a pending frame on the fake
     //clock, and a test that forgot to destroy its renderer would otherwise leak frames into the next
-    //one's timeline
+    //one's timeline. Stopped through the record, which reaches the very loop the renderer holds.
+    for (const record of frameLoops.splice(0)) record.loop?.destroy()
     for (const application of pixi.applications) application.ticker.destroy()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.restoreAllMocks()
     pixi.applications.length = 0
@@ -2046,7 +2499,7 @@ function expectedTails(context: Context, index: number, geometry: Geometry, acce
  *
  * The rules, in one place:
  *  - a column view sits at `columnWidth * index`, at y 0, fully opaque and shown - a view that came
- *    back out of the free list having been hidden, faded or displaced fails here;
+ *    back from being parked hidden, faded or displaced fails here;
  *  - its children all draw from the view's own origin, except a note sprite, which takes the y of
  *    the display row it is on;
  *  - every 4th column is drawn from the LARGER texture variants (the beat tick), and a column with
@@ -2061,7 +2514,7 @@ function expectedTails(context: Context, index: number, geometry: Geometry, acce
  *    decision;
  *  - a breakpoint column shows the marker, and the song's FIRST and LAST columns always are
  *    breakpoints whether or not `song.breakpoints` holds them (see expectedBreakpoints);
- *  - one note sprite per Song Grid row that computeGridRowLayerStatuses gives a non-zero status, at
+ *  - one note sprite per Song Grid row that computeGridRowCellMarks gives any mark, at
  *    that row's y, dimmed to 0.45 when every note contributing to the row is stranded on its own
  *    instrument, and taking the ♯/♭ VARIANT of its icon texture when those notes are also OFF-SCALE
  *    (ADR-0007 phase D: the hint is baked into the note's own texture, so it is the sprite's
@@ -2115,18 +2568,23 @@ function expectedWindow(
         const isSelected = !props.smoothScroll && index === song.selected
         const isToolsSelected = props.selectedColumns.includes(index)
         const toolsOnly = isToolsSelected && !isSelected
+        //CONTEXT.md: Cut. The band's texture is the run edges the column carries, restated here as
+        //a bitmask (1 = no cut column to its left, 2 = none to its right) rather than imported
+        const isCut = props.cutColumns.includes(index)
+        const cutEdges =
+            (props.cutColumns.includes(index - 1) ? 0 : 1) | (props.cutColumns.includes(index + 1) ? 0 : 2)
         const stranded = computeGridStrandedMarks(column.notes, song.instruments, song.pitch)
         const notes: PaintedSpriteData[] = []
-        for (const [row, status] of computeGridRowLayerStatuses(
+        for (const [row, marks] of computeGridRowCellMarks(
             column.notes,
             props.currentLayer,
             song.instruments,
             song.pitch
         )) {
-            if (status === 0) continue
+            if (marks === NO_MARKS) continue
             const mark = stranded.get(row)
             notes.push({
-                texture: `notes[${noteTextureKey(status, mark ?? 0)}]`,
+                texture: `notes[${notePictureKey(marks, mark ?? 0)}]`,
                 x: 0,
                 y: (COMPOSER_NOTE_POSITIONS[row] * height) / NOTES_PER_COLUMN,
                 alpha: mark === undefined ? 1 : 0.45,
@@ -2147,11 +2605,15 @@ function expectedWindow(
                           y: 0,
                           alpha: toolsOnly ? 0.4 : 0.8,
                       }
-                    : null,
+                    : isCut
+                      ? {texture: `cut[${cutEdges}]`, x: 0, y: 0, alpha: 1}
+                      : null,
             breakpoint: breakpoints.includes(index)
                 ? {texture: 'breakpoints[1]', x: 0, y: 0, alpha: 1}
                 : null,
             notes,
+            //the Compressed View has no inert rows, so a view there shows no band
+            bands: [],
             tails: {
                 x: 0,
                 y: 0,
@@ -2296,6 +2758,37 @@ function expectedTimeline(context: Context, geometry: Geometry): PaintedScene['t
             ])
         )
     }
+    //CONTEXT.md: Cut - each run of adjacent cut columns a faint band with dashes along its top and
+    //bottom, inset 5px to clear the window outline, one Graphics for all of them. Restated here:
+    //fill alpha 0.22, 2px lines, 3px dashes every 6px, never narrower than 3px
+    const cutRuns: [number, number][] = []
+    for (const index of props.cutColumns) {
+        const run = cutRuns[cutRuns.length - 1]
+        if (run !== undefined && index === run[1] + 1) run[1] = index
+        else cutRuns.push([index, index])
+    }
+    if (cutRuns.length) {
+        const color = ThemeProvider.get('composer_accent').negate().rgb().rgbNumber()
+        const bands = cutRuns.map(([first, last]) => {
+            const width = Math.max(3, (last + 1 - first) * timelineColumnWidth)
+            return {x: Math.min(first * timelineColumnWidth, stripWidth - width), width}
+        })
+        const dashes: unknown[] = []
+        for (const {x, width} of bands) {
+            for (let dash = x; dash < x + width; dash += 6) {
+                const length = Math.min(3, x + width - dash)
+                dashes.push(['rect', dash, 5, length, 2], ['rect', dash, timelineHeight - 7, length, 2])
+            }
+        }
+        content.push(
+            expectedGraphicsChild(0, 0, [
+                ...bands.map(({x, width}) => ['rect', x, 0, width, timelineHeight]),
+                ['fill', {color, alpha: 0.22}],
+                ...dashes,
+                ['fill', {color, alpha: 1}],
+            ])
+        )
+    }
     const breakpoints = expectedBreakpoints(song)
     if (breakpoints.length) {
         const ops: unknown[] = []
@@ -2309,8 +2802,14 @@ function expectedTimeline(context: Context, geometry: Geometry): PaintedScene['t
                 timelineHeight,
             ])
         }
+        //the theme's composer accent taken light or dark, whichever stands out more against
+        //`primary` (both views)
+        const primary = ThemeProvider.get('primary')
+        const accent = ThemeProvider.get('composer_accent')
+        const light = accent.lightness(Math.max(accent.lightness(), 60))
+        const dark = accent.lightness(Math.min(accent.lightness(), 34))
         ops.push(['fill', {
-            color: ThemeProvider.get('composer_accent').rotate(20).darken(0.5).rgb().rgbNumber(),
+            color: (primary.contrast(light) >= primary.contrast(dark) ? light : dark).rgbNumber(),
             alpha: 1,
         }])
         content.push(expectedGraphicsChild(0, 0, ops))
@@ -2445,7 +2944,7 @@ function expectedPlayhead(
         ? [
             [
                 'roundRect',
-                centre,
+                centre - 0.5,
                 1.5,
                 columnWidth,
                 height - 3,
@@ -2547,7 +3046,7 @@ const REPAINTS: RepaintCase[] = [
     // ---- the playback tick -------------------------------------------------------------------
     {
         //THE case this phase exists for: one column enters the window and is painted, one leaves
-        //and is released, the two columns whose selection flag flipped get their overlay reset, and
+        //and is parked, the two columns whose selection flag flipped get their overlay reset, and
         //the timeline content is not touched at all
         what: 'selected moves by one',
         change: context => {
@@ -2560,7 +3059,7 @@ const REPAINTS: RepaintCase[] = [
     },
     {
         //the same tick with the window already clamped at the song end: a column leaves and NONE
-        //enters, so nothing is repainted at all - the acquire side is driven by the window, not by
+        //enters, so nothing is repainted at all - what is painted is driven by the window, not by
         //the size of the step
         what: 'selected moves by one against the end of the song',
         setup: context => {
@@ -2574,8 +3073,8 @@ const REPAINTS: RepaintCase[] = [
         timelineRebuilds: 0,
     },
     {
-        //a jump larger than the window (wheel, drag, breakpoint navigation): every view is released
-        //and re-acquired, which is the general form the +1 case is the cheapest instance of
+        //a jump larger than the window (wheel, drag, breakpoint navigation): every view is parked
+        //or handed to a new column, which is the general form the +1 case is the cheapest instance of
         what: 'selected jumps past the whole window',
         change: context => {
             context.song.selected += 50
@@ -2749,6 +3248,15 @@ const REPAINTS: RepaintCase[] = [
         ...FULL,
     },
     {
+        //CONTEXT.md: Cut. The band is the third state of the same overlay, handed over as an array
+        //replaced on every change, so it repaints the window as the tools selection does
+        what: 'the cut band changes',
+        change: context => {
+            context.props.cutColumns = [38, 39, 40, 41]
+        },
+        ...FULL,
+    },
+    {
         //the bar-group grouping. It reached the draw path only through the settings OBJECT before
         //this phase, whose identity never changes on a settings edit - so a diffing update() could
         //not have seen it, and the canvas's $effect would have stopped depending on it entirely
@@ -2863,7 +3371,7 @@ describe('ComposerRenderer repaints from a diff of two moments, on one stable so
                     paintedColumns,
                     timelineRebuilds: testCase.timelineRebuilds,
                     //the pool is warm after the baseline push, so no row may grow it or throw it
-                    //away - a released view is reused, never destroyed
+                    //away - a parked view is reused, never destroyed
                     viewsCreated: 0,
                     viewsDestroyed: 0,
                 })
@@ -2884,7 +3392,7 @@ describe('ComposerRenderer repaints from a diff of two moments, on one stable so
  * An earlier version of this part produced its reference by toggling isRecordingAudio on the SAME
  * renderer, which hides the stage without releasing or destroying the pool - so the "rebuild"
  * repainted through the very views the incremental path had just left behind, and every stale
- * property compared equal to itself. Measured: with ColumnView.paint no longer hiding the note
+ * property compared equal to itself. Measured: with ColumnView.paint no longer parking the note
  * sprites a shorter column does not need, that version passed every test in this file.
  */
 describe('every repaint leaves the scene a freshly mounted renderer paints in one go', () => {
@@ -2945,14 +3453,14 @@ interface WindowCase {
  * is the thing deciding whether it is painted.
  *
  * This is the sequence the phase-4 skip is easiest to get wrong on, and none of the scrolling rows
- * below reach it. A released view keeps every pixel it painted and waits outside the scene graph,
- * where an unconditional repaint - which repaints the WINDOW - cannot reach it. Its column's own
- * counter has not moved either, so a skip that could consult a parked view's key would skip it on
- * the way back in and leave the old layer's note textures, the old roster's dimming, a missing
- * breakpoint marker, a stale overlay or the wrong bar grouping on screen indefinitely. Two things
- * rule that out, and these rows pass against either alone: a returning column has no view in the
- * on-screen map, so it is acquired and painted by its acquirer before any key is consulted, and
- * ComposerRenderer.releaseColumnView nulls the key as well. The whole scene is compared against the
+ * below reach it. A parked view keeps every pixel it painted and waits off the canvas, where an
+ * unconditional repaint - which repaints the WINDOW - cannot reach it. Its column's own counter has
+ * not moved either, so a skip that could consult a parked view's key would skip it on the way back
+ * in and leave the old layer's note textures, the old roster's dimming, a missing breakpoint
+ * marker, a stale overlay or the wrong bar grouping on screen indefinitely. Two things rule that
+ * out, and these rows pass against either alone: the pool holds no view for a returning column
+ * (OrdinalSlots.holding), so it is painted before any key is consulted, and ColumnView.park nulls
+ * the key as well. The whole scene is compared against the
  * rules afterwards, so whichever kind of staleness it would be shows up.
  */
 function parkedAcross(what: string, change: (harness: Harness) => void): WindowCase {
@@ -3043,6 +3551,20 @@ const WINDOWS: WindowCase[] = [
             harness.push()
         },
     },
+    {
+        //CONTEXT.md: Cut. Split by a column inserted since the cut (39), so it is two runs with an
+        //outline end on either side of the gap, and running under the selected column, which wins
+        what: 'with a cut band in two runs, under the selected column',
+        drive: harness => {
+            const selected = harness.context.song.selected
+            harness.context.props.cutColumns = [selected - 4, selected - 3, selected - 2, selected, selected + 1]
+            harness.push()
+        },
+    },
+    parkedAcross('the cut band', harness => {
+        const selected = harness.context.song.selected
+        harness.context.props.cutColumns = [selected - 1, selected, selected + 1]
+    }),
     {
         what: 'with the second layer current',
         drive: harness => {
@@ -3260,7 +3782,7 @@ describe('the painted scene is what the drawing rules say it is', () => {
 /**
  * ADR-0004, stated INDEPENDENTLY of the helper the renderer places with.
  *
- * The table above compares the scene against computeGridRowLayerStatuses/computeGridStrandedMarks, so
+ * The table above compares the scene against computeGridRowCellMarks/computeGridStrandedMarks, so
  * a defect inside either is followed rather than caught - the header says so. This states the rows
  * the other way round, from game.json's two positionally-paired lists: row N of the Song Grid holds
  * Note Id CANONICAL_NOTE_IDS[N] and draws at COMPOSER_NOTE_POSITIONS[N]. A canvas that went back to
@@ -3304,17 +3826,22 @@ describe('the canvas places every note at its Note Id row, on every track', () =
                 return column.notes
             }
             const y = rowY(playableId, geometry)
+            //the current track's block alone, and the second track's circle in Track Colour 1
+            const block = `notes[${notePictureKey(withBlock(NO_MARKS), 0)}]`
+            const circle = `notes[${notePictureKey(withMark(NO_MARKS, 2, 1), 0)}]`
             //the full-size track, where own button and canonical row agree - the row both rules give
-            expect(notesAt(SELECTED - 2)).toEqual([{texture: 'notes[1]', x: 0, y, alpha: 1}])
-            //...and the SAME y from the sub-grid track, whose own button says otherwise. notes[4] is
-            //the circle icon of a visible track that is not the current layer
-            expect(notesAt(SELECTED - 1)).toEqual([{texture: 'notes[4]', x: 0, y, alpha: 1}])
-            //both tracks in one column: ONE sprite, carrying both layers' bits (1 | 1<<2). Two
-            //sprites here would be the two coordinate systems the ADR collapsed, still on screen
-            expect(notesAt(SELECTED)).toEqual([{texture: 'notes[5]', x: 0, y, alpha: 1}])
+            expect(notesAt(SELECTED - 2)).toEqual([{texture: block, x: 0, y, alpha: 1}])
+            //...and the SAME y from the sub-grid track, whose own button says otherwise: the circle
+            //icon of a visible track that is not the current layer
+            expect(notesAt(SELECTED - 1)).toEqual([{texture: circle, x: 0, y, alpha: 1}])
+            //both tracks in one column: ONE sprite, carrying both marks. Two sprites here would be
+            //the two coordinate systems the ADR collapsed, still on screen
+            expect(notesAt(SELECTED)).toEqual([
+                {texture: `notes[${notePictureKey(withMark(withBlock(NO_MARKS), 2, 1), 0)}]`, x: 0, y, alpha: 1},
+            ])
             //an id the sub-grid instrument cannot play: drawn at the row the ID owns, dimmed
             expect(notesAt(SELECTED + 1)).toEqual([
-                {texture: 'notes[4]', x: 0, y: rowY(strandedId, geometry), alpha: 0.45},
+                {texture: circle, x: 0, y: rowY(strandedId, geometry), alpha: 0.45},
             ])
             //a stranded id no longer lands on a row a healthy note of the same track could take
             expect(rowY(strandedId, geometry)).not.toBe(y)
@@ -3355,19 +3882,22 @@ describe('the canvas places every note at its Note Id row, on every track', () =
 /**
  * ADR-0007 PHASE D, the half the scene table cannot state on its own.
  *
- * The table compares the painted texture against `noteTextureKey`, so it would follow the production
+ * The table compares the painted texture against `notePictureKey`, so it would follow the production
  * key straight into a variant that drew nothing at all. These rows say the other two things: that
  * the three variants are three DIFFERENT PICTURES (the hint is ink on the canvas, not a second name
  * for the same icon), and that a note which stops being off-scale stops carrying it - the end of the
  * un-strand flow, on the surface the user watches.
  */
 describe('an off-scale note draws the accidental hint into its own icon', () => {
-    /** The draw ops behind the plain / sharp / flat variants of one layer status. */
-    function variants(harness: Harness, status: number): {plain: unknown[], sharp: unknown[], flat: unknown[]} {
-        const notes = harness.currentCache().cache.notes as unknown as Record<string, {ops: unknown[]}>
+    /**
+     * The draw ops behind the plain / sharp / flat pictures of one cell's marks, asked of the cache,
+     * which bakes the ones this song has not needed yet.
+     */
+    function variants(harness: Harness, marks: number): {plain: unknown[], sharp: unknown[], flat: unknown[]} {
+        const cache = harness.currentCache()
         const at = (accidental: -1 | 0 | 1) => {
-            const texture = notes[noteTextureKey(status, accidental)]
-            if (!texture) throw new Error(`the cache holds no ${noteTextureKey(status, accidental)} icon`)
+            const texture = cache.notePicture(marks, accidental) as unknown as {ops: unknown[]} | null
+            if (!texture) throw new Error(`the cache gave no ${notePictureKey(marks, accidental)} picture`)
             return texture.ops
         }
         return {plain: at(0), sharp: at(1), flat: at(-1)}
@@ -3376,8 +3906,8 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
     it('the sharp and the flat variant each draw MORE than the plain icon, and differ from each other', async () => {
         const harness = await mount()
         try {
-            //status 1 is the current layer's filled note - the icon nearly every drawn note takes
-            const {plain, sharp, flat} = variants(harness, 1)
+            //the current layer's block - the picture nearly every drawn note takes
+            const {plain, sharp, flat} = variants(harness, withBlock(NO_MARKS))
             //the glyph goes ON TOP, so each variant opens with every op the plain icon has
             expect(sharp.slice(0, plain.length)).toEqual(plain)
             expect(flat.slice(0, plain.length)).toEqual(plain)
@@ -3397,7 +3927,7 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
         //neither can come out as the fill the glyph is drawn over.
         const harness = await mount()
         try {
-            const {plain, sharp} = variants(harness, 1)
+            const {plain, sharp} = variants(harness, withBlock(NO_MARKS))
             const glyph = sharp.slice(plain.length)
             const strokes = glyph.filter(op => Array.isArray(op) && op[0] === 'stroke')
             expect(strokes.length).toBeGreaterThan(0)
@@ -3428,7 +3958,7 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
             //ONE sprite: the hint rides the note's own icon, so an off-scale note costs the canvas
             //nothing a voiced one does not
             expect(notes).toEqual([{
-                texture: `notes[${noteTextureKey(1, 1)}]`,
+                texture: `notes[${notePictureKey(withBlock(NO_MARKS), 1)}]`,
                 x: 0,
                 y: (COMPOSER_NOTE_POSITIONS[row] * geometry.height) / NOTES_PER_COLUMN,
                 alpha: 0.45,
@@ -3468,7 +3998,7 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
             const notesAt = () => harness.paintedScene().notes.columns
                 .find(column => column.index === SELECTED)!.notes
             expect(notesAt()).toEqual([{
-                texture: `notes[${noteTextureKey(1, before.accidental)}]`,
+                texture: `notes[${notePictureKey(withBlock(NO_MARKS), before.accidental)}]`,
                 x: 0,
                 y: rowY(before.row),
                 alpha: 0.45,
@@ -3482,7 +4012,7 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
             //rewrite - and the sprite is now plain, opaque, and on the tuned button's own row
             expect(song.columns[SELECTED].notes[0].id).toBe(reflavored.sounding)
             expect(notesAt()).toEqual([{
-                texture: 'notes[1]',
+                texture: `notes[${notePictureKey(withBlock(NO_MARKS), 0)}]`,
                 x: 0,
                 y: rowY(CANONICAL_NOTE_IDS.indexOf(reflavored.nominal)),
                 alpha: 1,
@@ -3490,6 +4020,415 @@ describe('an off-scale note draws the accidental hint into its own icon', () => 
         } finally {
             harness.destroy()
         }
+    })
+})
+
+/**
+ * ADR-0031: CELL PICTURES ARE BAKED ON DEMAND, IN EACH MARK'S TRACK COLOUR, AND PREFILLED.
+ *
+ * A cell's picture is baked the first time a cell asks for it (ComposerCache.notePicture) and kept;
+ * the paint of the columns on screen bakes theirs at once, and the renderer's idle prefill walks the
+ * rest of the song and bakes what it finds missing, a few pictures a slice. jsdom has no
+ * requestIdleCallback, so the prefill runs on its timer fallback here except where a row installs
+ * one; every song below is stopped unless the row is about playback, since a playing song with no
+ * idle time to read waits for the canvas to rest.
+ *
+ * What these rows can see of a picture is its key, its identity and the draw ops it was baked from
+ * (FakeTexture.ops), which is where its colours are.
+ */
+describe('cell pictures are baked on demand and prefilled from idle time', () => {
+    const PREFILL = COMPOSER_NOTE_PREFILL_CONFIG
+
+    /**
+     * Every picture key the Compressed View paints the song's cells with, by the drawing rules the
+     * scene table states (expectedWindow), over every column of the song rather than the window.
+     */
+    function songPictureKeys(song: ComposedSong, currentLayer: number): Set<number> {
+        const keys = new Set<number>()
+        for (const column of song.columns) {
+            const stranded = computeGridStrandedMarks(column.notes, song.instruments, song.pitch)
+            for (const [row, marks] of computeGridRowCellMarks(column.notes, currentLayer, song.instruments, song.pitch)) {
+                if (marks !== NO_MARKS) keys.add(notePictureKey(marks, stranded.get(row) ?? 0))
+            }
+        }
+        return keys
+    }
+
+    /** How many of `keys` the renderer's current cache does not hold. */
+    function missing(harness: Harness, keys: Set<number>): number {
+        const cache = harness.currentCache()
+        let count = 0
+        for (const key of keys) if (!cache.holdsNotePicture(key)) count++
+        return count
+    }
+
+    /** Runs the prefill's slices until it queues no more. */
+    async function settlePrefill(harness: Harness) {
+        for (let slice = 0; slice < 2000; slice++) {
+            if (harness.renderer['notePrefillSchedule'] === null) return
+            await vi.advanceTimersByTimeAsync(PREFILL.fallbackDelayMs)
+        }
+        throw new Error('the prefill never finished')
+    }
+
+    /** Records, for every prefill slice from now on, how many pictures it baked. */
+    function watchSlices(harness: Harness): number[] {
+        const renderer = harness.renderer as unknown as {runNotePrefillSlice: (...args: unknown[]) => void}
+        const run = renderer.runNotePrefillSlice
+        const baked: number[] = []
+        renderer.runNotePrefillSlice = function (this: unknown, ...args: unknown[]) {
+            const cache = harness.currentCache()
+            const before = cache.notePictures.size
+            run.apply(this, args)
+            baked.push(cache.notePictures.size - before)
+        }
+        return baked
+    }
+
+    /** The colours a picture's fills and strokes are drawn in, in drawing order. */
+    function inks(texture: unknown): number[] {
+        const ops = (texture as {ops: unknown[]}).ops as [string, unknown][]
+        return ops
+            .filter(op => op[0] === 'fill' || op[0] === 'stroke')
+            .map(op => (typeof op[1] === 'number' ? op[1] : (op[1] as {color: number}).color))
+    }
+
+    /** A stopped makeSong, with one cell off the screen (column 95) that no other cell looks like. */
+    function stoppedContext(): Context {
+        const context = makeContext()
+        context.props.isPlaying = false
+        //track 1's note on track 0's row: the block and track 1's mark on one cell, which makeSong's
+        //two rows (column % 7 for track 0, column % 5 + 7 for track 1) never put together
+        context.song.addNoteAt(95, 1, numberOf(95 % 7, 1))
+        return context
+    }
+
+    /**
+     * Thirty columns past the screen whose cells take fifteen different pictures: every non-empty
+     * set of four tracks on one row, the three non-current ones in colours 2, 3 and 4.
+     */
+    function manyVariantsSong(): ComposedSong {
+        const song = new ComposedSong('many variants', [INSTRUMENTS[0], INSTRUMENTS[0], INSTRUMENTS[0], INSTRUMENTS[0]])
+        song.selected = SELECTED
+        for (let track = 1; track < 4; track++) {
+            song.setInstrument(track, song.instruments[track].clone().set({color: track + 1}))
+        }
+        for (let column = 70; column < 100; column++) {
+            const tracks = (column - 70) % 16
+            for (let track = 0; track < 4; track++) {
+                if (tracks & (1 << track)) song.addNoteAt(column, track, numberOn(INSTRUMENTS[0], idOf(3)))
+            }
+        }
+        return song
+    }
+
+    it('bakes a picture the first time a cell asks for it, and hands the same one after', async () => {
+        const harness = await mount(stoppedContext())
+        try {
+            const cache = harness.currentCache()
+            //a line in colour 5, which no track of this song is
+            const marks = withMark(NO_MARKS, 3, 5)
+            const key = notePictureKey(marks, 0)
+            expect(cache.holdsNotePicture(key)).toBe(false)
+            const size = cache.notePictures.size
+            const first = cache.notePicture(marks, 0)
+            expect(first).not.toBeNull()
+            expect(cache.holdsNotePicture(key)).toBe(true)
+            expect(cache.notePictures.size).toBe(size + 1)
+            //...and every later ask is that picture, by the marks or by the key, baking nothing
+            expect(cache.notePicture(marks, 0)).toBe(first)
+            expect(cache.notePictureByKey(key)).toBe(first)
+            expect(cache.notePictures.size).toBe(size + 1)
+            //every sprite on the canvas holds a picture this cache baked
+            for (const column of harness.paintedScene().notes.columns) {
+                for (const note of column.notes) expect(note.texture).toMatch(/^notes\[\d+\]$/)
+            }
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('keys an all-colour-1 cell by its marks alone, and draws it in the colours it always had', async () => {
+        //a number, and a plain picture's key is its marks: colour 1 of the border, circle and line
+        //at bits 1, 5 and 9, the hint above the marks' 13 bits
+        expect(notePictureKey(withBlock(NO_MARKS), 0)).toBe(1)
+        expect(notePictureKey(withMark(NO_MARKS, 1, 1), 0)).toBe(2)
+        expect(notePictureKey(withMark(NO_MARKS, 2, 1), 0)).toBe(32)
+        expect(notePictureKey(withMark(NO_MARKS, 3, 1), 0)).toBe(512)
+        const all = withMark(withMark(withMark(withBlock(NO_MARKS), 1, 1), 2, 1), 3, 1)
+        expect(notePictureKey(all, 0)).toBe(1 + 2 + 32 + 512)
+        expect(notePictureKey(all, 1)).toBe(all + (1 << 13))
+        expect(notePictureKey(all, -1)).toBe(all + (2 << 13))
+        expect(typeof notePictureKey(all, -1)).toBe('number')
+
+        const harness = await mount(stoppedContext())
+        try {
+            //the block in the main layer colour, then the border, the circle and the line in the
+            //secondary layer colour, the line darkened by 0.15: the picture before Track Colours
+            const main = ThemeProvider.get('composer_main_layer').rgb().rgbNumber()
+            const second = ThemeProvider.get('composer_secondary_layer').rgb().rgbNumber()
+            const line = ThemeProvider.get('composer_secondary_layer').darken(0.15).rgb().rgbNumber()
+            expect(inks(harness.currentCache().notePicture(all, 0))).toEqual([main, main, second, second, second, line])
+            //...which is colour 1 of the palette, as the palette promises
+            expect(currentTrackPalette()[0].rgb().rgbNumber()).toBe(second)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('draws two cells that differ only in a mark\'s colour as two pictures, each in its own colour', async () => {
+        const context = stoppedContext()
+        const harness = await mount(context)
+        try {
+            const palette = currentTrackPalette()
+            const cache = harness.currentCache()
+            const one = cache.notePicture(withMark(NO_MARKS, 2, 1), 0)
+            const three = cache.notePicture(withMark(NO_MARKS, 2, 3), 0)
+            expect(three).not.toBe(one)
+            //the circle is filled and stroked in its track's colour
+            expect(inks(one)).toEqual([palette[0].rgb().rgbNumber(), palette[0].rgb().rgbNumber()])
+            expect(inks(three)).toEqual([palette[2].rgb().rgbNumber(), palette[2].rgb().rgbNumber()])
+            expect(palette[2].rgb().rgbNumber()).not.toBe(palette[0].rgb().rgbNumber())
+            //...and the line's darkening follows its own colour
+            expect(inks(cache.notePicture(withMark(NO_MARKS, 3, 3), 0))).toEqual([
+                palette[2].darken(0.15).rgb().rgbNumber(),
+            ])
+
+            //ON THE CANVAS: track 1 picks colour 3, and every cell it marks takes the colour-3 picture
+            const song = context.song
+            const icon = song.instruments[1].toNoteIcon() as 1 | 2 | 3
+            song.setInstrument(1, song.instruments[1].clone().set({color: 3}))
+            harness.push()
+            expect(harness.paintedScene()).toEqual(expectedScene(context, harness.geometry()))
+            const recoloured = `notes[${notePictureKey(withMark(NO_MARKS, icon, 3), 0)}]`
+            const columns = harness.paintedScene().notes.columns
+            expect(columns.every(column => column.notes.some(note => note.texture === recoloured))).toBe(true)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('bakes no picture ahead of time: a cache holds exactly the pictures its song is painted with', async () => {
+        //an empty song needs none, and its cache bakes none
+        const empty = makeContext()
+        empty.props.isPlaying = false
+        empty.song = new ComposedSong('no notes', [INSTRUMENTS[0], INSTRUMENTS[1]])
+        empty.song.selected = SELECTED
+        const nothing = await mount(empty)
+        try {
+            await settlePrefill(nothing)
+            expect(nothing.currentCache().notePictures.size).toBe(0)
+        } finally {
+            nothing.destroy()
+        }
+        //...and a song's cache, once the prefill is done, holds what its cells are painted with:
+        //nothing more (the 48 pictures once baked ahead of every build), and nothing less, the cell
+        //off the screen included, which only the prefill can have baked
+        const context = stoppedContext()
+        const harness = await mount(context)
+        try {
+            await settlePrefill(harness)
+            expect(new Set(harness.currentCache().notePictures.keys())).toEqual(songPictureKeys(context.song, 0))
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('waits while the song plays with no idle time to read, then bakes the rest a few pictures a slice and stops', async () => {
+        const context = makeContext()
+        context.song = manyVariantsSong()
+        const harness = await mount(context)
+        try {
+            const keys = songPictureKeys(context.song, 0)
+            //the screen's pictures are baked by its paint; the fifteen past it are not, and playing
+            //on a timer, with no idle time to read, the prefill leaves them for the canvas to rest
+            const offScreen = missing(harness, keys)
+            expect(offScreen).toBeGreaterThan(2 * PREFILL.maxBakesPerSlice)
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(missing(harness, keys)).toBe(offScreen)
+
+            const slices = watchSlices(harness)
+            context.props.isPlaying = false
+            harness.push()
+            await settlePrefill(harness)
+            expect(missing(harness, keys)).toBe(0)
+            //a few a slice, over several slices
+            expect(slices.every(baked => baked <= PREFILL.maxBakesPerSlice)).toBe(true)
+            expect(slices.filter(baked => baked > 0).length).toBeGreaterThanOrEqual(
+                Math.ceil(offScreen / PREFILL.maxBakesPerSlice)
+            )
+            //...and done: nothing more is queued, however long the canvas rests
+            const ran = slices.length
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(slices.length).toBe(ran)
+            expect(harness.currentCache().notePictures.size).toBe(keys.size)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('while the song plays, bakes one picture a slice in real idle time, and none without enough of it', async () => {
+        //a requestIdleCallback whose idle time the row sets
+        let idleLeft = 0
+        const idle = (callback: IdleRequestCallback) =>
+            window.setTimeout(() => callback({didTimeout: false, timeRemaining: () => idleLeft} as IdleDeadline), 4)
+        Object.defineProperty(window, 'requestIdleCallback', {value: idle, configurable: true, writable: true})
+        Object.defineProperty(window, 'cancelIdleCallback', {
+            value: (id: number) => window.clearTimeout(id),
+            configurable: true,
+            writable: true,
+        })
+        const context = makeContext()
+        context.song = manyVariantsSong()
+        let harness: Harness | null = null
+        try {
+            harness = await mount(context)
+            const keys = songPictureKeys(context.song, 0)
+            const offScreen = missing(harness, keys)
+            expect(offScreen).toBeGreaterThan(2)
+            //less idle time than a playing slice asks for: nothing is baked
+            idleLeft = PREFILL.movingMinIdleMs - 1
+            await vi.advanceTimersByTimeAsync(500)
+            expect(missing(harness, keys)).toBe(offScreen)
+            //enough of it: the song still playing, one picture a slice until the song is done
+            const slices = watchSlices(harness)
+            idleLeft = PREFILL.movingMinIdleMs + 10
+            await vi.advanceTimersByTimeAsync(2000)
+            expect(missing(harness, keys)).toBe(0)
+            expect(slices.every(baked => baked <= 1)).toBe(true)
+            expect(slices.filter(baked => baked === 1).length).toBe(offScreen)
+        } finally {
+            harness?.destroy()
+            delete (window as {requestIdleCallback?: unknown}).requestIdleCallback
+            delete (window as {cancelIdleCallback?: unknown}).cancelIdleCallback
+        }
+    })
+
+    it('starts again on a colour pick, a track switch and a cache rebuild', async () => {
+        const context = stoppedContext()
+        const song = context.song
+        const harness = await mount(context)
+        try {
+            await settlePrefill(harness)
+            expect(harness.renderer['notePrefillSchedule']).toBeNull()
+
+            //A COLOUR PICK: the new colour's pictures, the cell off the screen among them
+            song.setInstrument(1, song.instruments[1].clone().set({color: 4}))
+            harness.push()
+            expect(harness.renderer['notePrefillSchedule']).not.toBeNull()
+            await settlePrefill(harness)
+            expect(missing(harness, songPictureKeys(song, 0))).toBe(0)
+
+            //A TRACK SWITCH: track 1's notes become the block, track 0's take its icon
+            context.props.currentLayer = 1
+            harness.push()
+            expect(harness.renderer['notePrefillSchedule']).not.toBeNull()
+            await settlePrefill(harness)
+            expect(missing(harness, songPictureKeys(song, 1))).toBe(0)
+
+            //A CACHE REBUILD: the new cache holds none of them, the screen's are baked by its paint
+            //and the rest by the prefill; the old one answers nothing from the moment it is replaced
+            const old = harness.currentCache()
+            await harness.resize({width: 1600, height: 900})
+            const rebuilt = harness.currentCache()
+            expect(rebuilt).not.toBe(old)
+            expect(old.notePicture(withBlock(NO_MARKS), 0)).toBeNull()
+            expect(old.holdsNotePicture(notePictureKey(withBlock(NO_MARKS), 0))).toBe(false)
+            await settlePrefill(harness)
+            expect(new Set(rebuilt.notePictures.keys())).toEqual(songPictureKeys(song, 1))
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('bakes nothing while the page is hidden, and the cell shows once the page is', async () => {
+        const context = stoppedContext()
+        const song = context.song
+        const harness = await mount(context)
+        const setVisibility = (state: 'hidden' | 'visible') => {
+            Object.defineProperty(document, 'visibilityState', {value: state, configurable: true})
+            document.dispatchEvent(new Event('visibilitychange'))
+        }
+        try {
+            await settlePrefill(harness)
+            const cache = harness.currentCache()
+            const size = cache.notePictures.size
+            setVisibility('hidden')
+            //a colour pick while hidden repaints the window, and no picture of the new colour can be
+            //baked: those cells are left empty, and the block alone shows
+            song.setInstrument(1, song.instruments[1].clone().set({color: 6}))
+            harness.push()
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(cache.notePictures.size).toBe(size)
+            expect(cache.notePicture(withMark(NO_MARKS, 2, 6), 0)).toBeNull()
+            const block = `notes[${notePictureKey(withBlock(NO_MARKS), 0)}]`
+            const hidden = harness.paintedScene().notes.columns
+            expect(hidden.every(column => column.notes.every(note => note.texture === block))).toBe(true)
+
+            //shown: the window is painted again with the pictures it lacked, and the prefill bakes
+            //the rest of the song
+            setVisibility('visible')
+            expect(harness.paintedScene()).toEqual(expectedScene(context, harness.geometry()))
+            await settlePrefill(harness)
+            expect(missing(harness, songPictureKeys(song, 0))).toBe(0)
+        } finally {
+            //back to jsdom's own answer, which is 'visible'
+            delete (document as unknown as {visibilityState?: unknown}).visibilityState
+            harness.destroy()
+        }
+    })
+
+    it('bakes nothing after the context is lost, and the cell shows once the context is back', async () => {
+        const context = stoppedContext()
+        const song = context.song
+        const harness = await mount(context)
+        try {
+            await settlePrefill(harness)
+            const app = pixi.applications.at(-1)!
+            const cache = harness.currentCache()
+            const size = cache.notePictures.size
+            app.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
+            song.setInstrument(1, song.instruments[1].clone().set({color: 5}))
+            harness.push()
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(cache.notePictures.size).toBe(size)
+            expect(cache.notePicture(withMark(NO_MARKS, 2, 5), 0)).toBeNull()
+            expect(harness.renderer['notePrefillSchedule']).toBeNull()
+
+            //restored: the rebuild's cache paints the window with them and prefills the rest
+            app.canvas.dispatchEvent(new Event('webglcontextrestored'))
+            await vi.advanceTimersByTimeAsync(180)
+            expect(harness.currentCache()).not.toBe(cache)
+            expect(harness.paintedScene()).toEqual(expectedScene(context, harness.geometry()))
+            await settlePrefill(harness)
+            expect(missing(harness, songPictureKeys(song, 0))).toBe(0)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('leaves nothing behind when the renderer is destroyed, a prefill running or not', async () => {
+        const context = stoppedContext()
+        const harness = await mount(context)
+        const cache = harness.currentCache()
+        const pictures = [...cache.notePictures.values()]
+        expect(pictures.length).toBeGreaterThan(0)
+        const destroyed = pictures.map(picture => vi.spyOn(picture, 'destroy'))
+        //a prefill with work left: a colour pick no picture is baked for yet
+        context.song.setInstrument(1, context.song.instruments[1].clone().set({color: 2}))
+        harness.push()
+        expect(harness.renderer['notePrefillSchedule']).not.toBeNull()
+        const slices = watchSlices(harness)
+        harness.destroy()
+        for (const spy of destroyed) expect(spy).toHaveBeenCalled()
+        expect(cache.notePictures.size).toBe(0)
+        expect(cache.notePicture(withBlock(NO_MARKS), 0)).toBeNull()
+        expect(harness.renderer['notePrefill']).toBeNull()
+        expect(harness.renderer['notePrefillSchedule']).toBeNull()
+        //...and no slice runs after it
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(slices).toEqual([])
+        expect(cache.notePictures.size).toBe(0)
     })
 })
 
@@ -3565,11 +4504,22 @@ describe('the pooled column views', () => {
     it('a steady-state playback tick constructs and destroys nothing', async () => {
         const harness = await mount()
         try {
-            //warm the pool past the point where any view still has to grow its note-sprite array
-            for (let tick = 0; tick < 20; tick++) {
+            //warm the pool past the point where any view still has to grow its note-sprite array.
+            //The pool makes its whole ring - about twice the window - at its first paint, and a view
+            //first painted is one that may grow, so the warm-up walks the window back by its own
+            //width and then forward past where it began: the columns it draws on the way are more
+            //than the ring has places, so every view has been painted
+            for (let tick = 0; tick < 26; tick++) {
+                harness.context.song.selected -= 1
+                harness.push()
+            }
+            const lowest = harness.drawnColumns()[0]
+            for (let tick = 0; tick < 46; tick++) {
                 harness.context.song.selected += 1
                 harness.push()
             }
+            const highest = harness.drawnColumns()[harness.windowSize() - 1]
+            expect(harness.poolSize()).toBeLessThanOrEqual(highest - lowest + 1)
             counters.reset()
             //THE WITNESS: every measured tick has to actually paint. Without it this test passes
             //when the renderer paints nothing at all - no cache, a hidden stage, an empty window -
@@ -3590,8 +4540,8 @@ describe('the pooled column views', () => {
                     viewsDestroyed: 0,
                 })
             }
-            expect(counters.constructed).toEqual({containers: 0, sprites: 0, graphics: 0, texts: 0})
-            expect(counters.destroyed).toEqual({containers: 0, sprites: 0, graphics: 0, texts: 0})
+            expect(counters.constructed).toEqual({containers: 0, sprites: 0, graphics: 0, texts: 0, meshes: 0})
+            expect(counters.destroyed).toEqual({containers: 0, sprites: 0, graphics: 0, texts: 0, meshes: 0})
             //...and what it painted over those 25 ticks is still the whole scene, correctly
             expect(harness.paintedScene()).toEqual(expectedScene(harness.context, harness.geometry()))
         } finally {
@@ -3605,7 +4555,7 @@ describe('the pooled column views', () => {
             harness.push()
             for (const kinds of harness.columnChildKinds()) {
                 //background, selection overlay and breakpoint marker, then one tail Graphics, then
-                //the note sprites - hidden ones included, which is what separates this from the
+                //the note sprites - parked ones included, which is what separates this from the
                 //same destructuring in describeColumn. `zIndex` decides nothing here: pixi only
                 //sorts a container's children when the PARENT sets sortableChildren, and nothing in
                 //this renderer does.
@@ -3621,7 +4571,7 @@ describe('the pooled column views', () => {
     it('stay in ascending column order however the window got there', async () => {
         const harness = await mount()
         try {
-            //forward, backward and a jump: the release/acquire pass reaches the same arrangement
+            //forward, backward and a jump: the pool's paint reaches the same arrangement
             //from every direction, which is what makes the pooled scene graph the tree a full
             //rebuild would have built
             for (const step of [1, 1, -1, -1, -1, 30, -60, 4]) {
@@ -3642,14 +4592,18 @@ describe('the pooled column views', () => {
             const before = harness.currentCache()
             const dropped = harness.push()
             expect(dropped.viewsDestroyed).toBe(0)
+            const ring = harness.poolSize()
             counters.reset()
             await harness.resize()
             //every view held textures from the previous ComposerCache, which is destroyed 500ms
             //after the new one is built - a surviving pool would be pointing at destroyed GPU
             //resources. So: destroyed, rebuilt, and repainted from the NEW cache's textures.
             expect(harness.currentCache()).not.toBe(before)
-            expect(counters.destroyed.containers).toBe(harness.windowSize())
-            expect(counters.constructed.containers).toBe(harness.windowSize())
+            //the WHOLE RING, drawn and parked: the pool makes it at its first paint and keeps it
+            //(OrdinalSlots), so that is what goes with the cache and what the repaint makes again
+            expect(counters.destroyed.containers).toBe(ring)
+            expect(counters.constructed.containers).toBe(harness.poolSize())
+            expect(harness.poolSize()).toBe(ring)
             const textures = harness
                 .paintedScene()
                 .notes.columns.flatMap(column =>
@@ -3666,19 +4620,626 @@ describe('the pooled column views', () => {
         }
     })
 
-    it('are destroyed on teardown, including the ones parked outside the scene graph', async () => {
+    it('are destroyed on teardown, the parked ones of the ring included', async () => {
         const harness = await mount()
         try {
-            //release most of the window into the free list, where app.destroy({children: true})
-            //cannot reach it - a released view has no parent at all
+            //park most of the window
             harness.context.song.selected += 50
             harness.push()
             counters.reset()
         } finally {
             harness.destroy()
         }
-        //the whole pool: the window on screen plus everything on the free list
-        expect(counters.destroyed.containers).toBeGreaterThanOrEqual(COLUMNS_PER_CANVAS + 3)
+        //the whole pool: the window on screen plus every parked view of the ring
+        expect(counters.destroyed.containers).toBeGreaterThanOrEqual(2 * (COLUMNS_PER_CANVAS + 3))
+    })
+})
+
+/**
+ * THE COLUMN POOL KEPT BY INDEX (ComposerRenderer.columnSlots, an OrdinalSlots): a column keeps one
+ * view while it is drawn, one entering the window takes the view at its place in the ring and one
+ * leaving it parks its view, so crossing a column changes no structure of the notes group - which
+ * is what made pixi rebuild that group's instructions once or twice per column crossed when views
+ * were added and removed.
+ *
+ * WHAT IT MUST NOT CHANGE is the order the columns are drawn in, which is ascending index order: a
+ * view's sprites can reach past its column's edge, so which of two neighbours is on top is part of
+ * the picture. The pool keeps it through its two half-containers, swapped once a generation. These
+ * rows read the flattened draw order of the views that draw (drawnViews) after every step of a long
+ * run and compare the picture with a freshly mounted renderer's wherever the canvas rests.
+ */
+/**
+ * WHAT A FRAME MAKES, as far as a test can see it: the allocating array methods, the iterators of
+ * arrays, maps and sets (a `for...of` over any of them makes one), Object's own list builders, and
+ * a Map or Set constructed - each counted from a spy, so a reading is a number of calls. What it
+ * cannot see is an object or array LITERAL, which no hook observes; the frame's own reused objects
+ * are pinned by identity beside it instead. `read()` is a snapshot to take before and after the call
+ * being measured, so that whatever runs between two measurements (an input handler, the harness)
+ * counts for nothing.
+ */
+function allocationSpies() {
+    //COUNTED BY HAND rather than with vi.spyOn: the iterators are among what is counted, and a
+    //spy's own bookkeeping iterates arrays, which would count itself and recurse. These wrappers
+    //take their arguments as a rest parameter and pass them on with Reflect.apply, neither of
+    //which runs an iterator.
+    const counts: number[] = []
+    const restores: (() => void)[] = []
+    const count = (target: object, key: PropertyKey) => {
+        const descriptor = Object.getOwnPropertyDescriptor(target, key)
+        const original: unknown = descriptor?.value
+        if (descriptor === undefined || typeof original !== 'function') {
+            throw new Error(`nothing to count at ${String(key)}`)
+        }
+        const slot = counts.length
+        counts.push(0)
+        Object.defineProperty(target, key, {
+            ...descriptor,
+            value: function (this: unknown, ...args: unknown[]) {
+                counts[slot]++
+                return Reflect.apply(original, this, args)
+            },
+        })
+        restores.push(() => Object.defineProperty(target, key, descriptor))
+    }
+    for (const key of [
+        'map', 'flat', 'flatMap', 'concat', 'filter', 'slice', 'splice', 'some', 'find',
+        'findIndex', 'forEach', 'reduce', 'sort', 'entries', 'keys', 'values',
+    ]) count(Array.prototype, key)
+    count(Array.prototype, Symbol.iterator)
+    count(Array, 'from')
+    for (const key of ['entries', 'keys', 'values', 'forEach']) count(Map.prototype, key)
+    count(Map.prototype, Symbol.iterator)
+    for (const key of ['entries', 'values', 'forEach']) count(Set.prototype, key)
+    count(Set.prototype, Symbol.iterator)
+    for (const key of ['keys', 'values', 'entries', 'assign']) count(Object, key)
+    let collectionsMade = 0
+    const OriginalMap = Map
+    const OriginalSet = Set
+    class CountingMap<K, V> extends OriginalMap<K, V> {
+        constructor(entries?: Iterable<readonly [K, V]> | null) {
+            super(entries)
+            collectionsMade++
+        }
+    }
+    class CountingSet<T> extends OriginalSet<T> {
+        constructor(values?: Iterable<T> | null) {
+            super(values)
+            collectionsMade++
+        }
+    }
+    vi.stubGlobal('Map', CountingMap)
+    vi.stubGlobal('Set', CountingSet)
+    return {
+        /** Every count, in the order they were set up and then the collections made. */
+        read(): number[] {
+            const reading: number[] = []
+            for (let i = 0; i < counts.length; i++) reading.push(counts[i])
+            reading.push(collectionsMade)
+            return reading
+        },
+        restore() {
+            for (let i = restores.length - 1; i >= 0; i--) restores[i]()
+            vi.stubGlobal('Map', OriginalMap)
+            vi.stubGlobal('Set', OriginalSet)
+        },
+    }
+}
+
+/** What changed between two readings of allocationSpies, as a list of zeroes when nothing did. */
+function countsBetween(before: number[], after: number[]): number[] {
+    const delta: number[] = []
+    for (let i = 0; i < after.length; i++) delta.push(after[i] - before[i])
+    return delta
+}
+
+describe('the column pool kept by index', () => {
+    /** The drawn columns, in draw order: ascending, contiguous, and the window at this position. */
+    function expectAscending(harness: Harness, atDefaultSize = true) {
+        if (!atDefaultSize) {
+            //the column width is not the file's own here, so the order is read off the views' x:
+            //each one column width right of the one drawn before it
+            const xs = drawnViews(harness.notesGroup()).map(view => view.x)
+            expect(xs.length).toBeGreaterThan(1)
+            const step = xs[1] - xs[0]
+            expect(step).toBeGreaterThan(0)
+            for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBe(step)
+            return
+        }
+        const drawn = harness.attachedColumns()
+        expect(drawn.length).toBeGreaterThan(0)
+        for (let i = 1; i < drawn.length; i++) expect(drawn[i]).toBe(drawn[i - 1] + 1)
+        if (!atDefaultSize) return
+        const position = harness.scrollPosition()
+        const window: number[] = []
+        for (let i = 0; i < harness.context.song.columns.length; i++) {
+            if (isColumnVisible(i, position, WINDOW_GEOMETRY)) window.push(i)
+        }
+        expect(drawn).toEqual(window)
+    }
+
+    /** The notes scene a renderer freshly mounted at this state draws, against this one's. */
+    async function expectFreshMount(harness: Harness) {
+        const reference = await mount(harness.context)
+        try {
+            expect(harness.paintedScene().notes).toEqual(reference.paintedScene().notes)
+        } finally {
+            reference.destroy()
+        }
+    }
+
+    /** Frames for `ms`, the draw order checked after each one. */
+    async function framesFor(harness: Harness, ms: number) {
+        for (let elapsed = 0; elapsed < ms; elapsed += 16) {
+            await vi.advanceTimersByTimeAsync(Math.min(16, ms - elapsed))
+            expectAscending(harness)
+        }
+    }
+
+    /** A gesture settled where it published last: the state catches up, as Composer.svelte's would. */
+    function adoptLastPublished(harness: Harness) {
+        const last = harness.selectColumnCalls[harness.selectColumnCalls.length - 1]
+        if (last !== undefined) harness.context.song.selected = last.index
+        harness.push()
+    }
+
+    it('is sized from the widest window, and holds a whole ring of views', async () => {
+        const harness = await mount()
+        try {
+            harness.push()
+            //windowCapacity: the columns a canvas holds, the bleed either side, and one for the
+            //fractional position - and the ring is twice that
+            const capacity = Math.ceil(CANVAS_WIDTH / COLUMN_WIDTH) + 2 * 2 + 1
+            expect(harness.poolSize()).toBe(2 * capacity)
+            //every window this canvas can draw, gliding or not, is narrower than the room
+            for (let position = 0; position < 100; position += 0.25) {
+                let drawn = 0
+                for (let i = 0; i < 100; i++) if (isColumnVisible(i, position, WINDOW_GEOMETRY)) drawn++
+                expect(drawn).toBeLessThanOrEqual(capacity)
+            }
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('draws the shown columns in ascending order at every step of a long run, and what a fresh mount draws at every rest', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        const previousAccent = ThemeProvider.get('accent').hex()
+        try {
+            harness.push()
+            expectAscending(harness)
+            await expectFreshMount(harness)
+            const song = harness.context.song
+            const props = harness.context.props
+            const WHOLE = Math.round(60000 / BPM)
+
+            //PLAYBACK AT AN ORDINARY PACE: a tick per column, on the beat
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            for (let column = 0; column < 8; column++) {
+                await framesFor(harness, WHOLE)
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                expectAscending(harness)
+            }
+            //...AND AT A FAST ONE: a column every 34ms, two frames or fewer each
+            for (let column = 0; column < 20; column++) {
+                await framesFor(harness, 34)
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                expectAscending(harness)
+            }
+            //stopped mid-glide: the canvas eases home to `selected`
+            props.isPlaying = false
+            harness.push()
+            await framesFor(harness, 400)
+            await expectFreshMount(harness)
+
+            //A DRAG BACK AND FORTH, with the frames between the moves
+            const middle = CANVAS_WIDTH / 2
+            for (const direction of [1, -1]) {
+                harness.pressPointerOverNotes(middle)
+                for (let move = 1; move <= 12; move++) {
+                    harness.movePointerOverNotes(middle + direction * move * 40)
+                    await framesFor(harness, 16)
+                }
+                //held still long enough that the release reads no speed and settles
+                await framesFor(harness, 160)
+                harness.releasePointerOverNotes(middle + direction * 12 * 40)
+                await framesFor(harness, 400)
+                adoptLastPublished(harness)
+                expectAscending(harness)
+                await expectFreshMount(harness)
+            }
+
+            //THE WHEEL, both ways
+            for (const deltaY of [45, -45]) {
+                for (let event = 0; event < 10; event++) {
+                    harness.wheelOverNotes(deltaY)
+                    await framesFor(harness, 16)
+                }
+                await framesFor(harness, WHEEL_SETTLE_IDLE_MS + SCROLL_EASE_MS + 200)
+                adoptLastPublished(harness)
+                expectAscending(harness)
+                await expectFreshMount(harness)
+            }
+
+            //JUMPS FAR AWAY - a breakpoint, a selection - each way, nothing of the window kept
+            for (const selected of [42, 88, 3, 60]) {
+                song.selected = selected
+                harness.push()
+                await framesFor(harness, 300)
+                await expectFreshMount(harness)
+            }
+
+            //AN EDIT that adds held notes reaching across the window, then takes them away
+            song.addNoteAt(57, 0, numberOf(12, 0), 6)
+            song.addNoteAt(62, 1, numberOf(12, 1), 4)
+            harness.push()
+            expectAscending(harness)
+            await expectFreshMount(harness)
+            song.removeNoteAt(57, 0, numberOf(12, 0))
+            song.setNoteSpan(62, 1, numberOf(12, 1), 1)
+            harness.push()
+            expectAscending(harness)
+            await expectFreshMount(harness)
+
+            //A RESIZE to another window and back: the pool is dropped and made for each
+            await harness.resize({width: 1400, height: 900})
+            expectAscending(harness, false)
+            await harness.resize({width: 1920, height: 1080})
+            expectAscending(harness)
+            await expectFreshMount(harness)
+
+            //A THEME CHANGE, which rebuilds the cache and the pool with it
+            ThemeProvider.set('accent', '#123456')
+            await vi.advanceTimersByTimeAsync(150)
+            expectAscending(harness)
+            await expectFreshMount(harness)
+
+            //A RECORDING, which hides the stage and keeps the pool, and repaints it whole after
+            props.isRecordingAudio = true
+            harness.push()
+            song.selected += 5
+            harness.push()
+            props.isRecordingAudio = false
+            harness.push()
+            await framesFor(harness, 300)
+            await expectFreshMount(harness)
+        } finally {
+            harness.destroy()
+            ThemeProvider.set('accent', previousAccent)
+        }
+    })
+
+    it('grows by its own reseat when a window is wider than its room, drawing the same picture', async () => {
+        const harness = await mount()
+        try {
+            harness.push()
+            const ring = harness.poolSize()
+            //a room far narrower than the window: the next paint finds the window too wide
+            harness.renderer['columnSlots'].reserve(4)
+            counters.reset()
+            harness.context.song.selected += 1
+            harness.push()
+            expect(harness.poolSize()).toBeGreaterThanOrEqual(2 * harness.windowSize())
+            //the views of the old ring are handed out again before any is made
+            expect(counters.destroyed.containers).toBe(0)
+            expect(counters.constructed.containers).toBe(Math.max(0, harness.poolSize() - ring))
+            expectAscending(harness)
+            expect(harness.paintedScene()).toEqual(expectedScene(harness.context, harness.geometry()))
+            //...and a window that moves on keeps its views
+            counters.reset()
+            harness.context.song.selected += 1
+            expect(harness.push()).toMatchObject({columnPaints: 1, viewsCreated: 0, viewsDestroyed: 0})
+            expectAscending(harness)
+            await expectFreshMount(harness)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('changes no structure of the notes group while it glides, but the generation swap', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        //WHAT A VIEW HANDS FROM ONE COLUMN TO THE NEXT, varied on purpose, so that every child a
+        //view parks and shows again is exercised: breakpoint markers on some columns, the tools
+        //band's overlay on two, a third note on every fifth, a cut band on one
+        const song = context.song
+        song.breakpoints = [0, 42, 61, 74]
+        for (let column = 0; column < song.columns.length; column += 5) {
+            song.addNoteAt(column, 1, numberOf(12, 1))
+        }
+        context.props.selectedColumns = [66, 67]
+        context.props.cutColumns = [83]
+        const harness = await mount(context)
+        try {
+            harness.push()
+            const props = harness.context.props
+            //every column the glide will draw painted once on the view it will be drawn on, so that
+            //no view still grows a note sprite (a view is the place `index mod ring`, whatever came
+            //before) - and then back to where the glide starts
+            for (let step = 0; step < 26; step++) {
+                song.selected -= 1
+                harness.push()
+            }
+            for (let step = 0; step < 66; step++) {
+                song.selected += 1
+                harness.push()
+            }
+            song.selected = 40
+            harness.push()
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE)
+            const capacity = harness.poolSize() / 2
+            const drawnBefore = harness.attachedColumns()
+            counters.watched = harness.notesGroup()
+            for (let column = 0; column < 40; column++) {
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                await vi.advanceTimersByTimeAsync(WHOLE)
+            }
+            const drawnAfter = harness.attachedColumns()
+            //not vacuous: forty columns crossed, the window moved by them
+            expect(drawnAfter[0] - drawnBefore[0]).toBe(40)
+            const lastBefore = drawnBefore[drawnBefore.length - 1]
+            const lastAfter = drawnAfter[drawnAfter.length - 1]
+            //the newest generation's half goes on top once every `capacity` columns
+            const swaps = Math.floor(lastAfter / capacity) - Math.floor(lastBefore / capacity)
+            expect(swaps).toBeGreaterThan(0)
+            expect(counters.structure).toEqual({added: 0, removed: 0, swapped: swaps, visibleFlips: 0})
+            //...and the picture the views were handed is the right one
+            expectAscending(harness)
+            const scene = harness.paintedScene().notes.columns
+            expect(scene.filter(column => column.breakpoint !== null).map(column => column.index))
+                .toEqual([61, 74].filter(index => drawnAfter.includes(index)))
+            expect(scene.filter(column => column.overlay !== null).map(column => column.index))
+                .toEqual([66, 67, 83].filter(index => drawnAfter.includes(index)))
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('grows every view of the ring to the most note sprites a column has drawn at once, so that its first lap adds no child', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        const song = context.song
+        song.selected = 10
+        //a third note on one column far ahead, past the ring's first lap
+        song.addNoteAt(70, 1, numberOf(12, 1))
+        const harness = await mount(context)
+        try {
+            //THE FIRST PAINT, which makes the ring and grows all of it to the window's densest column
+            harness.push()
+            const props = harness.context.props
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE)
+            counters.watched = harness.notesGroup()
+            const addedAt: number[] = []
+            //a whole lap of the ring and more: every view is handed a column it never held
+            const lap = harness.poolSize() + 10
+            for (let column = 0; column < lap; column++) {
+                const added = counters.structure.added
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                await vi.advanceTimersByTimeAsync(WHOLE)
+                if (counters.structure.added !== added) addedAt.push(song.selected)
+            }
+            //once, when the column with the third note entered, for every view in that one paint
+            expect(addedAt).toHaveLength(1)
+            expect(counters.structure.added).toBe(harness.poolSize())
+            expectAscending(harness)
+            props.isPlaying = false
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+            await expectFreshMount(harness)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('builds no list, map, set or iterator in a steady frame of a glide, and reuses what it answers in', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        try {
+            harness.push()
+            const song = harness.context.song
+            const props = harness.context.props
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            for (let column = 0; column < 3; column++) {
+                await vi.advanceTimersByTimeAsync(WHOLE)
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+            }
+            //THE FRAMES ARE CALLED HERE, at times inside the column the last tick scheduled, rather
+            //than taken off the fake clock, whose own bookkeeping would count among what is read
+            const renderer = harness.renderer
+            const onFrame: (frameTimeMs: number) => void = renderer['onFrame']
+            const start = performance.now()
+            const window = renderer['drawnWindow']
+            const spies = allocationSpies()
+            const steady: number[][] = []
+            let crossings = 0
+            try {
+                for (let frame = 1; frame * 8 < WHOLE; frame++) {
+                    const first = window.first
+                    const last = window.last
+                    const x = harness.notesGroup().x
+                    const renders = harness.renders()
+                    const before = spies.read()
+                    onFrame(start + frame * 8)
+                    const made = countsBetween(before, spies.read())
+                    //a frame that moved the canvas and rendered it: not vacuous
+                    expect(harness.notesGroup().x).not.toBe(x)
+                    expect(harness.renders()).toBe(renders + 1)
+                    if (window.first === first && window.last === last) steady.push(made)
+                    else crossings++
+                }
+            } finally {
+                spies.restore()
+            }
+            //most frames of a column cross nothing; the ones that do paint a column that entered
+            expect(steady.length).toBeGreaterThan(20)
+            expect(crossings).toBeLessThanOrEqual(2)
+            for (const made of steady) expect(made).toEqual(made.map(() => 0))
+            //...and what the frame answers in is the one object every frame writes
+            expect(renderer['drawnWindow']).toBe(window)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('looks a cell picture it holds up by a number, building no list, map, set or iterator', async () => {
+        //WHAT THE PAINT ASKS FOR EACH CELL of a column entering the window (ADR-0031): a picture
+        //held already, the case of every steady crossing once its variants are baked. Its key was a
+        //string built per painted note; it is a small integer now, and the lookup a map read by it.
+        //The pairs are worked out before the spies, by the drawing rules, for the window's columns.
+        const context = makeContext()
+        const harness = await mount(context)
+        try {
+            const cache = harness.currentCache()
+            const song = context.song
+            const marksOf: number[] = []
+            const accidentals: (-1 | 0 | 1)[] = []
+            for (let index = SELECTED - 5; index <= SELECTED + 5; index++) {
+                const column = song.columns[index]
+                const stranded = computeGridStrandedMarks(column.notes, song.instruments, song.pitch)
+                for (const [row, marks] of computeGridRowCellMarks(column.notes, 0, song.instruments, song.pitch)) {
+                    if (marks === NO_MARKS) continue
+                    marksOf.push(marks)
+                    accidentals.push(stranded.get(row) ?? 0)
+                }
+            }
+            expect(marksOf.length).toBeGreaterThan(0)
+            const held = marksOf.map((marks, i) => cache.notePicture(marks, accidentals[i]))
+            expect(held.every(texture => texture !== null)).toBe(true)
+            const size = cache.notePictures.size
+            const spies = allocationSpies()
+            let made: number[] = []
+            let same = true
+            try {
+                const before = spies.read()
+                for (let i = 0; i < marksOf.length; i++) {
+                    if (cache.notePicture(marksOf[i], accidentals[i]) !== held[i]) same = false
+                }
+                made = countsBetween(before, spies.read())
+            } finally {
+                spies.restore()
+            }
+            expect(made).toEqual(made.map(() => 0))
+            //...the same picture each time, and nothing baked
+            expect(same).toBe(true)
+            expect(cache.notePictures.size).toBe(size)
+            expect(typeof notePictureKey(marksOf[0], accidentals[0])).toBe('number')
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('draws the held notes\' tails without touching a Graphics or adding a child as columns with and without tails enter', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        //makeSong's spans every eighth column: one tail on three columns in eight, none on the rest
+        const song = context.song
+        const harness = await mount(context)
+        try {
+            harness.push()
+            const props = harness.context.props
+            //the ring warmed as in the glide row above, so no view grows a note sprite
+            for (let step = 0; step < 26; step++) {
+                song.selected -= 1
+                harness.push()
+            }
+            for (let step = 0; step < 66; step++) {
+                song.selected += 1
+                harness.push()
+            }
+            song.selected = 30
+            harness.push()
+            const glide = async (columns: number) => {
+                for (let column = 0; column < columns; column++) {
+                    props.playbackColumnStartMs = performance.now()
+                    song.selected += 1
+                    harness.push()
+                    await vi.advanceTimersByTimeAsync(Math.round(60000 / BPM))
+                }
+            }
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE)
+            counters.watched = harness.notesGroup()
+            await glide(20)
+            //twenty columns entered, with tails and without, and none touched a Graphics or added a
+            //child: no rebuild for any of them
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, visibleFlips: 0})
+            //not vacuous: the window shows tails, on some columns and not on others
+            const tailed = harness.paintedScene().notes.columns.filter(column => column.tails.ops.length > 0)
+            expect(tailed.length).toBeGreaterThan(0)
+            expect(tailed.length).toBeLessThan(harness.paintedScene().notes.columns.length)
+            //...and a held note ahead of the window, which gives column 66 a third note and a second
+            //tail beside the one of 64's note: every view grows a note sprite and a tail sprite, all
+            //in the one paint that draws them
+            song.addNoteAt(66, 0, numberOf(12, 0), 3)
+            harness.push()
+            const added: number[] = []
+            for (let column = 0; column < 10; column++) {
+                const before = counters.structure.added
+                await glide(1)
+                added.push(counters.structure.added - before)
+            }
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(added.filter(count => count > 0)).toEqual([2 * harness.poolSize()])
+            expect(counters.structure).toMatchObject({removed: 0, visibleFlips: 0})
+            expect(
+                harness.paintedScene().notes.columns.find(column => column.index === 66)?.tails.ops
+            ).toHaveLength(4)
+            expectAscending(harness)
+            props.isPlaying = false
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+            await expectFreshMount(harness)
+            //...and cleared off the views it was drawn on when they are handed columns without one:
+            //66 to 68 share their places in the ring with the columns a ring's length below, which a
+            //jump back hands their views
+            const below = 66 - harness.poolSize()
+            song.selected = below + 2
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+            expect(harness.attachedColumns()).toEqual(expect.arrayContaining([below, below + 1, below + 2]))
+            await expectFreshMount(harness)
+        } finally {
+            harness.destroy()
+        }
     })
 })
 
@@ -3783,7 +5344,7 @@ describe('the notes scroll offset and the click handler are inverses', () => {
  * about. The last row closes the loop by doing both: routed first, then driven.
  */
 describe('what the notes stage answers a pointer on', () => {
-    /** Advance far enough for at least one capped frame to have been emitted. */
+    /** Advance far enough for several frames of the fake clock's 16ms display to have run. */
     const frame = () => vi.advanceTimersByTimeAsync(64)
 
     async function mountStopped(prepare?: (song: ComposedSong) => void) {
@@ -4375,6 +5936,20 @@ describe("the timeline outline's staleness is bounded by the gate's own rounding
  * both visible to a user rather than internal bookkeeping.
  */
 describe('the geometry the merged canvas reports', () => {
+    it('recovers after a resize narrower than one pixel per column', async () => {
+        const harness = await mount()
+        try {
+            const before = harness.geometry()
+            // The 70px body leaves 14px for the canvas and the harness requests 20 columns.
+            await harness.resize({width: 70, height: 432})
+            expect(harness.currentCache().width).toBe(2)
+            await harness.resize({width: 1920, height: 1080})
+            expect(harness.geometry()).toEqual(before)
+        } finally {
+            harness.destroy()
+        }
+    })
+
     it('arrives with the canvas rather than 50ms after it', async () => {
         const harness = await mount()
         try {
@@ -4555,7 +6130,7 @@ describe('the entry condition is the structure version, not the per-column count
 /**
  * The drawn columns carrying the SELECTED overlay: overlay slot 2 at alpha 0.8, which is what
  * ColumnView.paintSelection draws for a selected column and never for a tools-only one (slot 3 at
- * 0.4). A hidden overlay reads as null, which is what an unselected column has.
+ * 0.4). A parked overlay reads as null, which is what an unselected column has.
  *
  * Returned as a LIST rather than as the one column, because "no column carries it" is the correct
  * state with smooth scrolling on and has to be assertable rather than a thrown error.
@@ -4580,6 +6155,23 @@ function selectedColumnOf(harness: Harness): number {
         throw new Error(`${carrying.length} drawn columns carry the selection overlay, expected 1`)
     }
     return carrying[0]
+}
+
+/**
+ * STAND BETWEEN TWO FRAMES: leaves the clock 12ms past the last frame the loop took, with the next
+ * one 4ms away on the fake clock's 16ms grid, and returns the last frame's time. What a test does
+ * next happens "now", inside a frame interval, and page.runFrame(time) can then deliver a frame that
+ * BEGAN earlier than now and later than the last one - the browser's own shape when an event is
+ * handled in a frame before its animation callbacks run.
+ */
+async function standBetweenFrames(harness: Harness): Promise<number> {
+    if (harness.msSinceLastFrame() > 12) {
+        await vi.advanceTimersByTimeAsync(16 - harness.msSinceLastFrame())
+    }
+    await vi.advanceTimersByTimeAsync(12 - harness.msSinceLastFrame())
+    const lastFrameMs = performance.now() - harness.msSinceLastFrame()
+    expect(performance.now() - lastFrameMs).toBe(12)
+    return lastFrameMs
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -4607,8 +6199,9 @@ function selectedColumnOf(harness: Harness): number {
 //
 // The clock is driven, never slept through: vi.useFakeTimers replaces requestAnimationFrame and
 // performance.now together, so advancing the timers by N ms both fires the frames that would have
-// happened and moves the clock those frames read. The frames themselves come off the notes
-// Application's Ticker (see the FakeTicker), whose maxFPS gate lets through only some of them.
+// happened and moves the clock those frames read. The frames themselves come off the renderer's
+// FrameLoop (see `frameLoops`), one every 16ms on the fake clock, each handed that instant as its
+// time - and nothing gates them: every frame of a motion applies the position.
 describe('the smooth scroll', () => {
     /** A column's length at BPM, by the arithmetic the transport and the renderer share. */
     const columnMs = (changer: number) => Math.round((60000 / BPM) * changer)
@@ -4619,13 +6212,11 @@ describe('the smooth scroll', () => {
      * Assert the playhead is where `expected` says, to within the frame it was last moved on.
      *
      * The position can only be read where a frame put it, so an expectation stated at an arbitrary
-     * instant is satisfied by the last EMITTED frame at or before it - never after. The interval is
-     * therefore `[expected - the travel since that frame, expected]`, taken from the ticker's own
-     * record of when it last emitted rather than from a nominal frame length. That matters because
-     * the cap is a frame-SKIP gate: against a fixed 16ms rAF grid, 48fps emits at 32/16/16ms, so a
-     * "one frame is 16ms" tolerance is wrong by a factor of two exactly when it is asked to be
-     * tight. Reading the real interval also keeps it tight at any tempo - at 1/4 a fixed tolerance
-     * loose enough for the worst gap would accept half the column.
+     * instant is satisfied by the last frame at or before it - never after. The interval is
+     * therefore `[expected - the travel since that frame, expected]`, taken from the time the loop
+     * handed its last frame rather than from a nominal frame length, which keeps it exactly as
+     * tight as the frames really were at any tempo - at 1/4 a fixed tolerance loose enough for a
+     * late frame would accept a good part of the column.
      */
     function expectPosition(harness: Harness, expected: number, columnDurationMs: number) {
         const position = harness.scrollPosition()
@@ -4781,7 +6372,7 @@ describe('the smooth scroll', () => {
                 ? [
                     [
                         'roundRect',
-                        centre,
+                        centre - 0.5,
                         1.5,
                         columnWidth,
                         height - 3,
@@ -4832,6 +6423,126 @@ describe('the smooth scroll', () => {
         }
     })
 
+    /**
+     * THE FRAME'S OWN TIME POSITIONS IT. A browser hands every animation callback of a frame the
+     * time the frame began, and the callback runs later in it - after input, after Svelte's flush.
+     * Reading performance.now() inside the callback would put each frame wherever in it the
+     * callback happened to run; the schedule is read at the frame's time instead, so this frame,
+     * which began 6ms before its callback ran, is drawn where the music was at its start.
+     */
+    it("reads a frame at the frame's own time, not at the moment its callback runs", async () => {
+        const harness = await mountGliding()
+        try {
+            const startsAt = performance.now()
+            startPlaying(harness, startsAt)
+            await vi.advanceTimersByTimeAsync(WHOLE / 2)
+            const lastFrameMs = await standBetweenFrames(harness)
+            //the column's own length, by the rounded grid the renderer schedules on
+            const prefix = columnPrefixMs(harness.context.song)
+            const length = Math.round(prefix[SELECTED + 1]) - Math.round(prefix[SELECTED])
+            const frameMs = lastFrameMs + 6
+            page.runFrame(frameMs)
+            expect(harness.scrollPosition()).toBeCloseTo(SELECTED + (frameMs - startsAt) / length, 9)
+            //...and NOT where performance.now() would have put it, 6ms further on
+            expect(harness.scrollPosition()).toBeLessThan(
+                SELECTED + (performance.now() - startsAt) / length - 1e-6
+            )
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    /**
+     * A LONG HIDDEN STRETCH. The loop takes no frame while the page is hidden (`stepWhileHidden:
+     * false`), while the transport's worker-timer ticks go on appending a segment per column. The
+     * first frame after the page comes back must land on the column the music has reached, in that
+     * one frame, and drop the thousands of segments the stretch left behind in one step rather than
+     * one shift() each - which is what moved the rest of the queue once per segment, a stall on
+     * the very frame the page came back on (measured in V8 at 240ms for 54,000 of them).
+     */
+    it('resumes a long hidden stretch of playback at the column the transport reached, in one frame and one step', async () => {
+        const harness = await mountGliding()
+        try {
+            const COLUMNS = 2000
+            const song = harness.context.song
+            song.addColumns(COLUMNS, song.columns.length - 1)
+            harness.push()
+            const prefix = columnPrefixMs(song)
+            const startsAt = performance.now()
+            const startOf = (column: number) =>
+                startsAt + Math.round(prefix[column]) - Math.round(prefix[SELECTED])
+            startPlaying(harness, startsAt)
+            await vi.advanceTimersByTimeAsync(WHOLE / 2)
+
+            page.hidden = true
+            const hiddenAt = {frames: harness.frameLoop().frames, renders: harness.renders()}
+            //the transport ticks on, each tick at its column's own boundary
+            for (let column = SELECTED + 1; column <= SELECTED + COLUMNS; column++) {
+                vi.advanceTimersByTime(startOf(column) - performance.now())
+                tick(harness, startOf(column))
+            }
+            const last = SELECTED + COLUMNS
+            vi.advanceTimersByTime(100)
+            //NOTHING ran while hidden: no frame, no render - and the loop is still the running one
+            expect(harness.frameLoop().frames).toBe(hiddenAt.frames)
+            expect(harness.renders()).toBe(hiddenAt.renders)
+            expect(harness.frameLoop().started).toBe(true)
+
+            page.show()
+            const shifts = vi.spyOn(Array.prototype, 'shift')
+            const frameMs = performance.now()
+            page.runFrame(frameMs)
+            const shiftsInTheFrame = shifts.mock.calls.length
+            shifts.mockRestore()
+            expect(harness.frameLoop().frames).toBe(hiddenAt.frames + 1)
+            expect(harness.renders()).toBe(hiddenAt.renders + 1)
+            const length = Math.round(prefix[last + 1]) - Math.round(prefix[last])
+            expect(harness.scrollPosition()).toBeCloseTo(last + (frameMs - startOf(last)) / length, 9)
+            //ONE STEP for the whole stretch, where a shift per segment made it two thousand
+            expect(shiftsInTheFrame).toBeLessThanOrEqual(1)
+            //...and the glide carries on from there on the frames that follow
+            await vi.advanceTimersByTimeAsync(64)
+            expect(harness.scrollPosition()).toBeGreaterThan(last + (frameMs - startOf(last)) / length)
+        } finally {
+            page.show()
+            harness.destroy()
+        }
+    })
+
+    /**
+     * AN EASE STAMPED AFTER THE FRAME BEGAN. A pause handled in a frame stamps its ease with
+     * performance.now(), which is later than that frame's own time; the frame that then reads the
+     * ease must find it at its start - where the canvas already is - and not evaluate the curve at a
+     * negative time, which for an ease back toward the column's start is a step the wrong way.
+     */
+    it('never moves an ease the wrong way, or reads it before its start, on a frame that began before it', async () => {
+        const harness = await mountGliding()
+        try {
+            startPlaying(harness, performance.now())
+            await vi.advanceTimersByTimeAsync(WHOLE / 2)
+            const lastFrameMs = await standBetweenFrames(harness)
+            const paused = harness.scrollPosition()
+            expect(paused).toBeGreaterThan(SELECTED)
+            harness.context.props.isPlaying = false
+            harness.push()
+            //the frame that began 6ms before the pause was handled
+            page.runFrame(lastFrameMs + 6)
+            expect(harness.scrollPosition()).toBe(paused)
+            //...and from there only ever toward the column it is settling on
+            let previous = paused
+            while (harness.frameLoop().started) {
+                await vi.advanceTimersByTimeAsync(16)
+                const position = harness.scrollPosition()
+                expect(position).toBeLessThanOrEqual(previous)
+                expect(position).toBeGreaterThanOrEqual(SELECTED)
+                previous = position
+            }
+            expect(harness.scrollPosition()).toBe(SELECTED)
+        } finally {
+            harness.destroy()
+        }
+    })
+
     it('walks short columns one at a time, in order, when ticks arrive with jitter', async () => {
         const harness = await mountGliding()
         try {
@@ -4848,7 +6559,7 @@ describe('the smooth scroll', () => {
 
             //Sampled finely and reduced to the sequence of columns the line passed THROUGH rather
             //than to readings at the boundaries: a reading taken at a boundary is a coin flip on
-            //how stale the last frame is (the cap emits unevenly - see expectPosition), while a
+            //how stale the last frame is (see expectPosition), while a
             //skipped or revisited column is exactly what a dropped or replaced segment produces
             //and shows up here directly.
             const seen: number[] = [Math.floor(harness.scrollPosition())]
@@ -5050,8 +6761,8 @@ describe('the smooth scroll', () => {
                 harness.push()
                 expect(selectedColumnOf(harness)).toBe(harness.scrollPosition())
                 //...and after the frame, which is the other order
-                //three display frames on this file's 16ms fake clock, so the capped ticker has
-                //emitted at least once whatever the gate skipped
+                //three display frames on this file's 16ms fake clock, so the loop has called back
+                //at least once
                 await vi.advanceTimersByTimeAsync(48)
                 expect(selectedColumnOf(harness)).toBe(harness.scrollPosition())
             }
@@ -5298,15 +7009,18 @@ describe('the static timeline minimap', () => {
 // the other half of the same code and the half a scene description cannot see: a loop that renders
 // sixty times a second and a loop that renders four leave the same pixels behind.
 //
-// The loop is the notes Application's own pixi Ticker (see the FakeTicker for what is modelled and
-// why). What is stated here:
+// The loop is the renderer's own FrameLoop (see `frameLoops`), and the Application's pixi ticker is
+// left inert beside it (see the FakeTicker). What is stated here:
 //  - IDLE, which is the requirement that costs the most to get wrong and the cheapest to satisfy
 //    by accident: a renderer that never started the loop passes every scene comparison above;
-//  - the CAP, as the value and as the emit count a second of motion produces, because setting it on
-//    the wrong ticker looks identical from the value alone;
+//  - NO CAP (ADR-0028): a motion calls back on every frame the display shows, playing or not, and
+//    no frame of it comes from pixi's ticker;
 //  - the loop STOPPING at the end of every kind of motion, not only at destroy();
-//  - ONE render per frame that moved and NONE on a frame that did not, which is what makes the cap
-//    mean anything - pixi's own render listener would render on every tick regardless;
+//  - ONE render per frame that moved and NONE on a frame that did not - pixi's own render listener
+//    would render on every frame regardless - and one render a frame whatever ASKED for it: an
+//    update, an edit and a frame's own move landing in one frame render once, a stopped composer
+//    asks for one frame per change and no more, and a frame asked for while the page is hidden or
+//    after the renderer is gone renders nothing unseen;
 //  - the TIMELINE staying off the per-frame path while still following the canvas.
 describe('the frame loop', () => {
     const columnMs = (changer: number) => Math.round((60000 / BPM) * changer)
@@ -5333,8 +7047,7 @@ describe('the frame loop', () => {
             //the user is recording. Nothing the frames computed could reach the screen anyway -
             //applyScrollPosition returns before touching the scene while this is set, and the
             //columns are hidden - so before this branch existed the loop ran for the whole length
-            //of a recording producing nothing: measured at 62 rAF callbacks and 29 emits a second
-            //on this file's 60Hz fake clock.
+            //of a recording producing nothing, on every frame of the display.
             harness.context.props.isRecordingAudio = true
             harness.push()
             expect(harness.frameLoop().started).toBe(false)
@@ -5351,7 +7064,6 @@ describe('the frame loop', () => {
             const after = harness.frameLoop()
             expect(after.started).toBe(false)
             expect(after.frames - before.loop.frames).toBe(0)
-            expect(after.emits - before.loop.emits).toBe(0)
 
             //and coming out of a recording brings the canvas back, at the column the transport
             //reached rather than wherever the schedule had been left
@@ -5402,36 +7114,44 @@ describe('the frame loop', () => {
         }
     })
 
-    it('caps only playback, and a second of gliding emits fewer frames than the display offers', async () => {
+    it('has no cap: a second of motion calls back on every frame the display shows, playing or not', async () => {
         const harness = await mountGliding()
         try {
-            //The stopped composer is uncapped so manual dragging, wheeling, easing and coasting can
-            //follow every display frame. Starting playback installs the cap before starting its
-            //glide; stopping playback removes it again.
-            expect(harness.frameLoop().maxFPS).toBe(0)
+            //PLAYING. The fake clock's display shows a frame every 16ms, so a second holds 62 or 63
+            //of them depending on where in its 16ms grid the second starts - and the loop takes
+            //every one. The old cap (48 a second through pixi's maxFPS gate) took 4 of every 5 on
+            //a 60Hz display, unevenly.
+            harness.context.props.playbackColumnStartMs = performance.now()
             harness.context.props.isPlaying = true
             harness.push()
-            expect(harness.frameLoop().maxFPS).toBe(48)
-            //...and the cap is on the ticker the renderer actually runs. The value alone cannot say
-            //that: running a private rAF beside this one leaves it reading 48 while the frames
-            //arrive at the display's rate. Under the fake
-            //clock a display frame is every 16ms, so 62 arrive in a second and the gate lets fewer
-            //through - not 48 exactly, because it is a frame SKIP against that grid rather than a
-            //clock (see expectPosition).
-            const before = harness.frameLoop()
+            //counted from a frame the loop took, so that the display's grid is the loop's own: every
+            //16ms after it, up to now, is a frame the display showed
+            await vi.advanceTimersByTimeAsync(16)
+            const framesShownSince = (frameMs: number) => Math.floor((performance.now() - frameMs) / 16)
+            let before = {
+                frames: harness.frameLoop().frames,
+                frameMs: performance.now() - harness.msSinceLastFrame(),
+            }
             await vi.advanceTimersByTimeAsync(1000)
-            const after = harness.frameLoop()
-            const frames = after.frames - before.frames
-            const emits = after.emits - before.emits
-            expect(frames).toBeGreaterThan(58)
-            //bounded on BOTH sides: a gate that let everything through would read ~62, and one that
-            //had stopped emitting would read 0. Neither bound is the cap restated - they bracket it.
-            expect(emits).toBeGreaterThan(40)
-            expect(emits).toBeLessThan(52)
+            expect(harness.frameLoop().frames - before.frames).toBe(framesShownSince(before.frameMs))
+            expect(harness.frameLoop().frames - before.frames).toBeGreaterThanOrEqual(62)
 
+            //...and STOPPED, where the same loop runs a manual motion: the pause's ease, here, and
+            //it takes every frame of the display as well
             harness.context.props.isPlaying = false
             harness.push()
-            expect(harness.frameLoop().maxFPS).toBe(0)
+            expect(harness.frameLoop().started).toBe(true)
+            before = {
+                frames: harness.frameLoop().frames,
+                frameMs: performance.now() - harness.msSinceLastFrame(),
+            }
+            await vi.advanceTimersByTimeAsync(SCROLL_EASE_MS - 20)
+            expect(harness.frameLoop().frames - before.frames).toBe(framesShownSince(before.frameMs))
+            expect(harness.frameLoop().started).toBe(true)
+
+            //NONE OF THEM came from the Application's own ticker, which holds no listener - not even
+            //pixi's render - and was never started or asked for a frame
+            expect(harness.pixiTicker()).toEqual({started: false, listeners: 0, framesRequested: 0})
         } finally {
             harness.destroy()
         }
@@ -5440,18 +7160,21 @@ describe('the frame loop', () => {
     it('renders once per frame that moved the canvas, and not at all on one that did not', async () => {
         const harness = await mountGliding()
         try {
+            //anchored NOW, so that the whole column below is travel and no frame of it lands before
+            //the anchor (where the line waits) or after the column's end (where it holds)
+            harness.context.props.playbackColumnStartMs = performance.now()
             harness.context.props.isPlaying = true
             harness.push()
-            //THE GLIDE: every emitted frame moves the position, so every one renders exactly once.
-            //Two renders per frame is what pixi's own registered render listener produces on top of
+            //THE GLIDE: every frame moves the position, so every one renders exactly once. Two
+            //renders per frame is what pixi's own registered render listener produces on top of
             //this class's; zero would mean the loop is not the thing painting.
             const glideStart = {loop: harness.frameLoop(), renders: harness.renders()}
             await vi.advanceTimersByTimeAsync(WHOLE)
             const glideEnd = {loop: harness.frameLoop(), renders: harness.renders()}
             const moved = glideEnd.renders - glideStart.renders
-            const emitted = glideEnd.loop.emits - glideStart.loop.emits
-            expect(moved).toBeGreaterThan(0)
-            expect(moved).toBeLessThanOrEqual(emitted)
+            const frames = glideEnd.loop.frames - glideStart.loop.frames
+            expect(frames).toBeGreaterThan(0)
+            expect(moved).toBe(frames)
 
             //THE STALL: the schedule has run out and is waiting for a late tick, so the loop keeps
             //asking for frames (the tick's segment has to be picked up by one the moment it
@@ -5463,9 +7186,111 @@ describe('the frame loop', () => {
             const stallStart = {loop: harness.frameLoop(), renders: harness.renders()}
             await vi.advanceTimersByTimeAsync(WHOLE * 2)
             const stallEnd = {loop: harness.frameLoop(), renders: harness.renders()}
-            expect(stallEnd.loop.emits).toBeGreaterThan(stallStart.loop.emits)
+            expect(stallEnd.loop.frames).toBeGreaterThan(stallStart.loop.frames)
             expect(stallEnd.renders).toBe(stallStart.renders)
         } finally {
+            harness.destroy()
+        }
+    })
+
+    /**
+     * ONE RENDER A FRAME, WHATEVER ASKED (ADR-0029). A change paints the scene at once and asks for
+     * a frame; the canvas renders once, in that frame, however many changes asked before it - and a
+     * frame in which nothing asked renders nothing, so a stopped composer goes back to taking no
+     * frames at all.
+     */
+    it('renders changes on the next frame, once however many asked before it, and then asks for no more', async () => {
+        const context = makeContext()
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        try {
+            harness.push()
+            await vi.advanceTimersByTimeAsync(200)
+            const before = {renders: harness.renders(), singleFrames: harness.frameLoop().singleFrames}
+            //THREE CHANGES before any frame: the selection, the tools selection and a breakpoint.
+            //(Not a note edit, which would also rebuild the mini-timeline's bitmap on idle time and
+            //swap it in with a render of its own - see 'the static timeline minimap'.)
+            harness.context.song.selected += 1
+            harness.updateWithoutAFrame()
+            harness.context.props.selectedColumns = [SELECTED + 3]
+            harness.updateWithoutAFrame()
+            harness.context.song.toggleBreakpoint(SELECTED + 5)
+            harness.updateWithoutAFrame()
+            //nothing rendered yet - but the scene is painted already, so the frame renders all three
+            expect(harness.renders()).toBe(before.renders)
+            expect(selectedColumnOf(harness)).toBe(SELECTED + 1)
+            await vi.advanceTimersByTimeAsync(16)
+            expect(harness.renders() - before.renders).toBe(1)
+            expect(harness.frameLoop().singleFrames - before.singleFrames).toBe(1)
+            //...and asks for nothing more: a second of a stopped composer is no frame and no render
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(harness.renders() - before.renders).toBe(1)
+            expect(harness.frameLoop().singleFrames - before.singleFrames).toBe(1)
+            expect(harness.frameLoop().started).toBe(false)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('renders an edit that lands in a frame the glide moves once, not once for each', async () => {
+        const harness = await mountGliding()
+        try {
+            harness.context.props.playbackColumnStartMs = performance.now()
+            harness.context.props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE / 4)
+            const before = {renders: harness.renders(), frames: harness.frameLoop().frames}
+            //an edit mid-glide - note entry is not gated on isPlaying - paints its column at once
+            harness.context.song.addNoteAt(SELECTED + 3, 0, numberOf(11, 0))
+            expect(harness.push().columnPaints).toBeGreaterThan(0)
+            //...and does not render: the glide's next frame is coming anyway
+            expect(harness.renders()).toBe(before.renders)
+            await vi.advanceTimersByTimeAsync(16)
+            //ONE frame, which moved the position AND carries the edit: one render, where the edit
+            //and the frame each rendered before
+            expect(harness.frameLoop().frames - before.frames).toBe(1)
+            expect(harness.renders() - before.renders).toBe(1)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('renders nothing for a frame still pending when the renderer is destroyed', async () => {
+        const context = makeContext()
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        harness.push()
+        await vi.advanceTimersByTimeAsync(200)
+        const before = harness.renders()
+        harness.context.song.selected += 1
+        harness.updateWithoutAFrame()
+        harness.destroy()
+        //the frame the update asked for was cancelled with the loop, and nothing asks again
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(harness.renders()).toBe(before)
+    })
+
+    it('keeps a render asked for while the page is hidden until the page is shown, rather than losing it', async () => {
+        const context = makeContext()
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        try {
+            harness.push()
+            await vi.advanceTimersByTimeAsync(200)
+            const before = harness.renders()
+            page.hidden = true
+            harness.context.song.selected += 1
+            harness.updateWithoutAFrame()
+            //a hidden page is given no animation frame, so nothing renders unseen
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(harness.renders()).toBe(before)
+            //...and the first frame after the page comes back renders the change
+            page.show()
+            await vi.advanceTimersByTimeAsync(16)
+            expect(harness.renders() - before).toBe(1)
+            expect(selectedColumnOf(harness)).toBe(SELECTED + 1)
+        } finally {
+            page.show()
             harness.destroy()
         }
     })
@@ -5518,9 +7343,8 @@ describe('the frame loop', () => {
             await vi.advanceTimersByTimeAsync(200)
             const after = {loop: harness.frameLoop(), renders: harness.renders()}
             await vi.advanceTimersByTimeAsync(1000)
-            //a full second: no further rAF taken, no further emit, no further render
+            //a full second: no further frame taken, no further render
             expect(harness.frameLoop().frames).toBe(after.loop.frames)
-            expect(harness.frameLoop().emits).toBe(after.loop.emits)
             expect(harness.renders()).toBe(after.renders)
         } finally {
             harness.destroy()
@@ -5618,7 +7442,7 @@ describe('manual scrolling', () => {
             return harness
         }
 
-        /** Advance far enough for at least one capped frame to have been emitted. */
+        /** Advance far enough for several frames of the fake clock's 16ms display to have run. */
         const frame = () => vi.advanceTimersByTimeAsync(64)
 
         /** The canvas x of the middle of a drawn column, which is what a pointer event carries. */
@@ -5822,7 +7646,7 @@ describe('manual scrolling', () => {
                 //window listener is the only thing that can end this gesture. Without it the drag
                 //is not merely un-settled - a `dragging` motion is what syncScrollSchedule returns
                 //at, so the canvas stops following `selected` for the life of the renderer and the
-                //capped loop runs forever.
+                //frame loop runs forever.
                 harness.releasePointerOutsideTheCanvas()
                 if (!smoothScroll) {
                     //before any timer advance, which is what separates "arrived at once" from
@@ -6235,7 +8059,7 @@ describe('manual scrolling', () => {
             try {
                 harness.pressPointerOverTimeline(timelineXOfColumn(harness, 10.6))
                 await frame()
-                //the ticker runs during a drag in EITHER mode - the Ticker rule is keyed on the
+                //the frame loop runs during a drag in EITHER mode - the frame rule is keyed on the
                 //motion, not on how far each frame moves the canvas
                 expect(harness.frameLoop().started).toBe(true)
                 if (!smoothScroll) {
@@ -6699,7 +8523,7 @@ describe('the momentum coast', () => {
         return harness
     }
 
-    /** Advance far enough for at least one capped frame to have been emitted. */
+    /** Advance far enough for several frames of the fake clock's 16ms display to have run. */
     const aFrame = () => vi.advanceTimersByTimeAsync(64)
 
     const WHOLE_COLUMN_MS = Math.round(60000 / BPM)
@@ -6762,6 +8586,43 @@ describe('the momentum coast', () => {
         }
         harness.releasePointerOverNotes(start - stepPx * steps)
     }
+
+    /**
+     * A COAST STAMPED AFTER THE FRAME BEGAN: the release is handled in a frame, and stamps the Coast
+     * with performance.now(), later than that frame's own time. Read before its start, the decay
+     * curve is a point BEHIND where the release left the canvas - e^(λ·6ms) of the travel past it -
+     * so the frame must find the Coast at its start, and every frame after only further along.
+     */
+    it('never moves a Coast backwards, or reads it before its start, on a frame that began before the release', async () => {
+        const harness = await mountFlickable()
+        try {
+            const start = CANVAS_WIDTH / 2
+            harness.pressPointerOverNotes(start)
+            for (let step = 1; step <= 3; step++) {
+                await vi.advanceTimersByTimeAsync(20)
+                harness.movePointerOverNotes(start - 40 * step)
+            }
+            //a frame applies the last move, and the release is handled 12ms into the next interval
+            await vi.advanceTimersByTimeAsync(16)
+            const lastFrameMs = await standBetweenFrames(harness)
+            const released = harness.scrollPosition()
+            harness.releasePointerOverNotes(start - 40 * 3)
+            page.runFrame(lastFrameMs + 6)
+            expect(harness.scrollPosition()).toBe(released)
+            let previous = released
+            for (let frame = 0; frame < 200 && harness.frameLoop().started; frame++) {
+                await vi.advanceTimersByTimeAsync(16)
+                expect(harness.scrollPosition()).toBeGreaterThanOrEqual(previous)
+                previous = harness.scrollPosition()
+            }
+            //...and it was a Coast: it carried on well past where the hand let go, and landed
+            expect(harness.frameLoop().started).toBe(false)
+            expect(previous).toBeGreaterThan(released + 1)
+            expect(Number.isInteger(previous)).toBe(true)
+        } finally {
+            harness.destroy()
+        }
+    })
 
     it('a fast release keeps travelling, publishes each column once, and lands where the formula says', async () => {
         const harness = await mountFlickable()
@@ -7335,7 +9196,6 @@ describe('the momentum coast', () => {
             const idle = harness.frameLoop()
             await vi.advanceTimersByTimeAsync(1000)
             expect(harness.frameLoop().frames).toBe(idle.frames)
-            expect(harness.frameLoop().emits).toBe(idle.emits)
             //...and coming out of it parks on `selected` - the column the Coast last published,
             //the one the rest of the composer agrees on - with no Coast waking back up
             harness.context.props.isRecordingAudio = false
@@ -7345,6 +9205,47 @@ describe('the momentum coast', () => {
             await vi.advanceTimersByTimeAsync(2500)
             expect(harness.scrollPosition()).toBe(published)
             expect(harness.selectColumnCalls.slice(before)).toEqual([])
+        } finally {
+            harness.destroy()
+        }
+    })
+})
+
+// ---------------------------------------------------------------------------------------------
+// A RIGHT DRAG'S EDGE CREEP, read at the frame's time (CONTEXT.md: Carried Note). The creep is the
+// one motion here that INTEGRATES a speed over the time between frames, from a stamp its first push
+// into the band makes in a handler. A frame that began before that stamp must neither creep nor
+// move the stamp back, or the next frame creeps over time from before the push.
+// ---------------------------------------------------------------------------------------------
+describe("a right drag's edge creep", () => {
+    it('creeps only over the time since the push, even on a frame that began before it', async () => {
+        const context = makeContext()
+        context.props.smoothScroll = true
+        context.props.isPlaying = false
+        const harness = await mount(context)
+        try {
+            harness.push()
+            //nothing has run a frame for a while, so the frame below is later than the last one
+            await vi.advanceTimersByTimeAsync(40)
+            const y = harness.geometry().height / 2
+            harness.rightPressOverNotes(CANVAS_WIDTH / 2, y)
+            const pushedAt = performance.now()
+            //deep in the right band: the drag lifts the note and the push starts the creep
+            harness.moveRightPointer(CANVAS_WIDTH - 2, y)
+            expect(harness.frameLoop().started).toBe(true)
+            const at = harness.scrollPosition()
+            //THE FRAME THAT BEGAN 6ms BEFORE THE PUSH was handled: no creep at all
+            page.runFrame(pushedAt - 6)
+            expect(harness.scrollPosition()).toBe(at)
+            //...then 4ms after it, and a whole frame after that: the two creeps stand as 4 to 16,
+            //which they would not (10 to 16) if the early frame had moved the stamp back
+            page.runFrame(pushedAt + 4)
+            const first = harness.scrollPosition() - at
+            page.runFrame(pushedAt + 20)
+            const second = harness.scrollPosition() - at - first
+            expect(first).toBeGreaterThan(0)
+            expect(first / second).toBeCloseTo(4 / 16, 9)
+            harness.releaseRightPointer()
         } finally {
             harness.destroy()
         }
@@ -7381,7 +9282,10 @@ describe('Playhead variant config', () => {
             const centre = canvasWidth / 2
             const playhead = harness.paintedScene().notes.playhead
             expect(playhead.ops).toEqual([
-                ['roundRect', centre, 1.5, columnWidth, height - 3, 4],
+                //half a grid line (GRID_LINE_WIDTH / 2) left of the column's start: the frame's
+                //strokes are centred on the grid lines the eye sees, which each column draws inside
+                //its own right edge
+                ['roundRect', centre - 0.5, 1.5, columnWidth, height - 3, 4],
                 ['stroke', {width: 3, color: ThemeProvider.get('accent').rgbNumber(), alpha: 0.9}],
             ])
         } finally {
@@ -7480,7 +9384,7 @@ describe('Playhead variant config', () => {
                 ['fill', {color: accent, alpha: 1}],
             ]
             const rectangle = [
-                ['roundRect', centre, 1.5, columnWidth, height - 3, 4],
+                ['roundRect', centre - 0.5, 1.5, columnWidth, height - 3, 4],
                 ['stroke', {width: 3, color: accent, alpha: 0.9}],
             ]
             const drawn = () => harness.paintedScene().notes.playhead.ops
@@ -7649,10 +9553,12 @@ describe('the Pro View pointer', () => {
             noteNameType: 'Note name',
             breakpoints: song.breakpoints,
             selectedColumns: [],
+            cutColumns: NO_CUT_COLUMNS,
             smoothScroll: options.smoothScroll ?? false,
             bpm: BPM,
         })
         const appsBefore = pixi.applications.length
+        const loopsBefore = frameLoops.length
         const renderer = new ComposerRenderer(canvasEl, state(), {
             selectColumn: index => selectColumnCalls.push(index),
             toggleBreakpoint: () => {},
@@ -7690,19 +9596,24 @@ describe('the Pro View pointer', () => {
         //applyCameraY has nothing to move
         await vi.advanceTimersByTimeAsync(180)
         const [app] = pixi.applications.slice(appsBefore)
-        //the Pro View's stage: columns, the zone's framing, the offscreen-note arrows, the
-        //playhead, the COLUMN RULER's band, the row-label strip, the mini-timeline. Stated here for
-        //the reason mount() states its own three - the LAST child is what pixi hit-tests first, and
-        //the notes container being [0] is what the emits below reach.
+        //the Pro View's stage: columns, the add-page button, the zone's framing, the offscreen-note
+        //arrows, the add-page button's plus, the playhead, the COLUMN RULER's band, the row-label
+        //strip, the mini-timeline. Stated here for the reason mount() states its own five - the
+        //LAST child is what pixi hit-tests first, and the notes container being [0] is what the
+        //emits below reach.
         //
-        //The ruler remains later than the notes container, which lets its press win over a note.
-        //The row-label strip is later still so its backing and pitch labels draw above the ruler at
-        //the left edge; eventMode `none` makes that a draw-order relationship only. The timeline is
-        //last and keeps deciding first over its own band. PART TEN reads the band through this same
-        //index and PART ELEVEN presses it.
-        expect(app.stage.children).toHaveLength(7)
+        //The add-page button sits right over the columns and UNDER the zone's dim and lines, which
+        //frame it the way they frame a column; its plus is OVER them, so the camera can never leave
+        //it dimmed. The ruler remains later than the notes container,
+        //which lets its press win over a note. The row-label strip is later still so its backing
+        //and pitch labels draw above the ruler at the left edge; eventMode `none` makes that a
+        //draw-order relationship only. The timeline is last and keeps deciding first over its own
+        //band. PART TEN reads the band through this same index and PART ELEVEN presses it.
+        expect(app.stage.children).toHaveLength(9)
         const notesColumns = app.stage.children[0]
-        const proStrip = app.stage.children[5]
+        expect(app.stage.children[1].children.map(child => child.kind)).toEqual(['graphics'])
+        expect(app.stage.children[4].children.map(child => child.kind)).toEqual(['graphics'])
+        const proStrip = app.stage.children[7]
 
         //THE VIEW FUNCTION, restated from the same modules the renderer reads it from (see this
         //part's import note): the axis this song draws on, the row height this region gives EVERY
@@ -7749,26 +9660,43 @@ describe('the Pro View pointer', () => {
             numberAt,
             stripWidth: () => proStripWidth(rowHeight),
             noteSprites(columnIndex = song.selected): {y: number, height: number, visible: boolean}[] {
-                const column = notesColumns.children.find(
+                const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
-                return (column?.children.slice(4) ?? []).map(sprite => ({
+                //the note sprites come after the tail Graphics and the tail sprites, which are the
+                //ones on pixi's white texture
+                const children = column?.children ?? []
+                const tailsAt = children.findIndex(child => child.kind === 'graphics')
+                return children.slice(tailsAt + 1).filter(child => child.texture !== pixi.Texture.WHITE).map(sprite => ({
                     y: sprite.y,
                     height: (sprite as unknown as {height: number}).height,
-                    visible: sprite.visible,
+                    visible: draws(sprite),
                 }))
             },
             tailRects(columnIndex = song.selected): number[][] {
-                const column = notesColumns.children.find(
+                const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
-                const tails = column?.children[3] as unknown as {ops?: unknown[][]} | undefined
-                return (tails?.ops ?? [])
-                    .filter(op => op[0] === 'rect')
+                const children = column?.children ?? []
+                const tailsAt = children.findIndex(child => child.kind === 'graphics')
+                if (tailsAt === -1) return []
+                const tails = children.slice(tailsAt + 1).filter(child => child.texture === pixi.Texture.WHITE)
+                return describeTails(children[tailsAt], tails)
+                    .ops.filter((op): op is unknown[] => Array.isArray(op) && op[0] === 'rect')
                     .map(op => op.slice(1) as number[])
             },
+            /** The SHOWN row bands of a column as [x, y, width, height], in paint order. */
+            bandRects(columnIndex = song.selected): number[][] {
+                const column = drawnViews(notesColumns).find(
+                    child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
+                )
+                const mesh = column?.children.find(child => child.kind === 'meshes')
+                return mesh
+                    ? describeBands(mesh, new Map()).map(band => [band.x, band.y, band.width, band.height])
+                    : []
+            },
             columnBackground(columnIndex = song.selected): {y: number, height: number} | null {
-                const column = notesColumns.children.find(
+                const column = drawnViews(notesColumns).find(
                     child => Math.round(child.x / COLUMN_WIDTH) === columnIndex
                 )
                 const background = column?.children[0] as unknown as
@@ -7803,12 +9731,12 @@ describe('the Pro View pointer', () => {
             },
             /**
              * Which offscreen-zone arrow is drawn, read from the arrow Graphics' own ops (stage
-             * child 2, between the zone's framing and the playhead): a rounded shape whose TIP -
+             * child 3, between the zone's framing and the playhead): a rounded shape whose TIP -
              * its first point - is in the region's top half is the up arrow, in the bottom half
              * the down one - drawProArrows.
              */
             arrows(): {top: boolean, bottom: boolean} {
-                const ops = (app.stage.children[2] as {ops: unknown[][]}).ops
+                const ops = (app.stage.children[3] as {ops: unknown[][]}).ops
                 const tips = ops
                     .filter(op => op[0] === 'roundShape')
                     .map(op => (op[1] as {x: number, y: number}[])[0].y)
@@ -7870,6 +9798,7 @@ describe('the Pro View pointer', () => {
             },
             push() {
                 renderer.update(state())
+                deliverAskedFrame(frameLoops[loopsBefore])
             },
             press(x: number, y: number, pointerId = PRIMARY_POINTER) {
                 notesColumns.emit('pointerdown', {globalX: x, globalY: y, pointerId})
@@ -8281,6 +10210,33 @@ describe('the Pro View pointer', () => {
         }
     })
 
+    it('never moves a camera ease the wrong way, or reads it before its start, on a frame that began before it', async () => {
+        const harness = await mountPro({smoothScroll: true})
+        try {
+            //nothing has run a frame for a while, so the frame below is later than the last one
+            await vi.advanceTimersByTimeAsync(40)
+            const from = harness.lockedCamera()
+            const pressedAt = performance.now()
+            harness.scrollTo(0, true)
+            //THE FRAME THAT BEGAN 6ms BEFORE the track press was handled: the ease's curve read at a
+            //negative time is a step AWAY from 0, and the frame must find the camera where it was
+            page.runFrame(pressedAt - 6)
+            expect(harness.proScrolls.at(-1)!.cameraY).toBe(from)
+            //...and from there only ever toward the target
+            let previous = from
+            for (let frame = 0; frame < 40; frame++) {
+                await vi.advanceTimersByTimeAsync(16)
+                const cameraY = harness.proScrolls.at(-1)!.cameraY
+                expect(cameraY).toBeLessThanOrEqual(previous)
+                expect(cameraY).toBeGreaterThanOrEqual(0)
+                previous = cameraY
+            }
+            expect(previous).toBe(0)
+        } finally {
+            harness.destroy()
+        }
+    })
+
     it('a wheel over the scrollbar pans the frame vertically, with no shift held', async () => {
         const harness = await mountPro({viewLocked: false})
         try {
@@ -8345,7 +10301,7 @@ describe('the Pro View pointer', () => {
                 harness.tailRects().some(([, tailY]) => Math.abs(tailY - tailAtNotesEdge) < 0.000001)
             ).toBe(true)
             //THE ROW-BAND LAYER, at the same camera: it shares the notes' `row * rowHeight - cameraY`
-            //arithmetic and is drawn into this same Graphics, so one band placed exactly is the
+            //arithmetic and is culled against the same window, so one band placed exactly is the
             //whole of what the layer owes. The FIRST INERT ROW BELOW THE BOUNDARY is the probe -
             //everything above it here is out of zone, where no band is drawn at all.
             const inertRow = Array.from({length: harness.axis.rowCount - row - 1}, (_, i) => row + 1 + i)
@@ -8356,12 +10312,13 @@ describe('the Pro View pointer', () => {
                 )
             if (inertRow === undefined) throw new Error('no inert row on screen at this camera')
             expect(
-                harness.tailRects().some(
+                harness.bandRects().some(
                     ([bandX, bandY, bandWidth, bandHeight]) =>
                         bandX === 0 &&
-                        Math.abs(bandY - (inertRow * harness.rowHeight - cameraAtNotesEdge)) < 0.000001 &&
-                        bandWidth === COLUMN_WIDTH &&
-                        bandHeight === harness.rowHeight
+                        //a band's corners are 32-bit floats, as the Graphics' became in its batch
+                        Math.abs(bandY - (inertRow * harness.rowHeight - cameraAtNotesEdge)) < 0.001 &&
+                        isRowBandWidth(bandWidth) &&
+                        Math.abs(bandHeight - harness.rowHeight) < 0.001
                 )
             ).toBe(true)
             expect(harness.columnBackground()).toEqual({
@@ -8405,12 +10362,12 @@ describe('the Pro View pointer', () => {
                     )
             ).toBe(false)
             expect(
-                harness.tailRects().some(
+                harness.bandRects().some(
                     ([bandX, bandY, bandWidth, bandHeight]) =>
                         bandX === 0 &&
-                        Math.abs(bandY + harness.rowHeight + beyondRuler) < 0.000001 &&
-                        bandWidth === COLUMN_WIDTH &&
-                        bandHeight === harness.rowHeight
+                        Math.abs(bandY + harness.rowHeight + beyondRuler) < 0.001 &&
+                        isRowBandWidth(bandWidth) &&
+                        Math.abs(bandHeight - harness.rowHeight) < 0.001
                 )
             ).toBe(false)
             expect(
@@ -9032,10 +10989,12 @@ describe('the Column Ruler', () => {
             noteNameType: 'Note name',
             breakpoints: song.breakpoints,
             selectedColumns,
+            cutColumns: NO_CUT_COLUMNS,
             smoothScroll: options.smoothScroll ?? false,
             bpm,
         })
         const appsBefore = pixi.applications.length
+        const loopsBefore = frameLoops.length
         const renderer = new ComposerRenderer(canvasEl, state(), {
             selectColumn: () => {},
             toggleBreakpoint: () => {},
@@ -9061,12 +11020,12 @@ describe('the Column Ruler', () => {
         //draw()'s pro branch, and there is no draw before the first cache
         await vi.advanceTimersByTimeAsync(180)
         const [app] = pixi.applications.slice(appsBefore)
-        //PART NINE's seven in the Pro View, mount()'s three in the Compressed one - the whole of
+        //PART NINE's nine in the Pro View, mount()'s five in the Compressed one - the whole of
         //what this part's first row is about
-        expect(app.stage.children).toHaveLength(proView ? 7 : 3)
+        expect(app.stage.children).toHaveLength(proView ? 9 : 5)
         const notesColumns = app.stage.children[0]
         //After the notes and before the inert pitch strip - see mountPro for both orderings.
-        const band = proView ? app.stage.children[4] : null
+        const band = proView ? app.stage.children[6] : null
         const content = band ? band.children[0] : null
         //THE BAND'S THREE CHILDREN since 2026-08-29: the scrolling content, the hover ghost, and the
         //playhead's own flag last so a hovered column that is also the playhead's draws under it.
@@ -9081,8 +11040,18 @@ describe('the Column Ruler', () => {
                 : null
         const hoverFlag = flagNode(1)
         const flag = flagNode(2)
+        //THE CONTENT'S FIRST CHILD is the selected column's overlay carried up through the band
+        //(2026-12-08), drawn under the ticks so they stay legible across it; the ticks come next.
+        const selection = content
+            ? (content.children[0] as unknown as {ops: unknown[][], x: number, visible: boolean})
+            : null
         const ticks = content
-            ? (content.children[0] as unknown as {ops: unknown[][], clears: number})
+            ? (content.children[1] as unknown as {ops: unknown[][], clears: number})
+            : null
+        //THE BREAKPOINT MARKS are the band's LAST child, after the playhead's flag, so they draw
+        //over it (2026-12-10) - not one of the content's
+        const breakpointFlags = band
+            ? (band.children[3] as unknown as {ops: [string, number[]][]})
             : null
 
         const geometry = () => {
@@ -9165,12 +11134,19 @@ describe('the Column Ruler', () => {
             labelStep,
             drawnColumns,
             tickMarks,
+            breakpointColumns: () => (breakpointFlags?.ops ?? [])
+                .filter(([op]) => op === 'poly')
+                .map(([, points]) => points[0] / columnWidth()),
             printedLabels,
             labelInks,
             bandY: () => band?.y ?? null,
             bandVisible: () => band?.visible ?? null,
             timelineVisible: () => app.stage.children[app.stage.children.length - 1].visible,
             notesVisible: () => notesColumns.visible,
+            /** The notes group and the renderer, for the row that reads what a frame makes. */
+            notesGroup: () => notesColumns,
+            renderer,
+            renders: () => app.renders,
             contentX: () => content?.x ?? null,
             notesX: () => notesColumns.x,
             flagX: () => flag?.x ?? null,
@@ -9181,6 +11157,9 @@ describe('the Column Ruler', () => {
             hoverVisible: () => hoverFlag?.visible ?? false,
             hoverAlpha: () => hoverFlag?.alpha ?? null,
             hoverOps: () => hoverFlag?.ops ?? [],
+            selectionX: () => selection?.x ?? null,
+            selectionVisible: () => selection?.visible ?? false,
+            selectionOps: () => selection?.ops ?? [],
             xOfColumn,
             hoverColumn(column: number) {
                 band?.emit('pointerover', {
@@ -9230,6 +11209,7 @@ describe('the Column Ruler', () => {
             },
             push() {
                 renderer.update(state())
+                deliverAskedFrame(frameLoops[loopsBefore])
             },
             destroy() {
                 renderer.destroy()
@@ -9402,13 +11382,38 @@ describe('the Column Ruler', () => {
                     //left-anchored a gutter right of its own tick, so the reading names the mark it
                     //stands beside and nothing is ever printed left of column 0's tick
                     x: index * columnWidth + LABEL_GUTTER,
-                    y: COLUMN_RULER_HEIGHT / 2,
+                    y: 7,
                     alpha: LABEL_ALPHA,
                 }))
             )
             //the fixture carries a tempo changer at column 5, so these readings are NOT a constant
             //multiple of the column index and a renderer that ignored the changers would differ
             expect(new Set(harness.printedLabels().map(label => label.text)).size).toBe(labelled.length)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('updates ruler flags for stored breakpoints and keeps the fixed endpoints', async () => {
+        const harness = await mountRuler({selected: 0})
+        try {
+            const visibleBreakpoints = () => expectedBreakpoints(harness.song)
+                .filter(index => harness.drawnColumns().includes(index))
+            expect(harness.breakpointColumns()).toEqual(visibleBreakpoints())
+            expect(harness.breakpointColumns()).toContain(0)
+
+            harness.song.toggleBreakpoint(4)
+            harness.push()
+            expect(harness.breakpointColumns()).toContain(4)
+            harness.song.toggleBreakpoint(4)
+            harness.push()
+            expect(harness.breakpointColumns()).not.toContain(4)
+
+            const end = harness.song.columns.length - 1
+            harness.selectColumn(end)
+            harness.push()
+            expect(harness.breakpointColumns()).toEqual(visibleBreakpoints())
+            expect(harness.breakpointColumns()).toContain(end)
         } finally {
             harness.destroy()
         }
@@ -9435,6 +11440,82 @@ describe('the Column Ruler', () => {
                 harness.geometry().width * PRO_PLAYHEAD_FRACTION,
                 6
             )
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it("carries the selected column's overlay up through the band, in snap mode only", async () => {
+        const harness = await mountRuler()
+        try {
+            //SNAP MODE (the harness' default) puts the overlay on the selected column and hides the
+            //flag, so the band carries the overlay on: one column wide, in column space like the
+            //ticks, filling the band's height
+            const width = harness.columnWidth()
+            expect(harness.selectionVisible()).toBe(true)
+            expect(harness.selectionX()).toBe(SELECTED * width)
+            expect(harness.selectionOps()).toContainEqual(['rect', 0, 0, width, COLUMN_RULER_HEIGHT])
+            //...and it moves with the selection, in the same push that moves the overlay below it
+            harness.selectColumn(SELECTED + 3)
+            harness.push()
+            expect(harness.selectionX()).toBe((SELECTED + 3) * width)
+        } finally {
+            harness.destroy()
+        }
+        //GLIDE MODE has no overlay - the playhead's line and flag are the mark there - so neither
+        //does the band
+        const glide = await mountRuler({smoothScroll: true})
+        try {
+            expect(glide.selectionVisible()).toBe(false)
+        } finally {
+            glide.destroy()
+        }
+    })
+
+    it('refills the band only when a tick, a reading or a breakpoint comes or goes, and draws what a refill would at every frame', async () => {
+        const harness = await mountRuler({smoothScroll: true, selected: 30})
+        try {
+            harness.push()
+            const width = harness.columnWidth()
+            const position = () =>
+                (harness.geometry().width * PRO_PLAYHEAD_FRACTION - harness.notesX()) / width
+            //what the band shows of a window: the columns carrying a tick, a reading, a breakpoint
+            const marks = (drawn: number[]) => ({
+                ticks: drawn.filter(index => index % COLUMN_RULER_BASE_LABEL_STEP === 0),
+                labels: drawn
+                    .filter(index => isColumnRulerLabel(index, harness.labelStep()))
+                    .map(index => formatMs(harness.song.columnsDurationMs(0, index))),
+                breakpoints: drawn.filter(
+                    index => harness.song.breakpoints.includes(index) || index === harness.song.columns.length - 1
+                ),
+            })
+            let shown = marks(harness.drawnColumns(position()))
+            let refills = harness.refills()
+            let changes = 0
+            let windowMoves = 0
+            let drawn = harness.drawnColumns(position())
+            //a wheel through twenty-odd columns, past the breakpoint at 42, a frame at a time
+            for (let event = 0; event < 120; event++) {
+                harness.wheelOverNotes(14)
+                await vi.advanceTimersByTimeAsync(16)
+                const now = harness.drawnColumns(position())
+                if (now[0] !== drawn[0] || now[now.length - 1] !== drawn[drawn.length - 1]) windowMoves++
+                drawn = now
+                const expected = marks(now)
+                //THE BAND, read off the Graphics and the pooled Texts, is the window's at every frame
+                expect(harness.tickMarks().map(mark => Math.round(mark.x / width))).toEqual(expected.ticks)
+                expect(harness.printedLabels().map(label => label.text)).toEqual(expected.labels)
+                expect(harness.breakpointColumns()).toEqual(expected.breakpoints)
+                if (JSON.stringify(expected) !== JSON.stringify(shown)) changes++
+                shown = expected
+            }
+            refills = harness.refills() - refills
+            //not vacuous: the window moved on many frames, more than the marks changed on
+            expect(windowMoves).toBeGreaterThan(15)
+            expect(changes).toBeGreaterThan(0)
+            expect(changes).toBeLessThan(windowMoves)
+            //...and the band was refilled exactly when what it shows changed
+            expect(refills).toBe(changes)
         } finally {
             harness.destroy()
         }
@@ -9569,25 +11650,40 @@ describe('the Column Ruler', () => {
                     harness.xOfColumn(hovered) - harness.columnWidth() / 2,
                     6
                 )
-                //THE SAME SHAPE THE PLAYHEAD'S FLAG IS, at a lower alpha: a rounded-top rectangle
+                //THE PLAYHEAD'S FLAG at a lower alpha, with its foot rounded as well: a rectangle
                 //filling the band, drawn at the Graphics' OWN ORIGIN so that moving it costs an `x`
                 //write rather than a GraphicsContext rebuild - viewportGraphics' own trade. ONE
-                //closed subpath, traced by hand: `roundRect` rounds all four corners and squaring
-                //the bottom pair with a second primitive would overlap it, which pixi blends TWICE
-                //(see drawColumnRulerFlags). The bottom edge is square because it is a SEAM - the
-                //playhead's own arrowhead continues out of the band there.
-                const flagShape = [
-                    ['moveTo', -FLAG_HALF_WIDTH, COLUMN_RULER_HEIGHT],
-                    ['lineTo', -FLAG_HALF_WIDTH, FLAG_CORNER_RADIUS],
-                    ['quadraticCurveTo', -FLAG_HALF_WIDTH, 0, -FLAG_HALF_WIDTH + FLAG_CORNER_RADIUS, 0],
-                    ['lineTo', FLAG_HALF_WIDTH - FLAG_CORNER_RADIUS, 0],
-                    ['quadraticCurveTo', FLAG_HALF_WIDTH, 0, FLAG_HALF_WIDTH, FLAG_CORNER_RADIUS],
-                    ['lineTo', FLAG_HALF_WIDTH, COLUMN_RULER_HEIGHT],
-                    ['closePath'],
-                    ['fill', {color: ThemeProvider.get('accent').rgbNumber(), alpha: FLAG_SHAPE_ALPHA}],
+                //closed subpath each, traced by hand: `roundRect` plus a squaring second primitive
+                //would overlap, which pixi blends TWICE (see drawColumnRulerFlags). The playhead's
+                //bottom edge is square because it is a SEAM - its own arrowhead continues out of the
+                //band there; the ghost has no arrowhead, so its bottom corners are rounded too.
+                const H = COLUMN_RULER_HEIGHT
+                const R = FLAG_CORNER_RADIUS
+                const W = FLAG_HALF_WIDTH
+                const fill = ['fill', {color: ThemeProvider.get('accent').rgbNumber(), alpha: FLAG_SHAPE_ALPHA}]
+                const top = [
+                    ['lineTo', -W, R],
+                    ['quadraticCurveTo', -W, 0, -W + R, 0],
+                    ['lineTo', W - R, 0],
+                    ['quadraticCurveTo', W, 0, W, R],
                 ]
-                expect(harness.hoverOps()).toEqual(flagShape)
-                expect(harness.flagOps()).toEqual(flagShape)
+                expect(harness.flagOps()).toEqual([
+                    ['moveTo', -W, H],
+                    ...top,
+                    ['lineTo', W, H],
+                    ['closePath'],
+                    fill,
+                ])
+                expect(harness.hoverOps()).toEqual([
+                    ['moveTo', -W, H - R],
+                    ...top,
+                    ['lineTo', W, H - R],
+                    ['quadraticCurveTo', W, H, W - R, H],
+                    ['lineTo', -W + R, H],
+                    ['quadraticCurveTo', -W, H, -W, H - R],
+                    ['closePath'],
+                    fill,
+                ])
                 harness.leaveRuler()
                 expect(harness.hoverVisible()).toBe(false)
             } finally {
@@ -9639,6 +11735,51 @@ describe('the Column Ruler', () => {
             harness.push()
             expect(harness.bandVisible()).toBe(true)
             expect(harness.notesVisible()).toBe(true)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('builds no list, map, set or iterator in a steady frame of a wheel, the band and the camera included', async () => {
+        const harness = await mountRuler({smoothScroll: true})
+        try {
+            harness.push()
+            const renderer = harness.renderer
+            const onFrame: (frameTimeMs: number) => void = renderer['onFrame']
+            const window = renderer['drawnWindow']
+            //a wheel's first event starts the motion; its frames apply where the events have put it
+            harness.wheelOverNotes(3)
+            onFrame(performance.now())
+            const pro = renderer['proPaint']
+            expect(pro).not.toBeNull()
+            const spies = allocationSpies()
+            const steady: number[][] = []
+            let crossings = 0
+            try {
+                for (let frame = 1; frame <= 40; frame++) {
+                    //the event between two frames is the hand's, and is not measured
+                    harness.wheelOverNotes(3)
+                    const first = window.first
+                    const last = window.last
+                    const x = harness.notesX()
+                    const renders = harness.renders()
+                    const before = spies.read()
+                    onFrame(performance.now() + frame)
+                    const made = countsBetween(before, spies.read())
+                    expect(harness.notesX()).not.toBe(x)
+                    expect(harness.renders()).toBe(renders + 1)
+                    if (window.first === first && window.last === last) steady.push(made)
+                    else crossings++
+                }
+            } finally {
+                spies.restore()
+            }
+            expect(steady.length).toBeGreaterThan(30)
+            expect(crossings).toBeGreaterThan(0)
+            for (const made of steady) expect(made).toEqual(made.map(() => 0))
+            //...and the Pro View's paint geometry is the one object every paint writes
+            expect(renderer['proPaint']).toBe(pro)
+            expect(renderer['drawnWindow']).toBe(window)
         } finally {
             harness.destroy()
         }
@@ -9718,10 +11859,12 @@ describe('the Ruler Scrub', () => {
             noteNameType: 'Note name',
             breakpoints: song.breakpoints,
             selectedColumns,
+            cutColumns: NO_CUT_COLUMNS,
             smoothScroll: options.smoothScroll ?? false,
             bpm: BPM,
         })
         const appsBefore = pixi.applications.length
+        const loopsBefore = frameLoops.length
         const renderer = new ComposerRenderer(canvasEl, state(), {
             //COMPOSER.SVELTE'S OWN ORDER: the selection is written whatever `ignoreAudio` says - that
             //flag decides only whether the column is PREVIEWED, which happens downstream of the
@@ -9756,18 +11899,19 @@ describe('the Ruler Scrub', () => {
         //painted and the overlay these rows read does not exist
         await vi.advanceTimersByTimeAsync(180)
         const [app] = pixi.applications.slice(appsBefore)
-        expect(app.stage.children).toHaveLength(7)
+        expect(app.stage.children).toHaveLength(9)
         const notesColumns = app.stage.children[0]
-        const band = app.stage.children[4]
+        const band = app.stage.children[6]
         //the band's three children: content, hover ghost, the playhead's flag. The PLAYHEAD's line
-        //rides the same seam - it is stage child 1, moved by an `x` OFFSET from the anchor it was
+        //rides the same seam - it is stage child 5, moved by an `x` OFFSET from the anchor it was
         //drawn at, so `playheadOffset` below is what says the whole mark travelled and not just the
         //part standing in the band.
         const hoverFlag = band.children[1] as unknown as {x: number, visible: boolean, alpha: number}
         const flag = band.children[2] as unknown as {x: number, visible: boolean, alpha: number}
-        //stage child 3 in the Pro View: columns, the zone's framing, the offscreen-note arrows, the
-        //PLAYHEAD, the ruler's band, the row-label strip, the mini-timeline (see mountPro).
-        const playheadGraphics = app.stage.children[3] as unknown as {x: number, visible: boolean}
+        //stage child 5 in the Pro View: columns, the add-page button, the zone's framing, the
+        //offscreen-note arrows, the add-page plus, the PLAYHEAD, the ruler's band, the row-label
+        //strip, the mini-timeline (see mountPro).
+        const playheadGraphics = app.stage.children[5] as unknown as {x: number, visible: boolean}
         const geometry = () => {
             if (!reported) throw new Error('the renderer reported no geometry')
             return reported
@@ -9830,10 +11974,10 @@ describe('the Ruler Scrub', () => {
              * draws the tools-only state at 0.4 and nothing here selects a range).
              */
             overlayColumns: () =>
-                notesColumns.children
+                drawnViews(notesColumns)
                     .filter(column => {
                         const overlay = column.children[1]
-                        return overlay.visible && overlay.alpha === 0.8
+                        return draws(overlay) && overlay.alpha === 0.8
                     })
                     .map(column => Math.round(column.x / columnWidth()))
                     .sort((a, b) => a - b),
@@ -9878,6 +12022,7 @@ describe('the Ruler Scrub', () => {
             },
             push() {
                 renderer.update(state())
+                deliverAskedFrame(frameLoops[loopsBefore])
             },
             destroy() {
                 renderer.destroy()
@@ -10139,17 +12284,23 @@ describe('the Ruler Scrub', () => {
                 harness.startOfColumn(SELECTED + 2) - harness.playheadX(),
                 6
             )
+            //...and RENDERED BY THE NEXT FRAME, which the crossing asked for itself (ADR-0029: a
+            //change renders in a frame, once): the scrub's frames move nothing, and no update would
+            //ask in this mode. The scene above was written by the move, BEFORE the round-trip, which
+            //is the point of it being the crossing's own - a mark pinned to a fingertip cannot wait
+            //a microtask for Svelte - and the frame runs before the browser next paints.
+            await vi.advanceTimersByTimeAsync(16)
             expect(harness.renders()).toBeGreaterThan(before)
-            //...and it is drawn BEFORE the round-trip, which is the point of it being the crossing's
-            //own: a mark pinned to a fingertip cannot wait a microtask for Svelte
             expect(harness.selectColumnCalls.at(-1)?.index).toBe(SELECTED + 2)
             harness.push()
             expect(harness.flagX()).toBeCloseTo(harness.startOfColumn(SELECTED + 2), 6)
             //A MOVE INSIDE ONE COLUMN REPAINTS NOTHING: the flag is column-addressed, so it moves
             //once per crossing and never per event (CONTEXT.md: Column Ruler - "no press lands
             //between two columns")
+            await vi.advanceTimersByTimeAsync(16)
             const settled = harness.renders()
             harness.move(harness.xOfColumn(SELECTED + 2) + 2)
+            await vi.advanceTimersByTimeAsync(16)
             expect(harness.renders()).toBe(settled)
             expect(harness.selectColumnCalls.at(-1)?.index).toBe(SELECTED + 2)
         } finally {
@@ -10259,6 +12410,31 @@ describe('the Ruler Scrub', () => {
         }
     })
 
+    it('creeps only over the time since the press, even on a frame that began before it', async () => {
+        const harness = await mountScrub({smoothScroll: true})
+        try {
+            //nothing has run a frame for a while, so the frames below are later than the last one
+            await vi.advanceTimersByTimeAsync(40)
+            //PRESSED IN THE BAND, which stamps the creep's clock in the handler
+            const pressedAt = performance.now()
+            harness.press(harness.rightBandX(0.5))
+            const at = harness.scrollPosition()
+            //the frame that began 6ms before the press was handled: no creep, and no stamp moved back
+            page.runFrame(pressedAt - 6)
+            expect(harness.scrollPosition()).toBe(at)
+            //...so the creeps of a frame 4ms after the press and of a whole frame after that stand
+            //as 4 to 16 - not 10 to 16, which is what a stamp moved back to the early frame gives
+            page.runFrame(pressedAt + 4)
+            const first = harness.scrollPosition() - at
+            page.runFrame(pressedAt + 20)
+            const second = harness.scrollPosition() - at - first
+            expect(first).toBeGreaterThan(0)
+            expect(first / second).toBeCloseTo(4 / 16, 9)
+        } finally {
+            harness.destroy()
+        }
+    })
+
     it('mirrors it in the left band, at the speed the depth of the push asks for', async () => {
         const harness = await mountScrub()
         try {
@@ -10356,5 +12532,385 @@ describe('the Ruler Scrub', () => {
         } finally {
             harness.destroy()
         }
+    })
+})
+
+// ---------------------------------------------------------------------------------------------
+// THE PRO VIEW'S ROW BANDS (ComposerRenderer.paintProRowBands).
+//
+// The inert rows inside the current layer's Editable Zone are marked by each column view's band
+// mesh - a quad of the repeating hatch per inert row on screen, whose corners, tile coordinates and
+// tint a paint rewrites in place - where they were rects filled into the view's tail Graphics, whose
+// every change made pixi rebuild the notes group's instructions. What is pinned here: that a glide, a
+// wheel, a camera ease and a zoom change no Graphics, no structure of the notes group and no mesh's
+// count of vertices for them; that the bands
+// a column shows are the ones a freshly mounted renderer shows, over a long run across layers,
+// tempo changers, the counter alternation and the song's end; and that they are made again with
+// the cache on every path that makes it again, and none is left behind on destroy.
+describe("the Pro View's row bands", () => {
+    /**
+     * A pro renderer whose layer, playback, smooth scrolling and View Lock the test drives, with the
+     * notes group's columns read as describeColumn reads them. `song` lets a second one be mounted
+     * on the first one's song, which is the fresh-mount reference.
+     */
+    async function mountBands(
+        options: {song?: ComposedSong, currentLayer?: number, smoothScroll?: boolean, viewLocked?: boolean} = {}
+    ) {
+        const song = options.song ?? makeSong()
+        const canvasEl = document.createElement('div')
+        document.body.append(canvasEl)
+        //hoisted, as every pro harness here does: a fresh literal per update is a full repaint
+        const selectedColumns: number[] = []
+        const props = {
+            currentLayer: options.currentLayer ?? 0,
+            isPlaying: false,
+            playbackColumnStartMs: performance.now(),
+            playbackAnchorGeneration: 0,
+            smoothScroll: options.smoothScroll ?? false,
+            viewLocked: options.viewLocked ?? true,
+        }
+        const state = (): ComposerRendererState => ({
+            columns: song.columns,
+            structureVersion: song.structureVersion,
+            isPlaying: props.isPlaying,
+            playbackColumnStartMs: props.playbackColumnStartMs,
+            playbackAnchorGeneration: props.playbackAnchorGeneration,
+            isRecordingAudio: false,
+            instruments: song.instruments,
+            songPitch: song.pitch,
+            selected: song.selected,
+            currentLayer: props.currentLayer,
+            beatMarks: 3,
+            columnsPerCanvas: COLUMNS_PER_CANVAS,
+            proView: true,
+            viewLocked: props.viewLocked,
+            keyboardRaised: false,
+            noteNameType: 'Note name',
+            breakpoints: song.breakpoints,
+            selectedColumns,
+            cutColumns: NO_CUT_COLUMNS,
+            smoothScroll: props.smoothScroll,
+            bpm: BPM,
+        })
+        const appsBefore = pixi.applications.length
+        const loopsBefore = frameLoops.length
+        const renderer = new ComposerRenderer(canvasEl, state(), {
+            selectColumn: () => {},
+            toggleBreakpoint: () => {},
+            onGeometryChange: () => {},
+            onProCellTap: () => {},
+            onProCellLongPress: () => false,
+            onProCellLongPressDrag: () => {},
+            onProCellLongPressEnd: () => {},
+            onKeyboardDismiss: () => {},
+            //Composer.svelte opens the padlock when the renderer asks, as a zoom does
+            onViewUnlock: () => {
+                props.viewLocked = false
+            },
+        })
+        await renderer.init()
+        await vi.advanceTimersByTimeAsync(180)
+        const [app] = pixi.applications.slice(appsBefore)
+        //the notes group, which a replacement Application after a lost context takes over as it is
+        const notesColumns = app.stage.children[0]
+        /** The cache this renderer built last, on the Application it draws with now. */
+        const currentCache = (): ComposerCache => {
+            const application: unknown = renderer['notesApp']
+            for (let i = caches.length - 1; i >= 0; i--) {
+                if (caches[i].app === application) return caches[i].cache
+            }
+            throw new Error('this renderer has built no ComposerCache')
+        }
+        return {
+            song,
+            props,
+            renderer,
+            app,
+            notesGroup: () => notesColumns,
+            /** Every drawn column, as the rest of this file describes one. */
+            columns(): PaintedColumn[] {
+                const slots = textureSlots(currentCache())
+                return drawnViews(notesColumns).map(view => describeColumn(view, slots, COLUMN_WIDTH))
+            },
+            push() {
+                renderer.update(state())
+                deliverAskedFrame(frameLoops[loopsBefore])
+            },
+            /** A PLAIN wheel over the notes canvas: the song's own horizontal scroll. */
+            wheelOverNotes(deltaY: number) {
+                app.canvas.dispatchEvent(
+                    new WheelEvent('wheel', {deltaY, deltaMode: WheelEvent.DOM_DELTA_PIXEL, cancelable: true})
+                )
+            },
+            /** A ctrl+wheel over the notes canvas: the Pro View's zoom, about `canvasY`. */
+            wheelZoom(deltaY: number, canvasY: number) {
+                app.canvas.dispatchEvent(
+                    new WheelEvent('wheel', {deltaY, clientY: canvasY, ctrlKey: true, cancelable: true})
+                )
+            },
+            destroy() {
+                renderer.destroy()
+                canvasEl.remove()
+            },
+        }
+    }
+    type BandsHarness = Awaited<ReturnType<typeof mountBands>>
+
+    /** Every column of this renderer draws what one freshly mounted at its state draws. */
+    async function expectFreshMount(harness: BandsHarness) {
+        const reference = await mountBands({song: harness.song, currentLayer: harness.props.currentLayer})
+        try {
+            reference.push()
+            expect(harness.columns()).toEqual(reference.columns())
+        } finally {
+            reference.destroy()
+        }
+    }
+
+    /** Points the structure and Graphics counters at the notes group, from zero. */
+    function watch(harness: BandsHarness) {
+        counters.reset()
+        counters.watched = harness.notesGroup()
+    }
+
+    /** The inert Note Numbers of an instrument's zone at the song's Basepoint, as one key. */
+    function inertNumbers(name: string, song: ComposedSong): string {
+        const zone = editableZone(name, song.pitch)
+        const inert: number[] = []
+        for (let number = zone.min; number <= zone.max; number++) if (!zone.numbers.has(number)) inert.push(number)
+        return inert.join(',')
+    }
+
+    it('moves, sizes, tints and offsets them in a glide, a wheel, a camera ease and a zoom, changing no Graphics and no structure of the notes group', async () => {
+        const song = makeSong()
+        //no held note anywhere, so that the tails' own Graphics has nothing to say either
+        for (let column = 0; column < song.columns.length; column += 8) {
+            song.setNoteSpan(column, 0, numberOf(column % 7, 0), 1)
+        }
+        const harness = await mountBands({song, smoothScroll: true, viewLocked: false})
+        try {
+            harness.push()
+            const props = harness.props
+            //the ring warmed as in the pool's glide rows, so that no view grows a note sprite
+            for (let step = 0; step < 26; step++) {
+                song.selected -= 1
+                harness.push()
+            }
+            for (let step = 0; step < 66; step++) {
+                song.selected += 1
+                harness.push()
+            }
+            song.selected = 30
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+
+            //A GLIDE, playing
+            const WHOLE = Math.round(60000 / BPM)
+            props.playbackAnchorGeneration += 1
+            props.playbackColumnStartMs = performance.now()
+            props.isPlaying = true
+            harness.push()
+            await vi.advanceTimersByTimeAsync(WHOLE)
+            const firstBefore = harness.columns()[0].index
+            watch(harness)
+            for (let column = 0; column < 20; column++) {
+                props.playbackColumnStartMs = performance.now()
+                song.selected += 1
+                harness.push()
+                await vi.advanceTimersByTimeAsync(WHOLE)
+            }
+            //not vacuous: twenty columns entered, and every drawn column shows bands
+            expect(harness.columns()[0].index - firstBefore).toBe(20)
+            expect(harness.columns().every(column => column.bands.length > 0)).toBe(true)
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.meshResizes).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, visibleFlips: 0})
+            props.isPlaying = false
+            harness.push()
+            await vi.advanceTimersByTimeAsync(400)
+
+            //A WHEEL, stopped
+            const x = harness.notesGroup().x
+            watch(harness)
+            for (let event = 0; event < 12; event++) {
+                harness.wheelOverNotes(40)
+                await vi.advanceTimersByTimeAsync(16)
+            }
+            await vi.advanceTimersByTimeAsync(400)
+            expect(harness.notesGroup().x).not.toBe(x)
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.meshResizes).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, visibleFlips: 0})
+
+            //A CAMERA EASE, the scrollbar's track press: every band moves with the rows
+            const rowHeight: number = harness.renderer['proRowHeightPx']()
+            const cameraY: number = harness.renderer['cameraY']
+            const before = harness.columns()
+            watch(harness)
+            harness.renderer.scrollProCameraTo(cameraY + 3.5 * rowHeight, true)
+            await vi.advanceTimersByTimeAsync(300)
+            const moved: number = harness.renderer['cameraY'] - cameraY
+            expect(moved).toBeGreaterThan(0)
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.meshResizes).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, swapped: 0, visibleFlips: 0})
+            const after = harness.columns()
+            //the rows that stayed on screen are the same rows, `moved` higher
+            const kept = before[0].bands.filter(band =>
+                after[0].bands.some(other => Math.abs(other.y - (band.y - moved)) < 0.001)
+            )
+            expect(kept.length).toBeGreaterThan(0)
+
+            //A ZOOM, before the cache is made again for it: the bands take the new row height
+            watch(harness)
+            harness.wheelZoom(-120, 400)
+            await vi.advanceTimersByTimeAsync(16)
+            const zoomedRow: number = harness.renderer['proRowHeightPx']()
+            expect(zoomedRow).not.toBe(rowHeight)
+            for (const column of harness.columns()) {
+                for (const band of column.bands) expect(band.height).toBeCloseTo(zoomedRow, 3)
+            }
+            expect(counters.graphicsRedrawn).toBe(0)
+            expect(counters.meshResizes).toBe(0)
+            expect(counters.structure).toMatchObject({added: 0, removed: 0, swapped: 0, visibleFlips: 0})
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it("shows on every column the bands a fresh mount shows, over a run across layers, tempo changers, the counter alternation and the song's end", async () => {
+        const song = makeSong()
+        //every tempo changer, on a run of columns the window crosses
+        for (let column = 44; column < 56; column++) {
+            song.setTempoChangerAt(column, TEMPO_CHANGERS[1 + (column % (TEMPO_CHANGERS.length - 1))])
+        }
+        //a third layer on an instrument whose inert rows are not the first layer's
+        const other = INSTRUMENTS.find(name => inertNumbers(name, song) !== inertNumbers(INSTRUMENTS[0], song))
+        if (other === undefined) throw new Error('no instrument of this game has other inert rows')
+        song.addInstrument(other)
+        const harness = await mountBands({song})
+        try {
+            harness.push()
+            const seen: PaintedColumn[][] = []
+            const checkpoint = async () => {
+                seen.push(harness.columns())
+                await expectFreshMount(harness)
+            }
+            const walk = (by: number, steps: number) => {
+                for (let step = 0; step < steps; step++) {
+                    song.selected += by
+                    harness.push()
+                }
+            }
+            //forward over the tempo changers and two bars of the alternation
+            walk(1, 12)
+            await checkpoint()
+            //onto the third layer, and back over them
+            harness.props.currentLayer = 2
+            harness.push()
+            await checkpoint()
+            walk(-1, 9)
+            await checkpoint()
+            harness.props.currentLayer = 1
+            harness.push()
+            walk(1, 5)
+            await checkpoint()
+            //to the song's end, where the window runs past the last column
+            song.selected = song.columns.length - 8
+            harness.push()
+            walk(1, 7)
+            await checkpoint()
+            harness.props.currentLayer = 2
+            harness.push()
+            walk(-1, 20)
+            await checkpoint()
+            harness.props.currentLayer = 0
+            harness.push()
+            walk(-1, 30)
+            await checkpoint()
+
+            //NOT VACUOUS: the run showed both line widths, both colours of the alternation and the
+            //tempo changers' own, layers with different inert rows, and the song's last column
+            const bands = seen.flat().flatMap(column => column.bands)
+            expect(bands.length).toBeGreaterThan(0)
+            expect(new Set(bands.map(band => band.width))).toEqual(
+                new Set([COLUMN_WIDTH - GRID_LINE_WIDTH, COLUMN_WIDTH - GRID_BAR_LINE_WIDTH])
+            )
+            const {inertRows} = harness.renderer['theme'].pro
+            const tints = new Set(bands.map(band => band.tint))
+            for (const tint of inertRows.standard) expect(tints).toContain(tint)
+            expect(inertRows.tempo.slice(1).some((tint: number) => tints.has(tint))).toBe(true)
+            //(the two layers' inert rows differ as Note Numbers; where they fall on screen depends on
+            //each zone's framing too, so that is left to the fresh mount)
+            expect(inertNumbers(other, song)).not.toBe(inertNumbers(INSTRUMENTS[0], song))
+            expect(seen[4].at(-1)?.index).toBe(song.columns.length - 1)
+            for (const band of bands) expect(band.texture).toBe('hatch')
+            //...and the tile starts where the Graphics' fill started it: `index * width` into the
+            //song across, the camera's top down, modulo the tile, in the tile's own units
+            const cameraY: number = harness.renderer['cameraY']
+            for (const column of seen[6]) {
+                for (const band of column.bands) {
+                    expect(band.u).toBeCloseTo(((column.index * COLUMN_WIDTH) % GRID_HATCH_SPACING) / GRID_HATCH_SPACING, 5)
+                    expect(band.v).toBeCloseTo((band.y + (cameraY % GRID_HATCH_SPACING)) / GRID_HATCH_SPACING, 3)
+                }
+            }
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('makes them again with the cache on a resize, a theme change, a zoom and a lost context, and leaves none behind on destroy', async () => {
+        const previousPrimary = ThemeProvider.get('primary').hex()
+        counters.reset()
+        const harness = await mountBands()
+        try {
+            harness.push()
+            /** Every drawn column shows bands, all on the CURRENT cache's tile, and no view is lost. */
+            const expectMadeAgain = () => {
+                const columns = harness.columns()
+                expect(columns.length).toBeGreaterThan(0)
+                for (const column of columns) {
+                    expect(column.bands.length).toBeGreaterThan(0)
+                    for (const band of column.bands) expect(band.texture).toBe('hatch')
+                }
+                //the band meshes of every pool dropped so far are destroyed with it: one per view
+                const live = counters.constructed.meshes - counters.destroyed.meshes
+                expect(live).toBe(harness.renderer['columnViews'].length)
+            }
+            expectMadeAgain()
+
+            //A RESIZE to a shorter window: another row height, another cache
+            const rowHeight: number = harness.renderer['proRowHeightPx']()
+            vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1920, 860))
+            window.dispatchEvent(new Event('resize'))
+            await vi.advanceTimersByTimeAsync(180)
+            expect(harness.renderer['proRowHeightPx']()).not.toBe(rowHeight)
+            expectMadeAgain()
+            await expectFreshMount(harness)
+
+            //A THEME CHANGE, which retints every band
+            const tint = harness.columns()[0].bands[0].tint
+            ThemeProvider.set('primary', '#ffffff')
+            await vi.advanceTimersByTimeAsync(200)
+            expect(harness.columns()[0].bands[0].tint).not.toBe(tint)
+            expectMadeAgain()
+            await expectFreshMount(harness)
+
+            //A ZOOM, once its cache lands
+            harness.wheelZoom(-120, 400)
+            await vi.advanceTimersByTimeAsync(200)
+            expectMadeAgain()
+
+            //A LOST CONTEXT: a replacement Application, a new cache, a new pool
+            harness.app.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
+            await vi.advanceTimersByTimeAsync(WEBGL_CONTEXT_RECOVERY_TIMEOUT_MS + 200)
+            expect(pixi.applications.at(-1)).not.toBe(harness.app)
+            expectMadeAgain()
+        } finally {
+            harness.destroy()
+            ThemeProvider.set('primary', previousPrimary)
+        }
+        expect(counters.constructed.meshes).toBeGreaterThan(0)
+        expect(counters.destroyed.meshes).toBe(counters.constructed.meshes)
     })
 })

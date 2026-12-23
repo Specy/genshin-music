@@ -1,4 +1,4 @@
-# Genshin/Sky Music
+# Nightchime
 
 A web app for composing, recording, and practicing songs played on the in-game instruments of Genshin Impact and Sky: Children of the Light (and future games), built around on-screen button keyboards that mirror each game's instrument layout.
 
@@ -100,6 +100,30 @@ _Avoid_: matched instrument (a MIDI file names a General MIDI program, not one o
 A per-track flag that narrows playback to the solo set: while any track is Solo, only Solo tracks sound. Solo flags stack, are saved with the song, and never rewrite other tracks' Mute — audibility is derived fresh from the flags wherever the song plays. A track's own Mute still silences it inside the solo set.
 _Avoid_: exclusive solo (soloing one track never un-solos another)
 
+**Track Colour**:
+The number a Track stores, 1 to 6, to say which colour of the Track Palette its Note icon is drawn in while it is not the current track: on the composer canvas, on the keyboard under it, and on the track's Note icon in the layer list. The tails of held notes stay grey, so that a tail never hides a line or a circle of its own colour further along its row, and the minimap keeps its two colours. Where two Tracks with the same Note icon share a cell, the one higher in the layer list gives the mark its colour. Colour 1 is the theme's secondary layer colour itself, and a Track that stores none is colour 1. Only the person's own pick changes it: a new Track starts on colour 1. A number and never a colour: what it looks like is the answer of the theme in use, so a song passed to someone else reads in their theme. It joins the Note icon (border, circle, line) and never replaces it.
+_Avoid_: layer colour, custom colour (nobody picks a colour, only a number), tint
+
+**Track Palette**:
+The colours the Track Colours stand for in the theme in use, worked out by the app from that theme: hues spread round the whole colour wheel from the theme's secondary layer colour, in the theme's own lightness and strength, leaving out hues too close to the current track's colour. Never an entry of a theme's settings and never stored in a song, so a Track Colour's hue differs from theme to theme while its number stays.
+_Avoid_: theme colours (the theme's own entries), VSRG track colours (hex values a chart stores)
+
+**Complexity**:
+How hard a song is to play by hand on its Shape, derived from its audible Tracks (obeying Mute and Solo, ignoring Stranded Notes, and counting held Duration only on instruments with Sustain) — never authored or stored in the song file. Expressed at a glance as a 1–5 level (Very easy to Very hard) alongside a five-pillar breakdown (Pace & bursts, Chords & holds, Movement & jumps, Two-hand coordination, Rhythm & patterns), hand style (one hand, either, or two hands) and the fingers per hand the song's chords need (1–4). The level is graded for a beginner: one finger per hand, or two when the chords need them, on one hand or both, whichever is easier. Nobody plays with five fingers of a hand; more fingers marks a more advanced player. Distinct from a VSRG chart's 1–10 Rating.
+_Avoid_: difficulty (overloaded with VSRG Judgment Difficulty), press rate (the retired placeholder metric)
+
+**Complexity Layout**:
+The physical 2D button geometry and hand-comfort rules (positions, comfortable one-hand span, finger spacing, optional grip and travel cost overrides) that teach the Complexity engine how human hands move on a Shape — one per Shape (`genshin-3x7`, `sky-3x5`, `genshin-2x4`, or a future straight piano).
+_Avoid_: keyboard layout (overloaded with Label Set and user keybinds)
+
+**Keyboard Fit**:
+How much of a song one keyboard can play: the largest share of its counted notes that a single instrument of the game, set to a single Basepoint, has a key for. Derived from the audible Tracks as Complexity is (Mute and Solo obeyed, Stranded Notes left out) — never authored or stored in the song file. A note of a Pitched Button fits wherever a Pitched Button sounds its Note Number, so Tracks on different instruments fit together while their notes stay on keys one keyboard holds, and a song moved whole to another Basepoint fits as it did. A note of an Assigned Button fits only its own Track's instrument at that Track's Basepoint: its number is an identity, never a pitch. A Track on an instrument with no Pitched Button (a drum, an SFX pad) is accompaniment, left uncounted while the song has any other note. A song that fits whole (100%) can be played by one person on one instrument.
+_Avoid_: range, playable range (overloaded — see Addressable Span and Editable Zone), coverage
+
+**Last Editor**:
+The person a song names as the last to change its notes while signed in: their profile's ID, with the handle and display name their public profile showed then, and the Notes Fingerprint (the Song Library's measure of the same notes) of the notes as they left them. It is unsigned, so always a claim, and it is never cleared: notes that no longer match its fingerprint read as changed since.
+_Avoid_: author (the Song Library's word for whoever published a song), creator, owner, edited by (the field's working name)
+
 ### Composer Views
 
 **Pro View**:
@@ -141,20 +165,36 @@ The press that opened the duration popover — on a keyboard key, a Pro View cel
 _Avoid_: drag-to-resize (suggests grabbing the tail and snapping it to a position — a Duration Hold only ever increments), snap-to-column
 
 **Ruler Scrub**:
-A drag along the Column Ruler. The canvas holds still and the selection follows the finger — the Playhead with it, standing on the column under the finger and riding the release's settle back to its anchor — sounding each column it passes, rate-limited, so a fast sweep is a sparse run through the song rather than every column it crossed at once. The exception is the two edge bands, over the < > column buttons: hold the finger in one and the canvas creeps toward the song's start or end — faster the deeper the push — while the selection rides the column passing under the held finger. The RELEASE is what moves the canvas: it settles on the column the finger landed on. While the song plays it sounds nothing and is a moving seek, like every other manual move.
+A drag along the Column Ruler. The canvas holds still and the selection follows the finger — the Playhead with it, standing on the column under the finger and riding the release's settle back to its anchor — sounding each column it passes, rate-limited, so a fast sweep is a sparse run through the song rather than every column it crossed at once. The exception is the two edge bands, over the < > column buttons: hold the finger in one and the canvas creeps toward the song's start or end — faster the deeper the push, and faster still past the canvas' edge, over the panels beside it, up to one top speed at the window's edge — while the selection rides the column passing under the held finger. The RELEASE is what moves the canvas: it settles on the column the finger landed on. While the song plays it sounds nothing and is a moving seek, like every other manual move.
 _Avoid_: scrubbing (alone — the minimap above scrubs silently and never carries the selection under the finger), drag-to-select
+
+**Carried Note**:
+A note following a right-button drag across the composer canvas, in either view: a new note, or one of the current track's notes picked up by any cell of its span, keeping its offset from the pointer. It is not part of the song while it is carried — the song stays untouched until the drop, which writes the whole placement or move as one Undo Step. A right press becomes a carry only by moving past the stage's drag slop; one released before that is a toggle, and a carry's release never removes a note. It stands only on rows the current track can voice, and sounds on the press and on each row it reaches regardless of Mute and Solo. It exists only while the song is stopped: right presses do nothing during playback. The wheel scrolls the canvas under it, and holding it near the canvas' left or right edge creeps the canvas that way, as the Ruler Scrub's edge bands do. Its release always drops it where it is drawn, wherever the pointer is; it is abandoned, writing nothing, only by Escape, the system cancelling the pointer, or the composer changing under it (playback starting, a layer switch, the song locking).
+_Avoid_: dragged note, ghost note (the add-page button's ghost page), preview note
+
+**End Drag**:
+A drag that starts on a note's end handle — the right third of its last column, a one-column note included, on instruments with Sustain only — with either mouse button, and sets its Duration so the note ends at the column under the pointer. A left press on the handle stays an ordinary press until it moves past the drag slop. Distinct from the Duration Hold, which grows a span by how far the pointer travels; an End Drag snaps the end to a position, and like a Carried Note leaves the song untouched until the release writes the new Duration as one Undo Step, scrolls the canvas the same way, and is abandoned the same way. A mouse on a resizable note is shown a grip on its end, and over the end handle itself a horizontal resize cursor.
+_Avoid_: tail drag (a right press on the rest of the tail picks the note up instead), resize hold
 
 ### Composer Editing
 
 **Undo Step**:
-One user-meaningful unit of reversal in the composer's history. Everything the song file records — notes, spans, tempo changers, breakpoints, columns, Basepoints, bpm, reverb, the track roster and every per-track field, the song's name — changes inside some Step; cursor state (selected column, active layer, view framing, tools selection) never makes one, the selected column being persisted notwithstanding. A gesture is one Step however many edits it performs — a Duration Hold's whole life is a single Step, and so is a run of instrument picks in the layer panel, each made from the instrument the run started on (picking the original back leaves no Step at all). Undoing or redoing a Step also returns the selection to the column the edit was made at, without sounding it.
+One user-meaningful unit of reversal in the composer's history. Everything the song file records — notes, spans, tempo changers, breakpoints, columns, Basepoints, bpm, reverb, the track roster and every per-track field, the song's name — changes inside some Step; cursor state (selected column, active layer, view framing, tools selection) never makes one, the selected column being persisted notwithstanding. A gesture is one Step however many edits it performs — a Duration Hold's whole life is a single Step, and so is a run of instrument picks in the layer panel, each made from the instrument the run started on (picking the original back leaves no Step at all). Undoing or redoing a Step also returns the selection to the column the edit was made at, without sounding it. The VSRG Composer has its own history of the same Steps over a chart: Hit Objects, tracks, length, bpm, keys, the Basepoint, Judgment Difficulty, breakpoints and the background song with its hide and mute switches each change in some Step; the snap and the chart's name never do. A dragged Hit Object, a key held while stopped, a slider drag in a track's settings and a Take are each one Step, and undoing one brings the canvas to where the edit was only when that place is off screen.
 _Avoid_: history entry (implementation-flavored), snapshot (the retired whole-song-copy mechanism)
 
+**Cut**:
+The tools panel's way to move notes. It marks the notes of the selected columns (every layer's, or the current layer's) and changes nothing in the song: the marked columns keep sounding under a dashed band. The paste that follows moves them, taking them out where they were in the same Undo Step that puts them where it lands, so one undo puts them back. Given up before a paste — Clear selection, or the tools closing — it has changed nothing and leaves nothing to undo. It follows its notes, never their column numbers: edits made in between, undo included, leave it aimed at the same notes, and the paste takes out those still in the song. What it pastes is the notes as they were cut. It moves once: after its paste, and in any other song, the clipboard pastes as a copy.
+_Avoid_: move (the tools' up/down buttons move notes between rows), drag (a Carried Note), erase (takes notes out with no paste)
+
 **Savepoint**:
-The position in the composer's undo history that equals the saved file. Whether the song has unsaved changes is derived from it: the song is dirty exactly when it does not sit at the Savepoint — so undoing back to it makes the song clean, and nothing prompts about changes that were undone. A Savepoint can become unreachable (evicted past the history's cap, stranded in a redo branch a new edit cleared, or taken mid-gesture — an autosave landing inside a Duration Hold writes a file no Step boundary describes), which correctly leaves the song dirty until the next save.
+The position in the composer's undo history that equals the saved file. Whether the song has unsaved changes is derived from it: the song is dirty exactly when it does not sit at the Savepoint — so undoing back to it makes the song clean, and nothing prompts about changes that were undone. A Savepoint can become unreachable (evicted past the history's cap, stranded in a redo branch a new edit cleared, or taken mid-gesture — an autosave landing inside a Duration Hold writes a file no Step boundary describes), which correctly leaves the song dirty until the next save. The VSRG Composer keeps a Savepoint on its chart's history the same way; a chart whose background song changed it as it opened (the song is gone, or the chart grew to its length) opens with its Savepoint unreachable, dirty with nothing to undo.
 _Avoid_: changes counter (the retired increment-only dirtiness), save flag
 
 ### Player
+
+**Player**:
+The page that plays the person's songs and lets them practice them, in three modes: Play, Practice and Approach. The code, its address (`/player`) and this glossary call it the Player; the interface calls it **Play & Practice**, and each language names it the same way, by what the person does there ("Tocar y practicar", "演奏与练习"), never as a music player.
+_Avoid_: Player in interface text (it reads as a music player, and the Listen mini player is one), Play & Learn (it promises lessons the page does not give)
 
 **Section**:
 The contiguous stretch of Sheet Frames a player run performs — play, practice and approaching all share its frame-snapped bounds. It is independent of Loop, which only auto-restarts the Section when a run finishes.
@@ -230,6 +270,20 @@ The running load one Lane is under: it spikes when that Lane is pressed and deca
 **Judgment Difficulty**:
 The 1–10 song setting that scales the judgment windows — how far off a press may land and still earn each rating. It is authored, saved with the song, and independent of both Chart Level and Rating: a hard chart may be scored leniently and an easy one strictly.
 _Avoid_: accuracy (that's the achieved result, not the setting)
+
+**Take**:
+Everything tapped in from the keyboard in the VSRG Composer between starting and stopping playback: one Undo Step, however many Hit Objects it placed and held. It begins with the first key tapped while the chart plays and ends when playback stops, or when the last held key comes up if that is later. Undo and redo wait while a Take is open.
+_Avoid_: recording (the Player's Record is another thing), session
+
+### Songs Panel
+
+**Songs Panel**:
+A page's list of the person's own songs, grouped by folder, with its search and filters: the Player, the Composer, the VSRG Player, the VSRG Composer and the Sheet Visualizer each have one. Each row is the page's own: on most pages it carries that page's actions for one song, on the Sheet Visualizer it only opens the song. A list that only picks a song for something else (the error page's, the VSRG Composer's audio-song picker) is not one.
+_Avoid_: song menu (that is the "⋯" of one row), song list, library (the Song Library is the published catalogue)
+
+**Selection**:
+The set of songs ticked in one Songs Panel, and the panel's state while that set is open: every row is a tick row, every folder header a tick for its songs, and the panel offers only the actions that apply to many songs at once (move to a folder, move to the account, keep on this device, download, delete). Only a panel whose rows carry a song's actions has one, so the Sheet Visualizer's does not. It belongs to the panel and is never stored: it ends when one of its actions finishes, when it is closed, or when the page is left, and it outlives the menu closing. A ticked song stays listed whatever the search and the filters say, and a closed folder counts its ticked songs on its header, so no ticked song is ever unaccounted for.
+_Avoid_: select mode, multi-select (the Selection is both the set and the state), chosen songs (the Account move list's word, a choice capped by the Allowance's room)
 
 ### Shell
 

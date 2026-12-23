@@ -19,7 +19,7 @@ const BUILD_DIR = './build/genshinMusic';
 const SNAPSHOT_PATH = './.superpowers/sdd/class-attr-snapshot.json';
 
 // Same rationale as scripts/commentOnlyCheck.js's FIXED_BUILD_ENV: scripts/buildApp.js
-// (PUBLIC_SW_VERSION) and svelte.config.js (BUILD_VERSION_NAME) both fall back to a fresh
+// (PUBLIC_SW_VERSION) and vite.config.ts (BUILD_VERSION_NAME) both fall back to a fresh
 // timestamp only when these are absent, so pinning them here - identically for the snapshot
 // build and every compare build - is what makes two builds of identical source produce
 // identical output. Every other caller leaves them unset and keeps getting a real
@@ -41,7 +41,7 @@ function walkHtmlFiles(dir) {
 }
 
 function buildGenshin() {
-  execSync('npm run build:genshin', {
+  execSync('pnpm run build:genshin', {
     stdio: 'inherit',
     env: { ...process.env, ...FIXED_BUILD_ENV },
   });

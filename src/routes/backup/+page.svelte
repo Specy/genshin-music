@@ -9,17 +9,17 @@
   import AppLink from '$cmp/AppLink.svelte';
   import Row from '$cmp/layout/Row.svelte';
   import Column from '$cmp/layout/Column.svelte';
-  import Card from '$cmp/layout/Card.svelte';
-  import Header from '$cmp/header/Header.svelte';
-  import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
+  import PanelCard from '$cmp/layout/PanelCard.svelte';
+  import BackupPicker from '$cmp/utility/BackupPicker.svelte';
   import MultipleOptionSlider from '$cmp/MultipleOptionSlider.svelte';
+  import BackupPlaceLine from '$cmp/music/BackupPlaceLine.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import { songService } from '$core/Services/SongService';
   import { _themeService } from '$core/Services/ThemeService';
   import { _folderService } from '$core/Services/FolderService';
   import { fileService, type UnknownFileTypes } from '$core/Services/FileService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import type { SerializedTheme } from '$core/theme/ThemeProvider.svelte';
-  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { Folder, type SerializedFolder } from '$core/Folder';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -58,19 +58,31 @@
     return () => logger.hidePill();
   });
 
-  async function validateSongs(): Promise<SerializedSong[] | null> {
+  /**
+   * Every song, each one read checked, or null when the person stops the download over one that
+   * failed. `damaged`: the ids of the songs that could not be read, so are not in `songs`. Phase 2
+   * of the storage plan (task 2.7) names them to the person, as the songs that failed are named
+   * below; until then only the console does.
+   */
+  async function validateSongs(): Promise<{ songs: SerializedSong[]; damaged: string[] } | null> {
     logger.showPill(`${t('backup:validating_songs')}...`, { spinner: true });
-    const songs = await songService.getSongs();
+    const songs: SerializedSong[] = [];
     const errors: SerializedSong[] = [];
-    for (const song of songs) {
+    const { damaged } = await songService.eachSong((song) => {
+      songs.push(song);
       try {
         songService.parseSong(song);
       } catch (e) {
         console.error(e);
         errors.push(song);
-        logger.error(t('backup:error_validating_song', { song_name: song?.name }));
+        logger.error(
+          t('toast:invalid_data'),
+          t('backup:error_validating_song', { song_name: song?.name })
+        );
       }
-    }
+    });
+    if (damaged.length > 0)
+      console.warn('backup: songs that could not be read are left out', damaged);
     if (errors.length > 0) {
       const keepDownloading = await asyncConfirm(
         `${t('backup:confirm_after_songs_validation_error')}\n\n${listNames(errors.map((song) => song?.name))}`
@@ -78,7 +90,7 @@
       if (!keepDownloading) return null;
     }
     logger.hidePill();
-    return [...songs];
+    return { songs, damaged };
   }
 
   async function validateFolders(): Promise<SerializedFolder[] | null> {
@@ -91,7 +103,10 @@
       } catch (e) {
         console.error(e);
         folderErrors.push(folder);
-        logger.error(t('backup:error_validating_folder', { folder_name: folder?.name }));
+        logger.error(
+          t('toast:invalid_data'),
+          t('backup:error_validating_folder', { folder_name: folder?.name })
+        );
       }
     }
     if (folderErrors.length > 0) {
@@ -117,7 +132,10 @@
       } catch (e) {
         console.error(e);
         errors.push(theme);
-        logger.error(t('backup:error_validating_theme', { theme_name: theme?.other?.name }));
+        logger.error(
+          t('toast:invalid_data'),
+          t('backup:error_validating_theme', { theme_name: theme?.other?.name })
+        );
       }
     }
     if (errors.length > 0) {
@@ -128,20 +146,6 @@
     }
     logger.hidePill();
     return [...themes];
-  }
-
-  async function onFilePick(files: FileElement<UnknownFileTypes[] | UnknownFileTypes>[]) {
-    for (const file of files) {
-      try {
-        const fileArray = (
-          Array.isArray(file.data) ? file.data : [file.data]
-        ) as UnknownFileTypes[];
-        await fileService.importAndLog(fileArray);
-      } catch (e) {
-        console.error(e);
-        logger.error(t('logs:error_importing_file', { file_name: file?.file?.name }));
-      }
-    }
   }
 
   async function deleteAllSongsAndFolders() {
@@ -270,13 +274,12 @@
   <PageHeading text={t('home:backup_name')} />
   <div class="backup-page">
     <Column gap="1rem" style="padding-bottom:1rem">
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('backup:transfer_from_other_domain')}
-        </Header>
+      <PanelCard title={t('backup:transfer_from_other_domain')}>
         <Row class="backup-transfer-row">
           <div>
-            {t('backup:transfer_data_notice')}
+            {t('backup:transfer_data_notice', {
+              old_site: game.display.oldAddress.replace(/^https:\/\//, ''),
+            })}
           </div>
           <AppLink href="/transfer" class="backup-action-link">
             <AppButton class="backup-action" cssVar="accent" style="gap:0.2rem">
@@ -284,40 +287,41 @@
             </AppButton>
           </AppLink>
         </Row>
-      </Card>
+      </PanelCard>
 
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Row class="backup-format-row">
-          <Header type="h2">
-            {t('backup:backup_as')}
-          </Header>
+      <PanelCard title={t('backup:backup_as')}>
+        {#snippet actions()}
           <MultipleOptionSlider
             options={[
               {
                 value: 'zip',
-                color: theme.getValue('accent').toString(),
+                color: 'var(--accent)',
                 text: 'zip',
               },
               {
                 value: 'json',
-                color: theme.getValue('accent').toString(),
+                color: 'var(--accent)',
                 text: 'json',
               },
             ]}
             selected={downloadFormat}
             onChange={(v) => (downloadFormat = v)}
           />
-        </Row>
+        {/snippet}
         <div>
           {t('backup:backup_advice')}
         </div>
+        {#if music.on && music.signedIn}
+          <BackupPlaceLine />
+        {/if}
         <Row class="backup-actions">
           <AppButton
             tooltip={t('backup:download_all_backup_tooltip')}
             class="flex-centered backup-action"
             onclick={async () => {
-              const songs = await validateSongs();
-              if (!songs) return;
+              const read = await validateSongs();
+              if (!read) return;
+              const { songs } = read;
               const folders = await validateFolders();
               if (!folders) return;
               const themes = await validateThemes();
@@ -346,8 +350,9 @@
             tooltip={t('backup:download_songs_tooltip')}
             class="flex-centered backup-action"
             onclick={async () => {
-              const songs = await validateSongs();
-              if (!songs) return;
+              const read = await validateSongs();
+              if (!read) return;
+              const { songs } = read;
               const folders = await validateFolders();
               if (!folders) return;
               const files = [...songs, ...folders];
@@ -391,32 +396,15 @@
             {t('backup:download_themes_backup')}
           </AppButton>
         </Row>
-      </Card>
+      </PanelCard>
 
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('backup:import_backup')}
-        </Header>
+      <PanelCard title={t('backup:import_backup')}>
         <div>
           {t('backup:import_backup_description')}
         </div>
         <Row class="backup-import-row">
           <div class="backup-import-picker">
-            <FilePicker
-              onPick={onFilePick}
-              as="json"
-              onError={() => logger.error(t('backup:error_reading_file'))}
-            >
-              <AppButton
-                class="flex-centered backup-action"
-                cssVar="accent"
-                tooltip={t('backup:import_backup_tooltip')}
-                style="padding:0.8rem"
-              >
-                {@render importIcon()}
-                {t('backup:import_backup')}
-              </AppButton>
-            </FilePicker>
+            <BackupPicker class="backup-action" icon={importIcon} />
           </div>
           <Column class="backup-counts">
             <span>
@@ -430,12 +418,9 @@
             </span>
           </Column>
         </Row>
-      </Card>
+      </PanelCard>
 
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('backup:delete_data')}
-        </Header>
+      <PanelCard title={t('backup:delete_data')}>
         <div>
           {t('backup:delete_data_description')}
         </div>
@@ -461,7 +446,7 @@
             {t('backup:delete_themes')}
           </AppButton>
         </Row>
-      </Card>
+      </PanelCard>
     </Column>
   </div>
 </DefaultPage>
@@ -480,11 +465,29 @@
      Row emits as an inline `style` - and an inline declaration outranks every rule that isn't
      `!important`, so the portrait block could never have restacked them. Same declarations, same
      landscape rendering; they just live somewhere a media query can reach now. */
-  .backup-page :global(.backup-transfer-row),
-  .backup-page :global(.backup-format-row) {
+  .backup-page :global(.backup-transfer-row) {
     align-items: center;
     flex-wrap: wrap;
     gap: 1rem;
+  }
+
+  /* THE SONG LIBRARY'S LOOK (its account and publishing pages): each section a see-through panel
+     with its title over a line (PanelCard), and the buttons on the glass as its dark tiles, a
+     finger's height; the main action (Transfer, Import) keeps its accent, the deletions their red. */
+  .backup-page :global(.panel-card .app-button) {
+    min-height: 2.75rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .backup-page :global(.panel-card .app-button:not(.app-button-accent)) {
+    background-color: var(--inner-tile);
+  }
+
+  /* The Zip/Json switch in the panel's title row: sized itself to that row (height: 100%), which
+     squashed it; it takes a button's height there instead. The extra `div` beats its own scoped rule. */
+  .backup-page :global(.panel-card-actions div.multiple-option-slider) {
+    height: 2.25rem;
   }
 
   .backup-page :global(.backup-import-row) {
@@ -513,7 +516,6 @@
        was survival, not a layout. A column of equal, full-width bars is what this page's cards are
        actually made of: one destination per row, each one a real thumb target. */
     .backup-page :global(.backup-transfer-row),
-    .backup-page :global(.backup-format-row),
     .backup-page :global(.backup-import-row),
     .backup-page :global(.backup-actions) {
       flex-direction: column;

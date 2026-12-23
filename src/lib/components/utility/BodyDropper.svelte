@@ -146,8 +146,7 @@
   .drop-overlay {
     position: fixed;
     inset: 0;
-    /* above every page and its popups, below the toasts (998/999) and the prompts (1000) */
-    z-index: 997;
+    z-index: var(--layer-drop);
     display: flex;
     justify-content: center;
     align-items: center;

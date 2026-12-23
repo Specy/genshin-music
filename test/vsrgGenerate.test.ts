@@ -21,7 +21,7 @@
 // Rating monotonicity - the property that makes the convergence loop terminate rather than wander -
 // lives in vsrgRating.test.ts, beside the model it constrains.
 import {readFileSync} from 'node:fs'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {ComposedSong, INSTRUMENTS, InstrumentData, RecordedNote, RecordedSong, songService} from './imports'
 import {expectGolden} from './golden'
 import {SUSTAIN_VISUAL_THRESHOLD_MS} from '$core/legacyConfig'

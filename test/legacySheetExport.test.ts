@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {game} from '$game'
 import {ComposedSong, RecordedSong, songService} from './imports'
 import {buildComposedSong, buildRecordedSong} from './builders'

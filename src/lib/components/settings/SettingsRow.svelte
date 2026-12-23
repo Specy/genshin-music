@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { hasTooltip } from '../utility/tooltip';
   import Tooltip from '../utility/Tooltip.svelte';
   import Switch from '../inputs/Switch.svelte';
@@ -11,6 +10,9 @@
   import IconCircleInfo from '~icons/fa6-solid/circle-info';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import { t, tNoteNameType } from '$i18n/binding.svelte';
+  import { noteNamePreview } from './noteNamePreview';
+  import { prefersReducedMotion } from '$lib/utils/reducedMotion';
+  import type { NoteNameType, Pitch } from '$lib/games/types';
   import type {
     SettingInstrumentSettingsUpdate,
     SettingUpdate,
@@ -26,13 +28,33 @@
     objKey,
     changeVolume,
     changeInstrumentSettings,
+    previewPitch = 'C',
   }: {
     data: SettingsPropriety;
     update: (data: SettingUpdate) => void;
     objKey: SettingUpdateKey;
     changeVolume?: (data: SettingVolumeUpdate) => void;
     changeInstrumentSettings?: (data: SettingInstrumentSettingsUpdate) => void;
+    /** The pitch the Note name type's previews are labelled at: the panel's own pitch setting. */
+    previewPitch?: Pitch;
   } = $props();
+
+  const uid = $props.id();
+
+  // A select's options: the words of each (note name types have a translation, and tNoteNameType
+  // hands back anything else unchanged), the setting's suffix after them. The option's VALUE is
+  // never translated: it stays the stored setting value the app switches on. The note name types
+  // each preview the labels they put on the keys.
+  const showsPreview = $derived(objKey === 'noteNameType');
+  const selectOptions = $derived(
+    data.type === 'select'
+      ? data.options.map((option) => ({
+          value: option,
+          label: `${tNoteNameType(option)}${data.suffix ?? ''}`,
+          preview: showsPreview ? noteNamePreview(option as NoteNameType, previewPitch) : undefined,
+        }))
+      : []
+  );
 
   // A writable $derived: reading `currentValue` tracks `data.value`, but
   // the branches below can still locally reassign it to diverge (e.g.
@@ -53,8 +75,6 @@
     }
   }
 
-  const rowBackground = $derived(theme.layer('menu_background', 0.15).toString());
-
   // The notes for the value as SAVED (`data.value`), not for an edit still in progress in
   // `currentValue`: a note describes what the setting does, and an edit does nothing until it is
   // committed. Widened to `unknown` because each setting type types its own notes' `when`.
@@ -67,7 +87,7 @@
 
 {#snippet label()}
   <div class={hasTooltip(data.tooltip)} style="flex:1">
-    {t(`settings:props.${data.name}`)}
+    <span id="{uid}-name">{t(`settings:props.${data.name}`)}</span>
     {#if data.tooltip}
       <Tooltip style="width:12rem">
         {t(`settings:props.${data.tooltip}`)}
@@ -77,12 +97,16 @@
 {/snippet}
 
 <!-- Under the row, full width. Only a setting that declares notes gets the list, and each note
-     slides in and out on its own as the value it belongs to comes and goes. -->
+     slides in and out on its own as the value it belongs to comes and goes; without motion (the
+     OS's reduce-motion setting, read as each one comes or goes) it is there or gone at once. -->
 {#snippet notes()}
   {#if data.notes}
     <ul class="settings-row-notes">
       {#each visibleNotes as note (`${note.kind}:${note.text}`)}
-        <li class="settings-row-note" transition:slide={{ duration: 150 }}>
+        <li
+          class="settings-row-note"
+          transition:slide={{ duration: prefersReducedMotion() ? 0 : 150 }}
+        >
           {#if note.kind === 'warning'}
             <IconTriangleExclamation
               class="settings-row-note-icon settings-row-note-icon-warning"
@@ -101,7 +125,7 @@
 {#if data.type === 'instrument' && changeVolume}
   <!-- A block, not a row: the instrument on top, then what tunes it under a divider - the settings
        every instrument has, and below those the ones only this instrument declares. -->
-  <div class="settings-row settings-row-block" style="background-color:{rowBackground}">
+  <div class="settings-row settings-row-block">
     <InstrumentInput
       title={label}
       {volume}
@@ -116,18 +140,20 @@
     {@render notes()}
   </div>
 {:else}
-  <div class="settings-row" style="background-color:{rowBackground}">
+  <div class="settings-row">
     {@render label()}
     {#if data.type === 'select'}
-      <SettingsSelect {data} onChange={update} value={data.value} objectKey={objKey}>
-        <!-- Note name types are the only options with a translation, and tNoteNameType hands back
-           anything else unchanged, so every select can go through it. The option's VALUE is never
-           translated: it stays the stored setting value the app switches on, and only the text
-           the user reads changes. -->
-        {#each data.options as option (option)}
-          <option value={option}>{tNoteNameType(option)}</option>
-        {/each}
-      </SettingsSelect>
+      <SettingsSelect
+        {data}
+        onChange={update}
+        value={data.value}
+        objectKey={objKey}
+        options={selectOptions}
+        labelledby="{uid}-name"
+        previewInTrigger={showsPreview}
+        layout={objKey === 'pitch' ? 'grid' : 'list'}
+        class={showsPreview ? 'settings-select-preview' : undefined}
+      />
     {/if}
     {#if data.type === 'number' || data.type === 'text'}
       <SettingsInput
@@ -149,21 +175,29 @@
 {/if}
 
 <style>
+  /* A row of its section's card (SettingsPane.svelte draws the card and the lines between rows):
+     2.125rem tall, the label on the left and a 7.5rem control on the right. The right padding is
+     the 1.625rem control's own distance from the top of the row, so the control sits as far from
+     the card's edge as from the row's top; the label gets the wider left padding. */
   .settings-row {
     display: flex;
     /* lets the notes list take a line of its own under the label and the control */
     flex-wrap: wrap;
     justify-content: space-between;
-    padding: 0.4rem;
-    border-radius: 0.2rem;
-    color: var(--menu-background-text);
+    column-gap: 0.5rem;
+    min-height: 2.125rem;
+    padding: 0.25rem 0.25rem 0.25rem 0.625rem;
+    color: var(--menu-card-text);
+    font-weight: 700;
+    line-height: 1.2;
     align-items: center;
-    margin-bottom: 0.3rem;
   }
 
   .settings-row-notes {
     /* a whole line in the wrapping row, the whole width in the instrument's column block */
     width: 100%;
+    padding-right: 0.375rem;
+    font-weight: 500;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -204,26 +238,32 @@
   .settings-row-block {
     flex-direction: column;
     align-items: stretch;
+    padding-top: 0.25rem;
+    padding-bottom: 0.375rem;
   }
 
   /* :global() because the input/select this reaches is rendered by a child
        component's own template (SettingsInput, SettingsSelect, SettingsSlider,
        InstrumentInput) - not by this component's, so scoped CSS can't cross
        that component boundary on its own. */
-  .settings-row :global(:is(input, select)) {
-    background-color: var(--primary);
-    color: var(--primary-text);
-    border: none;
-    text-align: center;
-    width: 8rem;
-    padding: 0.2rem;
-    border-radius: 0.2rem;
+  .settings-row :global(.app-select) {
+    width: 7.5rem;
   }
 
-  /* Same cross-component reason as above, for SettingsSlider/InstrumentInput's range input. */
+  /* The Note name type: its select previews the picked labels, and its options theirs. */
+  .settings-row :global(.app-select.settings-select-preview) {
+    width: 14rem;
+  }
+
+  /* Same cross-component reason as above, for SettingsSlider/InstrumentInput's range input: the
+     control's width, its filled part and thumb in the composer accent, the theme's deeper accent
+     (the plain accent is the switches' "on", and a slider is not on or off). */
   .settings-row :global(input[type='range']) {
+    flex-shrink: 0;
+    width: 7.5rem;
     padding: 0;
     margin: 0;
+    accent-color: var(--composer-accent);
   }
 
   /* QUIRK: `.invalid` below is unused - no current template applies that

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 const component = readFileSync('src/lib/components/pages/Composer/Composer.svelte', 'utf8');
 const instanceScript = component.match(/<script lang="ts">([\s\S]*?)<\/script>/)?.[1];

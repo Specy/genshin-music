@@ -1,4 +1,4 @@
-import {describe, it} from 'vitest'
+import {describe, it} from 'vite-plus/test'
 import {ComposedSong, Folder, InstrumentData, NoteColumn, RecordedNote} from './imports'
 import {expectGolden, readFixture} from './golden'
 

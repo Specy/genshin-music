@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import { t } from '$i18n/binding.svelte';
   import BaseBlogPost from '$cmp/blog/BaseBlogPost.svelte';
   import BlogImage from '$cmp/blog/BlogImage.svelte';
@@ -54,12 +54,12 @@
         {/snippet}
         <Row gap="0.5rem">
           <BlogImage
-            src="{base}/assets/blog/add-to-home-screen/ios1.webp"
+            src={asset('assets/blog/add-to-home-screen/ios1.webp')}
             alt="First step to download the app"
             width="50%"
           />
           <BlogImage
-            src="{base}/assets/blog/add-to-home-screen/ios2.webp"
+            src={asset('assets/blog/add-to-home-screen/ios2.webp')}
             alt="Second step to download the app"
             width="50%"
           />
@@ -74,7 +74,7 @@
           of safari.
         </p>
         <BlogImage
-          src="{base}/assets/blog/add-to-home-screen/desktop.webp"
+          src={asset('assets/blog/add-to-home-screen/desktop.webp')}
           alt="Second step to download the app"
           width="100%"
         />
@@ -85,7 +85,7 @@
         {/snippet}
         <Row justify="center" flex1>
           <BlogImage
-            src="{base}/assets/blog/add-to-home-screen/android.webp"
+            src={asset('assets/blog/add-to-home-screen/android.webp')}
             alt="Second step to download the app"
             width="50%"
           />

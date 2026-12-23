@@ -6,7 +6,7 @@
 // the track somewhere nobody asked for - a song's low notes an octave up, saved. rewriteForSwap now
 // inverts itself between rigid instruments; this pins the other half, which holds for EVERY
 // instrument: a run of picks swaps from the instrument it started on, so its result is one swap.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {ComposedSong, INSTRUMENTS, InstrumentData, UndoHistory} from './imports'
 import {getSoundingTable} from '$core/Songs/noteIds'
 import {rewriteForSwap} from '$core/Songs/noteNumberTransforms'

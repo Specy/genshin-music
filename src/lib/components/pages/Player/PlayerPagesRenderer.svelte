@@ -1,7 +1,6 @@
 <script lang="ts">
   import { game } from '$game';
   import type { Chunk } from '$core/Songs/RecordedSong';
-  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import PlayerSheetFrame from './PlayerSheetFrame.svelte';
 
   // One grid of Sheet Frames. The inline card feeds it the current page and the fullscreen card a
@@ -31,7 +30,6 @@
   } = $props();
 
   const layoutType = game.settings.defaultNoteNameType.sheetVisualizer;
-  const dotColor = $derived(theme.layer('primary', 0.2).toString());
 </script>
 
 {#snippet frames()}
@@ -56,7 +54,7 @@
 
 <div
   class={['player-chunks-page', virtualLayout && 'player-chunks-page-virtual']}
-  style={`grid-template-columns:repeat(${columns}, 1fr);--sheet-cols:${game.notes.perRow};--sheet-dot-color:${dotColor}${virtualLayout ? `;padding-top:${virtualLayout.paddingTop}px;padding-bottom:${virtualLayout.paddingBottom}px` : ''}`}
+  style={`grid-template-columns:repeat(${columns}, 1fr);--sheet-cols:${game.notes.perRow}${virtualLayout ? `;padding-top:${virtualLayout.paddingTop}px;padding-bottom:${virtualLayout.paddingBottom}px` : ''}`}
 >
   {#if virtualLayout}
     <!-- Kept separate from the tall spacer so opening can animate this small mounted band only. -->
@@ -75,6 +73,8 @@
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 0.2rem;
+    /* the dots worked out for a frame filled with the primary, as SheetFrame's are (ThemeVars) */
+    --sheet-dot-color: var(--sheet-dot-primary);
   }
 
   /* The virtual page's padding is the logical full-song height. Its child is only the mounted row
